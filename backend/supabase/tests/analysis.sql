@@ -85,8 +85,11 @@ do $$ declare listed jsonb; draft_id uuid; patched jsonb; versions jsonb; confir
  if jsonb_array_length(listed->'items')<>1 or listed::text like '%hidden_model_fact%' or listed::text like '%must-not-leak%'
  then raise exception 'FAIL safe draft projection'; end if;
  draft_id:=(listed->'items'->0->>'id')::uuid;
- patched:=public.update_my_garment_draft(draft_id,1,false,null,true,'tee',true,null);
- if patched->>'version'<>'2' or patched#>>'{current_attributes,subcategory}'<>'tee' or patched::text like '%hidden_model_fact%'
+ patched:=public.update_my_garment_draft(draft_id,1,false,null,true,'tshirt',true,null,true,repeat('🧥',40));
+ listed:=public.list_my_garment_drafts('73100000-0000-4000-8000-000000000001');
+ if listed#>>'{items,0,current_attributes,name}' is distinct from repeat('🧥',40)
+ or patched#>>'{current_attributes,name}' is distinct from repeat('🧥',40) then raise exception 'FAIL draft name'; end if;
+ if patched->>'version'<>'2' or patched#>>'{current_attributes,subcategory}'<>'tshirt' or patched::text like '%hidden_model_fact%'
  then raise exception 'FAIL safe draft patch'; end if;
  begin perform public.update_my_garment_draft(draft_id,1,true,'bottom',false,null,false,null);
   raise exception 'FAIL stale draft version'; exception when raise_exception then if sqlerrm<>'version_conflict' then raise; end if; end;
@@ -95,13 +98,21 @@ do $$ declare listed jsonb; draft_id uuid; patched jsonb; versions jsonb; confir
  if jsonb_array_length(confirmed->'garment_ids')<>1 then raise exception 'FAIL confirm result'; end if;
  if public.confirm_my_garment_batch('73100000-0000-4000-8000-000000000001',array[draft_id],versions,'confirm-one')<>confirmed
  then raise exception 'FAIL confirm replay'; end if;
+ if (select attributes->>'name' from public.garments where id=(confirmed#>>'{garment_ids,0}')::uuid) is distinct from repeat('🧥',40) then raise exception 'FAIL confirmed name'; end if;
+ perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,1,false,null,false,null,true,'old note');
+ if (select attributes->>'name' from public.garments where id=(confirmed#>>'{garment_ids,0}')::uuid) is distinct from repeat('🧥',40) then raise exception 'FAIL omitted name'; end if;
+ begin
+  perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,2,false,null,false,null,false,null,true,repeat('🧥',41));
+  raise exception 'FAIL long name accepted';
+ exception when invalid_parameter_value then null; end;
+ perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,2,false,null,false,null,false,null,true,null);
  begin perform public.confirm_garment_batch('73100000-0000-4000-8000-000000000001',array[draft_id],versions);
   raise exception 'FAIL legacy raw confirm exposed'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 do $$ begin
  if not exists(select 1 from public.garments where user_id='73000000-0000-4000-8000-000000000001' and category='top'
-  and attributes->>'subcategory'='tee' and memo is null) then raise exception 'FAIL confirmed garment mapping'; end if;
+  and attributes->>'subcategory'='tshirt' and attributes->'name'='null'::jsonb and memo='old note') then raise exception 'FAIL confirmed garment mapping'; end if;
  if not exists(select 1 from public.garment_batches where id='73100000-0000-4000-8000-000000000001' and status='confirmed')
  then raise exception 'FAIL confirmed batch status'; end if;
 end $$;

@@ -9,7 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const {Marked} = await import(pathToFileURL(require.resolve('marked')).href);
 const mermaidDist = path.join(path.dirname(require.resolve('mermaid/package.json')), 'dist');
 const sources = [
-  {file: 'old/USER_FLOWS_2026-10-02.md', id: 'journey', label: '유저플로우(10-02 구판)'},
+  {file: '../../backend/docs/design/USER_FLOWS.md', id: 'journey', label: '유저플로우(11-13 최종 디자인)'},
   {file: 'ARCHITECTURE.md', id: 'architecture', label: '아키텍처'},
   {file: 'FEATURE_MAP.md', id: 'features', label: '기능맵'},
   {file: 'ERD.md', id: 'database', label: 'DB·ERD'},
@@ -61,6 +61,11 @@ try {
         if (token.lang !== 'mermaid') return false;
         const diagram = diagrams[index++];
         return `<figure aria-label="${escape(source.label)} 다이어그램 ${index}"><div class="diagram-tools"><span>도식 ${index}</span><a href="assets/${diagram.id}.svg" target="_blank" rel="noopener">크게 보기 / SVG</a></div><div class="diagram">${diagram.svg}</div><details><summary>Mermaid 원본</summary><pre>${escape(token.text)}</pre></details></figure>`;
+      },
+      link(token) {
+        const dir = path.dirname(source.file);
+        const href = dir !== '.' && !/^([a-z]+:|#|\/)/i.test(token.href) ? path.posix.join(dir, token.href) : token.href;
+        return `<a href="${escape(href)}">${this.parser.parseInline(token.tokens)}</a>`;
       },
       table(token) {return `<div class="table-scroll"><table>${token.header.length ? '<thead><tr>' + token.header.map(cell => '<th>' + this.parser.parseInline(cell.tokens) + '</th>').join('') + '</tr></thead>' : ''}<tbody>${token.rows.map(row => '<tr>' + row.map(cell => '<td>' + this.parser.parseInline(cell.tokens) + '</td>').join('') + '</tr>').join('')}</tbody></table></div>`;},
     }});

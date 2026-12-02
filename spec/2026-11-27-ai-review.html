@@ -1,0 +1,53 @@
+﻿<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>11월 27일 AI 제안 검토 | MAFICO</title>
+<style>body{max-width:880px;margin:auto;padding:32px 20px;color:#242739;font:16px/1.75 Pretendard,system-ui,sans-serif;word-break:keep-all}h1,h2{line-height:1.35}h2{margin-top:2em;border-bottom:1px solid #ddd;padding-bottom:.4em}h3{margin-bottom:0}a{color:#414da1}blockquote{margin:1em 0;padding:1em;background:#f4f5f7;border-left:3px solid #5e6ad2}li{margin:.6em 0}</style></head>
+<body><main><header>MAFICO · 연구 검토 · 2026-11-27<h1>가방·모자·액세서리 분류와 추천 보너스</h1>
+<p>이예서 작성자는 가방 8종, 모자 5종, 액세서리 8종을 제안했다. 목표는 추구미와 소분류의 조합을 추천 점수에 반영하는 것이다. PR #133은 제안서와 결정 대기 목록을 반영했다. 제품 분류는 팀 결정 대기 상태다. <a href="https://app.notion.com/p/ee12d7a97843822e995a81a48c559773">노션 원문</a> · <a href="https://github.com/My-Fit-Core/My-fit-core-ai/pull/133">제안서 PR</a></p></header>
+<h2>네 가지 결정 안건</h2>
+<h3>1. 모자 · AI 내부 분류를 먼저 시험한다</h3><p>FashionCLIP 연구진은 상품 이미지와 설명으로 모델을 학습하고, 새 데이터에서 추가 학습 없이 분류하는 성능을 평가했다. 이 연구는 MAFICO의 모자 5종이나 대분류 승격 효과를 측정하지 않았다. 같은 사진으로 전체 후보에서 한 번에 고르는 방식과 모자를 먼저 찾은 뒤 5종 중 하나를 고르는 방식을 비교한다. 두 번째 방식은 첫 단계에서 놓친 모자도 오답으로 센다. 제품에서 독립된 모자 필터가 필요한지는 별도로 결정한다. <a href="https://www.nature.com/articles/s41598-022-23052-9">Chia 외, FashionCLIP, 2022</a></p>
+<h3>2. 가방 · 한 사진에 두 정답이 생기는 경우를 먼저 정한다</h3><p>Fashionpedia는 옷의 종류와 한 물건의 여러 시각 속성을 함께 기록한다. 이 구조를 참고해 작은 크로스백은 주 종류를 crossbody_bag로 두고 크기를 별도 속성으로 기록할 수 있다. 크기를 판단할 단서가 없으면 생략한다. 버킷형 크로스백은 형태와 착용 방식이 다시 겹친다. 기획·AI 담당이 우선순위를 정하거나 두 속성을 분리한다. 미니백과 파우치백을 포함한 경계 사진에 두 사람이 독립적으로 답을 붙인 뒤 8종 확정 여부를 결정한다. <a href="https://arxiv.org/abs/2004.12276">Jia 외, Fashionpedia, 2020</a></p>
+<h3>3. 액세서리 · 등록, 자동 판정, 추천 사용을 구분한다</h3><p>ModaNet 연구에서 거리 착장 사진의 선글라스, 벨트, 스카프·넥타이처럼 작거나 변형이 큰 물체는 검출하기 어려웠다. 이 결과는 MAFICO에서 타이츠나 레그워머가 얼마나 잘 보이는지 알려 주지 않는다. 단품 사진과 전신 사진을 나누고, 미검출과 잘못된 소분류를 따로 기록한다. 양말은 등록만 허용하는 안을 지지한다. 레그워머나 머플러의 실제 보온 수준은 사진 속 종류만으로 단정하지 않는다. <a href="https://arxiv.org/pdf/1807.01394">Zheng 외, ModaNet, 2018</a></p>
+<p>백엔드는 모자, 머플러, 양말, 장갑, 안경류, 벨트, 주얼리 필터를 제공한다. 새 8종에서 빠진 장갑의 조회 경로를 유지한다. 기존 모자는 세부 종류를 모르는 상태로 보존한다. 현재 분석 콜백은 subcategory를 허용하지 않는다. AI 판정값을 검수 화면에 전달하고 사용자 수정값을 저장한 뒤 추천이 확정값을 읽는지 시험한다. <a href="../backend/lib/garments.js">옷장 필터</a> · <a href="../backend/lib/analysis-callback.js">분석 콜백</a> · <a href="../backend/lib/analysis.js">검수 처리</a></p>
+<h3>4. 조합 보너스 · 현재 평균 점수와 비교한다</h3><p>옷 종류별 호환성 연구는 서로 다른 품목의 어울림을 코디 단위로 평가했다. 특정 모자가 특정 추구미에 항상 가산점을 준다는 결과는 아니다. 제안 B는 추구미와 소분류를 짝지어 가산한다. 같은 베레모를 다른 코디에 넣어도 같은 가산점이 붙을 수 있다. 따라서 ‘스타일이 더 잘 드러나는가’와 ‘옷 전체가 더 잘 어울리는가’를 각각 평가한다. <a href="https://arxiv.org/abs/1803.09196">Vasileva 외, ECCV 2018</a></p>
+<h2>비교 시험과 적용 조건</h2><ol>
+<li><b>분류 시험.</b> 동일한 촬영본과 모델을 사용한다. 한 모자의 여러 사진은 같은 평가 묶음에 둔다. 소분류별 표본 수, 첫 예측 정확도, 자주 혼동한 쌍을 기록한다. 전체 착장에서는 검출하지 못한 물건도 분모에 넣는다. 제품 변경 전에는 기존 장갑과 모자를 계속 찾을 수 있는지 확인한다.</li>
+<li><b>추천 시험.</b> 옷장, 날씨, 후보 코디, 기본 점수를 고정한다. 보너스만 켜고 끈다. 먼저 사람이 확인한 소분류로 규칙 자체를 평가한다. 다음에는 AI가 예측한 소분류로 같은 시험을 반복한다. 판정 불가의 보너스는 0으로 둔다. 결과 순서를 섞고 목표 스타일과의 부합도, 전체 조화, 착용 의향을 기록한다.</li>
+<li><b>결정.</b> 팀은 평가 전에 개선 기준과 허용할 오류를 정한다. 사람이 확인한 분류에서만 효과가 있으면 사용자 검수 후에 적용한다. 액세서리 수가 많다는 이유로 점수가 높아지면 가산 상한을 시험한다. 현재 MAFICO 사진과 사용자로 측정한 결과는 없다.</li></ol>
+<h2>YOLO로 가방 8종을 구분할 수 있는가</h2>
+<p>COCO로 학습한 일반 YOLO 검출기의 출력에는 backpack, handbag, suitcase가 있다. 제안한 8종 중 backpack만 이름이 일치한다. 검출된 handbag 상자에는 숄더백과 클러치를 가르는 결과가 없다. 8종을 직접 검출하려면 해당 라벨로 학습한 모델이 필요하다. 텍스트로 후보 이름을 지정하는 YOLO-World도 시험할 수 있다. 연구진이 발표한 LVIS 전체 AP는 MAFICO 가방별 정확도를 나타내지 않는다. <a href="https://docs.ultralytics.com/datasets/detect/coco">COCO 클래스 목록</a> · <a href="https://openaccess.thecvf.com/content/CVPR2024/html/Cheng_YOLO-World_Real-Time_Open-Vocabulary_Object_Detection_CVPR_2024_paper.html">Cheng 외, YOLO-World, CVPR 2024</a></p>
+<h3>8개 라벨의 판정 단서와 실패 사례</h3>
+<p>다음은 평가 사진을 고르기 위한 가설이다. 유형별 정확도는 측정 전이다.</p>
+<ul>
+<li><b>backpack.</b> 등판과 양쪽 어깨끈을 확인한다. 정면만 찍은 미니 백팩과 한쪽 어깨에 걸친 백팩을 시험한다.</li>
+<li><b>tote_bag.</b> 몸체와 손잡이의 비율을 본다. 긴 스트랩을 단 토트백은 손잡이와 스트랩이 함께 보인다. 주 라벨 기준이 필요하다.</li>
+<li><b>shoulder_bag · crossbody_bag.</b> 같은 가방을 한쪽 어깨와 대각선으로 각각 멜 수 있다. 제품 설계와 사진 속 착용 방식을 구분한다. 가방만 자른 사진에서는 몸을 가로지르는 끈이 사라질 수 있다.</li>
+<li><b>bucket_bag.</b> 몸체 실루엣과 입구를 확인한다. 입구가 팔에 가려진 사진을 시험한다. 버킷백도 크로스로 멜 수 있으므로 형태 라벨과 착용 방식이 동시에 성립한다.</li>
+<li><b>waist_bag.</b> 허리 벨트와 몸체 연결부를 본다. 힙색을 가슴에 대각선으로 멘 사례를 포함한다.</li>
+<li><b>clutch.</b> 손에 든 방식만으로 판정하면 손잡이를 접은 숄더백도 클러치로 오인할 수 있다. 탈착식 체인과 파우치 경계 사례를 시험한다.</li>
+<li><b>mini_bag.</b> 단독 상품 사진을 같은 크기로 자르면 실제 크기를 추정하기 어렵다. 크기 속성으로 분리하고 기준 물체, 제품 치수 또는 사용자 확인이 없으면 미판정으로 둔다.</li></ul>
+<p>가방 세부 인식 연구는 유사한 디자인을 구분할 때 부분 장식이 단서가 되고 시점과 외관 변화가 판정을 어렵게 한다고 보고했다. 연구의 목표는 브랜드 제품 식별이었다. 가방 부품 데이터셋은 2,528장에 가방·손잡이·끈 세 종류를 표시했다. 부품 단서를 시험할 자료지만 MAFICO의 8종 정답은 제공하지 않는다. <a href="https://www.ntu.edu.sg/docs/librariesprovider106/publications/object-recognition-retrieval/on-branded-handbag-recognition.pdf">On Branded Handbag Recognition</a> · <a href="https://data.mendeley.com/datasets/tzmf2ztdwp/1">Bag Accessories Detection Dataset</a></p>
+<h3>구현 전 최소 비교 시험</h3>
+<ol><li>실물 가방별로 상품 사진, 옷장 단독 사진, 착용 사진을 묶는다. 가방이 없는 사진과 목록 밖 디자인도 넣는다. 같은 가방의 여러 사진은 한 평가 묶음에 둔다. 평가자 둘이 독립 판정하고 의견이 갈린 쌍부터 기록한다.</li>
+<li>동일한 평가 사진에서 텍스트로 종류를 지정한 YOLO-World와 ‘가방 검출 후 FashionCLIP 분류’를 비교한다. 후자는 가방만 자른 입력과 착용 문맥을 남긴 입력을 각각 시험한다. 사람이 표시한 가방 영역으로도 분류해 위치 검출 오류와 소분류 오류를 분리한다.</li>
+<li>가방 검출 재현율, 검출 성공 건의 소분류별 정밀도·재현율, 미검출을 포함한 전체 정답률을 보고한다. 단품·착용 사진을 따로 집계한다. 판정 보류 비율과 사용자의 수정 횟수도 기록한다. 기준을 정할 데이터와 최종 시험 데이터는 실물 단위로 분리한다.</li>
+<li>안정적인 라벨은 자동 입력한다. 비슷한 후보는 검수 화면에서 선택하게 한다. 근거가 부족하면 bag까지만 저장하고 소분류 보너스를 0으로 둔다. 실패 원인이 라벨 중복이면 정의를 바꾸고, 시각 단서가 있는데 모델이 놓친다면 추가 학습을 검토한다.</li></ol><h2>쇼핑몰의 가방 분류와 상품 표기</h2><p>소비자에게 공개한 메뉴와 상품 설명을 조사했다. 내부 상품 DB의 라벨 개수와 AI 학습 기준은 공개 화면에서 확인할 수 없다.</p><ul>
+<li><b>무신사.</b> 가방 메뉴는 메신저와 크로스를 묶는다. 에코백과 토트백, 파우치와 클러치는 각각 별도 메뉴로 둔다. 보스턴·더플백도 별도 메뉴다. MAFICO 제안에서 에코백을 토트에, 파우치를 클러치에 포함한 것은 팀이 선택한 단순화다. <a href="https://www.musinsa.com/category/004/goods?gf=A">무신사 가방 메뉴</a></li>
+<li><b>코치.</b> 미니 버킷백의 제품명에는 크기와 형태가 함께 들어간다. 공식 설명은 같은 탈착식 끈으로 숄더와 크로스 착용을 지원한다고 밝힌다. <a href="https://www.coach.com/products/restored-mini-bucket-bag-in-signature-canvas/CEY27.html">코치 미니 버킷백</a></li>
+<li><b>롱샴.</b> 르 스마트 XS 버킷백은 제품명에 크기와 형태를 표시한다. 손으로 들 수 있고 스트랩을 달면 크로스로 멜 수 있다. <a href="https://www.longchamp.com/kr/ko/products/버킷-백-xs-10397HJH037.html">롱샴 르 스마트</a></li>
+<li><b>COS.</b> 트로브의 상품명은 크로스바디 백이다. 설명에는 조절 가능한 끈으로 숄더와 크로스 착용이 가능하다고 적혀 있다. <a href="https://www.cos.com/ko-kr/women/view-all/product.trove-crossbody-bag---leather-black.1302042001.html">COS 트로브</a></li></ul>
+<p><b>적용 제안.</b> 쇼핑몰 카테고리는 옷장 검색어 후보로 사용한다. AI 정답에는 제품 형태, 확인된 크기, 사진에 보이는 착용 방식을 따로 적는다. 공식 설명이 알려 주는 착용 가능 방식과 사진에서 관찰한 방식도 구분한다. 구분할 단서가 없으면 사용자가 수정할 수 있도록 해당 값을 비워 둔다.</p><h3>Acloset · 디지털 옷장의 가방 분류</h3>
+<p>등록 화면에서는 AI가 카테고리와 색상을 채우고 사용자가 카테고리를 검색해 선택할 수 있다. 추천 화면에서는 기존 코디에서 가방 자리를 지정해 옷장 아이템을 추천받을 수 있다. 가방과 모자는 추천에서 각각 선택할 수 있다. 확인한 공식 자료에는 가방의 하위 선택값 전체, 미니백의 크기 필터 여부, AI의 가방별 판정 성능이 나오지 않는다. <a href="https://www.acloset.app/ko/support/">공식 FAQ</a> · <a href="https://www.acloset.app/ko/announcements/6-30-0-1785377094985/">6.30.0 업데이트</a></p><h2>FashionCLIP과 MAFICO의 실제 가방 입력</h2>
+<p>2026-11-27에 AI 저장소 develop의 b1ca09c를 검토했다. 검출기는 DeepFashion2 YOLOv8s-seg이다. 모델이 찾은 영역은 마스크 밖을 흰색으로 만들고 잘라서 FashionCLIP에 보낸다. 현재 검출기에는 가방이 없다. 사용자가 가방을 지정해 등록하면 일치하는 영역이 없어 전체 사진을 사용한다. 따라서 가방은 현재 SAM으로 분리한 입력을 전제할 수 없다. 대분류를 지정하지 않은 다중 검출에서도 이 검출기로 가방 영역을 자동 생성할 수 없다. <a href="https://github.com/My-Fit-Core/My-fit-core-ai/blob/b1ca09c072d5929977f35c3f61a623847aa7c80d/app/pipeline/analyze.py">입력 선택 코드</a></p>
+<p>태거는 이미지와 후보 설명 문장을 각각 벡터로 만들고 유사도를 비교한다. 현재 가방 후보는 숄더백, 토트백, 백팩, 크로스백이다. 후보별 점수에 softmax를 적용한다. 상위 후보를 반환하고 첫 후보를 소분류로 기록한다. 소분류에서는 점수가 근접해도 자동 보류하지 않는다. 기존 후보 목록에 미니백이나 버킷백을 더하면 같은 사진의 상대 점수도 달라질 수 있다. <a href="https://github.com/My-Fit-Core/My-fit-core-ai/blob/b1ca09c072d5929977f35c3f61a623847aa7c80d/app/pipeline/tagging.py">태깅 코드</a> · <a href="https://github.com/My-Fit-Core/My-fit-core-ai/blob/b1ca09c072d5929977f35c3f61a623847aa7c80d/configs/categories.yaml">분류 설정</a></p>
+<p>공개 모델은 흰 배경에 놓인 중앙 상품 이미지와 영문 설명으로 학습했다. 모델 카드는 이러한 촬영 조건에 대한 편향을 설명한다. 배경 제거는 그 조건과 가까워질 수 있지만 실제 치수와 몸에 멘 위치를 복구하지 못한다. 팀의 28장 시험은 스타일 점수 분포를 본 기록이다. 가방 8종의 정답률은 여기서 얻을 수 없다. <a href="https://huggingface.co/patrickjohncyh/fashion-clip">모델 카드</a> · <a href="https://www.nature.com/articles/s41598-022-23052-9">모델 논문</a> · <a href="https://github.com/My-Fit-Core/My-fit-core-ai/blob/b1ca09c072d5929977f35c3f61a623847aa7c80d/docs/reports/261126-0300-01-tagging-v1.md">팀 실험 기록</a></p>
+<p>첫 실험은 모델을 고정하고 같은 가방의 등록 원본, 사람이 확인한 가방 영역, 향후 적용할 자동 누끼를 비교한다. 착용 위치는 몸이 보이는 사진에서만 평가한다. 실물 단위로 평가 자료를 분리한다. 후보별 혼동과 보류 비율을 기록한다. 1위 점수와 1·2위 차이를 보류 조건 후보로 시험하고, 별도 시험 자료에서 자동 입력한 값의 정밀도와 자동 입력 비율을 함께 확인한다. 검수 전 불확실한 소분류는 추천 보너스에 사용하지 않는다.</p><h2>패션 업계에서 실제로 푼 문제</h2>
+<h3>무신사 · 착용 사진에서 같은 상품 찾기</h3><p>무신사 스냅인플루언서 개발팀과 AWS PACE팀은 프로토타입에서 YOLOS-Fashionpedia로 상품 위치를 찾고 FashionCLIP 2.0으로 검출 영역을 벡터화했다. OpenSearch에서 상품 이미지와 비교했다. 스냅 피드 7개에서 뽑은 정답 상품 32개를 포함해 총 5,032개 이미지에서 검색했다. 정답이 첫 번째에 나온 비율은 72%, 상위 5개 안에 나온 비율은 81%였다. 가림과 부정확한 크롭에서 오매칭이 발생했다. 이 실험은 가방의 소분류나 코디 선호도를 평가하지 않았다. 현재 상용 서비스의 모델 구성도 이 보고서만으로는 확인할 수 없다. <a href="https://aws.amazon.com/ko/blogs/tech/musinsa-ai-base-product-recommendation/">무신사·AWS 공동 기술 사례</a></p>
+<h3>Zalando · 착장 이미지와 상품 사진 연결</h3><p>Studio2Shop 연구는 컨볼루션 신경망으로 착장 사진에 나온 상품을 품목별로 검색했다. 거리 사진에서는 사람을 남기고 주변 배경을 흰색으로 바꾸는 방식도 시험했다. 사람을 포함한 입력은 끈이 몸에서 어디를 지나는지 남길 수 있다. 이 연구가 숄더백과 크로스백의 착용 위치를 평가한 것은 아니다. <a href="https://engineering.zalando.com/posts/2018/09/shop-look-deep-learning.html">Zalando 기술팀</a></p>
+<h3>Stitch Fix · 고객 취향에 맞는 코디 완성</h3><p>Shop Your Looks와 Trending for You를 위해 스타일리스트가 코디를 구성했다. 팀은 고객별 취향을 반영하는 추천에 이 데이터를 활용했다. 이 사례에서 참고할 것은 목표에 맞는 정답을 만든 방식이다. MAFICO도 가방 분류는 품목 라벨로, 보조 추구미 추천은 같은 착장에 가방만 바꾼 비교 평가로 검증할 수 있다. <a href="https://multithreaded.stitchfix.com/blog/2022/09/02/stylists-in-the-loop/">Stitch Fix 기술팀</a></p><p><a href="2026-11-27-detector-review.html">공개 검출 모델의 라벨·출력·도입 조건 검토</a></p><h2>팀 댓글 초안</h2><blockquote>모자 5종 분류 실험과 추천 보너스 비교에 동의합니다. 모자는 첫 단계에서 놓친 사례까지 포함해 비교한 뒤 제품 대분류를 결정하면 좋겠습니다. 가방은 작은 크로스백처럼 정답이 겹치는 사례의 기준이 필요합니다. 액세서리는 기존 장갑 필터를 보존하고 단품·전신 사진의 결과를 나눠 봐 주세요. 보너스는 같은 코디 후보에서 켜고 끈 결과를 비교해 스타일 표현과 실제 착용 의향이 함께 개선되는지 확인하면 좋겠습니다.</blockquote>
+</main></body></html>
+
+
+
+
+
+

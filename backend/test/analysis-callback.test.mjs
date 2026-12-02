@@ -97,8 +97,8 @@ test('missing internal secrets fail closed and are never returned', async () => 
   assert.equal(result.statusCode, 503); assert.equal(JSON.stringify(result).includes('SECRET'), false);
 });
 
-test('AI labels outside the six categories reach the RPC as category null plus ai_category', async () => {
-  for (const label of ['dress', 'other']) {
+test('AI labels outside the seven categories reach the RPC as category null plus ai_category', async () => {
+  for (const label of ['other', 'onepiece']) {
     const calls = [];
     const value = payload({ items: [{ ...payload().items[0], attributes: { category: label, color_hex: '#000000' } }] });
     const result = await invoke({ value, request: successRequest(calls) });
@@ -108,6 +108,9 @@ test('AI labels outside the six categories reach the RPC as category null plus a
   }
   const calls = []; await invoke({ request: successRequest(calls) });
   assert.deepEqual(JSON.parse(calls[3].options.body).p_items[0].attributes, { category: 'top' });
+  // 2026-12-02: dress는 7종 안이므로 그대로 전달한다.
+  const dressCalls = []; await invoke({ value: payload({ items: [{ ...payload().items[0], attributes: { category: 'dress' } }] }), request: successRequest(dressCalls) });
+  assert.deepEqual(JSON.parse(dressCalls[3].options.body).p_items[0].attributes, { category: 'dress' });
   for (const category of [undefined, null, '', 'x'.repeat(41), 'bad\u0000label', 3]) {
     const attributes = category === undefined ? {} : { category };
     const value = payload({ items: [{ ...payload().items[0], attributes }] });

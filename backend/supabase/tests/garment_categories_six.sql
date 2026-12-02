@@ -1,4 +1,4 @@
--- 2026-10-09 six garment categories. Run only against a disposable migrated database; rolls back.
+-- 2026-10-09 six garment categories; 2026-12-02 dress added (seven). Out-of-set labels (e.g. other) still go to ai_category. Run only against a disposable migrated database; rolls back.
 begin;
 insert into auth.users(id) values ('7b000000-0000-4000-8000-000000000001');
 insert into public.garment_batches(id,user_id,status) values
@@ -13,10 +13,10 @@ insert into storage.objects(id,bucket_id,name,owner_id,metadata) values
 -- The table itself rejects the removed categories.
 do $$ declare def text; begin
  select pg_get_constraintdef(oid) into def from pg_constraint where conname='garments_category_check' and conrelid='public.garments'::regclass;
- if def is null or def like '%dress%' or def like '%other%'
+ if def is null or def not like '%dress%' or def like '%other%'
  or def not like '%outerwear%' or def not like '%top%' or def not like '%bottom%'
  or def not like '%shoes%' or def not like '%bag%' or def not like '%accessory%'
- then raise exception 'FAIL garments category check is not the six: %',def; end if;
+ then raise exception 'FAIL garments category check is not the seven: %',def; end if;
 end $$;
 
 set local role service_role;
@@ -27,16 +27,16 @@ do $$ declare j public.analysis_jobs; fence jsonb; items jsonb; begin
  items:=jsonb_build_array(jsonb_build_object(
   'item_index',0,'client_item_key','item-0','mask_object_key','7b000000-0000-4000-8000-000000000001/7b100000-0000-4000-8000-000000000001/cutouts/item-0.png',
   'content_type','image/png','byte_size',321,'storage_object_id',fence->>'object_id','storage_updated_at',fence->>'object_updated_at',
-  'bbox',jsonb_build_array(0.1,0.1,0.9,0.9),'confidence',0.8,'attributes',jsonb_build_object('category','dress')));
+  'bbox',jsonb_build_array(0.1,0.1,0.9,0.9),'confidence',0.8,'attributes',jsonb_build_object('category','other')));
  -- An out-of-six label must never reach the RPC as a category.
  begin perform public.apply_analysis_result('7b500000-0000-4000-8000-000000000001',j.id,j.attempt,j.lease_token,repeat('c',64),'succeeded','{"attributes":"v1"}',items,'[]');
-  raise exception 'FAIL dress category accepted'; exception when invalid_parameter_value then if sqlerrm<>'invalid_result_item' then raise; end if; end;
+  raise exception 'FAIL other category accepted'; exception when invalid_parameter_value then if sqlerrm<>'invalid_result_item' then raise; end if; end;
  -- ai_category is only allowed next to a null category.
  begin perform public.apply_analysis_result('7b500000-0000-4000-8000-000000000001',j.id,j.attempt,j.lease_token,repeat('c',64),'succeeded','{"attributes":"v1"}',
-  jsonb_set(items,'{0,attributes}','{"category":"top","ai_category":"dress"}'),'[]');
+  jsonb_set(items,'{0,attributes}','{"category":"top","ai_category":"other"}'),'[]');
   raise exception 'FAIL ai_category with category accepted'; exception when invalid_parameter_value then if sqlerrm<>'invalid_result_item' then raise; end if; end;
  perform public.apply_analysis_result('7b500000-0000-4000-8000-000000000001',j.id,j.attempt,j.lease_token,repeat('c',64),'succeeded','{"attributes":"v1"}',
-  jsonb_set(items,'{0,attributes}','{"category":null,"ai_category":"dress"}'),'[]');
+  jsonb_set(items,'{0,attributes}','{"category":null,"ai_category":"other"}'),'[]');
 end $$;
 reset role;
 
@@ -51,7 +51,7 @@ do $$ declare listed jsonb; draft_id uuid; patched jsonb; confirmed jsonb; begin
  -- Unreviewed category blocks saving with a validation error (not a generic failure).
  begin perform public.confirm_my_garment_batch('7b100000-0000-4000-8000-000000000001',array[draft_id],jsonb_build_object(draft_id::text,1),'six-confirm-early');
   raise exception 'FAIL null category confirmed'; exception when invalid_parameter_value then if sqlerrm<>'invalid_category' then raise; end if; end;
- foreach patched in array array['"dress"'::jsonb,'"other"'::jsonb] loop
+ foreach patched in array array['"other"'::jsonb,'"onepiece"'::jsonb] loop
   begin perform public.update_my_garment_draft(draft_id,1,true,patched#>>'{}',false,null,false,null);
    raise exception 'FAIL draft patch to %',patched; exception when invalid_parameter_value then if sqlerrm<>'invalid_category' then raise; end if; end;
  end loop;
@@ -59,12 +59,13 @@ do $$ declare listed jsonb; draft_id uuid; patched jsonb; confirmed jsonb; begin
  if patched#>>'{current_attributes,category}'<>'outerwear' or jsonb_typeof(patched#>'{predicted_attributes,category}')<>'null'
  then raise exception 'FAIL user category choice'; end if;
  confirmed:=public.confirm_my_garment_batch('7b100000-0000-4000-8000-000000000001',array[draft_id],jsonb_build_object(draft_id::text,2),'six-confirm-ok');
- begin perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,1,true,'dress',false,null,false,null);
-  raise exception 'FAIL garment patch to dress'; exception when invalid_parameter_value then if sqlerrm<>'invalid_garment_category' then raise; end if; end;
+ begin perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,1,true,'other',false,null,false,null);
+  raise exception 'FAIL garment patch to other'; exception when invalid_parameter_value then if sqlerrm<>'invalid_garment_category' then raise; end if; end;
+ perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,1,true,'dress',false,null,false,null);
 end $$;
 reset role;
 do $$ begin
- if not exists(select 1 from public.garments where user_id='7b000000-0000-4000-8000-000000000001' and category='outerwear')
- then raise exception 'FAIL confirmed six-category garment'; end if;
+ if not exists(select 1 from public.garments where user_id='7b000000-0000-4000-8000-000000000001' and category='dress')
+ then raise exception 'FAIL dress garment patch'; end if;
 end $$;
 rollback;

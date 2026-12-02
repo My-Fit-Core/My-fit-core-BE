@@ -48,6 +48,7 @@ function successFetch(calls, profileOverrides = {}) {
       default_tpo: null,
       onboarding_completed: false,
       avatar_object_key: null,
+      links: [],
       preferences: [{ aesthetic_id: aestheticId, role: 'main', weight: 1 }],
       ai_notice_accepted_at: null,
       training_consent: true,
@@ -56,6 +57,17 @@ function successFetch(calls, profileOverrides = {}) {
     }]);
   };
 }
+
+test('Kakao user with no email can read the provisioned profile using a Supabase JWT', async () => {
+  const profileFetch = successFetch([]);
+  const result = await invoke({ request: (url, options) => String(url).includes('/auth/v1/user')
+    ? response(200, { id: userId, email: null, app_metadata: { provider: 'kakao' } })
+    : profileFetch(url, options) });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.id, userId);
+  assert.equal(result.body.onboarding_completed, false);
+  assert.equal(Object.hasOwn(result.body, 'email'), false);
+});
 
 test('rejects unsupported methods and malformed authorization before network', async () => {
   for (const input of [
@@ -129,7 +141,8 @@ test('returns only the Profile allowlist and keeps the user JWT under RLS', asyn
     preferences: [{ aesthetic_id: aestheticId, role: 'main', weight: 1 }],
     ai_notice_accepted_at: null,
     training_consent: true,
-    avatar: null
+    avatar: null,
+    sns_links: { instagram: null, blog: null, youtube: null }
   });
   assert.equal(calls.length, 2);
   for (const call of calls) {
