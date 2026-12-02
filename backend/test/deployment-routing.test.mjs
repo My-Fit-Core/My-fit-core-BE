@@ -44,3 +44,25 @@ test('the Hobby entry point preserves route parameters, methods, CORS and callba
     assert.equal((await send(raw.trim())).status, 401);
   }
 });
+
+test('the Hobby entry point routes the AI v1 analysis callback with raw bytes', async t => {
+  const secret = 'test-ai-v1-key-for-deployment-routing-only';
+  const previous = process.env.AI_CALLBACK_V1_SECRET;
+  process.env.AI_CALLBACK_V1_SECRET = secret;
+  t.after(() => { if (previous === undefined) delete process.env.AI_CALLBACK_V1_SECRET; else process.env.AI_CALLBACK_V1_SECRET = previous; });
+  const server = createServer(dispatch);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const raw = '{  "job_id": "not-a-uuid" }\n';
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${raw}`).digest('hex')}`;
+  const send = (path, body) => fetch(`${url}${path}`, { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-ai-timestamp': timestamp, 'x-ai-signature': signature }, body });
+  // Correct signature over the exact bytes reaches payload validation. A byte change fails authentication.
+  assert.equal((await send('/api/internal/ai/analysis-result', raw)).status, 422);
+  assert.equal((await send('/api/internal/ai/analysis-result', raw.trim())).status, 401);
+  assert.equal((await send('/deploy/dispatch.js?__mafico_path=internal%2Fai%2Fanalysis-result', raw)).status, 422);
+  assert.equal((await fetch(`${url}/api/internal/ai/analysis-result`)).status, 405);
+});

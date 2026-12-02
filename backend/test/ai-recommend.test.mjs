@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler as createRecommendation } from '../api/v1/recommendations/index.js';
-import { aiServerUrl, styleSelection, validateRecommendResult, weatherInput } from '../lib/ai-recommend.js';
+import { aiServerUrl, styleSelection, validateRecommendResult, wardrobeItem, weatherInput } from '../lib/ai-recommend.js';
 import { combinations, missingCategories } from '../lib/recommendations.js';
 
 const requestId = '11111111-1111-4111-8111-111111111111'; const userId = '22222222-2222-4222-8222-222222222222';
@@ -188,4 +188,14 @@ test('deterministic fallback builds outfits from a dress-only wardrobe and does 
   assert.equal(mixed.length, 2);
   assert.ok(mixed.some(outfit => outfit.garment_ids.includes(dressId) && !outfit.garment_ids.includes(topId)));
   assert.deepEqual(missingCategories([{ id: dressId, category: 'dress' }], { temperature_c: 5 }), ['shoes', 'outerwear']);
+});
+
+test('wardrobe items send back the colors and details stored by the AI v1 analysis callback', () => {
+  const row = { id: 'AAAAAAAA-0000-4000-8000-000000000001', category: 'top', attributes: { subcategory: 'knit', fit: 'oversized',
+    colors: [{ hex: '#F2EDE4', ratio: 0.83 }, { hex: 'red', ratio: 0.1 }, { hex: '#000000', ratio: 2 }], details: ['button', 'Bad Detail'],
+    aesthetic_scores: [{ aesthetic_id: mainAesthetic, score: 0.5 }] } };
+  const item = wardrobeItem(row, [{ style_id: 3, score: 0.82 }]);
+  assert.deepEqual(item, { item_id: 'aaaaaaaa-0000-4000-8000-000000000001', category: 'top', subcategory: 'knit',
+    style_scores: [{ style_id: 3, score: 0.82 }], fit: 'oversized', colors: [{ hex: '#F2EDE4', ratio: 0.83 }], details: ['button'] });
+  assert.equal('colors' in wardrobeItem({ id: row.id, category: 'top', attributes: {} }, []), false);
 });

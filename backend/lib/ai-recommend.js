@@ -26,11 +26,13 @@ function unitScore(value) { return finite(value) && value >= 0 && value <= 1; }
 function round3(value) { return Math.round(value * 1000) / 1000; }
 
 // 설정 확인: 두 값이 모두 있어야 AI를 부른다. 주소는 https만, 로컬 개발은 localhost http를 허용한다.
-export function aiServerUrl(env) {
+export function aiServerUrl(env) { return aiServerEndpoint(env, 'v1/recommend'); }
+// 분석 요청(lib/analysis-dispatch.js)도 같은 설정·검사를 쓴다.
+export function aiServerEndpoint(env, path) {
   const base = env?.AI_SERVER_BASE_URL; const secret = env?.AI_SERVER_SECRET;
   if (typeof base !== 'string' || !base.trim() || typeof secret !== 'string' || !secret) return null;
   let url;
-  try { url = new URL('v1/recommend', base.trim().endsWith('/') ? base.trim() : `${base.trim()}/`); } catch { return null; }
+  try { url = new URL(path, base.trim().endsWith('/') ? base.trim() : `${base.trim()}/`); } catch { return null; }
   const local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if ((url.protocol !== 'https:' && !local) || url.username || url.password || url.search || url.hash) return null;
   return url;
@@ -60,6 +62,16 @@ export function wardrobeItem(row, styleScores) {
   if (typeof attributes.material === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(attributes.material)) item.material = attributes.material;
   if (WARMTH_LEVELS.includes(attributes.user_warmth)) item.warmth = attributes.user_warmth;
   if (typeof attributes.pattern === 'string' && attributes.pattern.length <= 40) item.pattern = attributes.pattern;
+  // AI v1 분석 콜백이 저장한 색·디테일(2026-12-02). 형식이 맞는 값만 다시 보낸다.
+  if (Array.isArray(attributes.colors)) {
+    const colors = attributes.colors.filter(color => color && typeof color.hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color.hex) && unitScore(color.ratio))
+      .slice(0, 5).map(color => ({ hex: color.hex, ratio: color.ratio }));
+    if (colors.length) item.colors = colors;
+  }
+  if (Array.isArray(attributes.details)) {
+    const details = attributes.details.filter(detail => typeof detail === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(detail)).slice(0, 20);
+    if (details.length) item.details = details;
+  }
   return item;
 }
 

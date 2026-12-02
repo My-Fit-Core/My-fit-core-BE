@@ -13,12 +13,12 @@ const CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BODY = 262144;
 
 function only(value, keys) { return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => keys.has(key)); }
-async function rawBody(req, supplied) {
+export async function rawBody(req, supplied, maxBody = MAX_BODY) {
   if (supplied !== undefined) return Buffer.isBuffer(supplied) ? supplied : Buffer.from(supplied);
   const chunks = []; let length = 0;
   for await (const chunk of req) {
     const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk); length += value.length;
-    if (length > MAX_BODY) return null; chunks.push(value);
+    if (length > maxBody) return null; chunks.push(value);
   }
   return Buffer.concat(chunks);
 }
@@ -66,7 +66,7 @@ function validatePayload(value, pathJobId) {
       (error.client_item_key !== null && (typeof error.client_item_key !== 'string' || error.client_item_key.length > 80))) return null;
   return value;
 }
-function imageMetadata(download) {
+export function imageMetadata(download) {
   const type = download.contentType?.split(';', 1)[0]?.trim().toLowerCase(); if (!CONTENT_TYPES.has(type)) return null;
   let size = null;
   if (download.status === 206) {

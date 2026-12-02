@@ -200,6 +200,20 @@
       ],
       "rls_test": "supabase/tests/analysis.sql"
     },
+    "receiveAiAnalysisResultV1": {
+      "status": "implemented-local",
+      "contract_test": "test/analysis-callback-v1.test.mjs",
+      "tables": [
+        "garment_batches",
+        "garment_assets",
+        "analysis_jobs",
+        "analysis_ai_dispatches",
+        "garment_drafts",
+        "garment_draft_embeddings",
+        "garment_embeddings"
+      ],
+      "rls_test": "supabase/tests/analysis_ai_v1.sql"
+    },
     "getCurrentWeather": {
       "status": "implemented-local",
       "contract_test": "test/weather.test.mjs",

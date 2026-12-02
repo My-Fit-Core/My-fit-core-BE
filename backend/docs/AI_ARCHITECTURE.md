@@ -87,11 +87,11 @@ flowchart TD
 
 이 절은 AI 팀과 검토할 계약이다. 현재 실행 가능한 API는 [OpenAPI](openapi.yaml)를 따른다. [시스템 흐름도](../../deliverables/visuals/ARCHITECTURE.md#ai-contract-flow)에서 분석과 추천의 연결 순서를 확인할 수 있다.
 
-| 단계 | 현재 백엔드 | 연동 제안 |
+| 단계 | 현재 백엔드 (2026-12-02 이슈 #3, 로컬 구현) | 남은 일 |
 |---|---|---|
-| 작업 전달 | 워커가 대기 중인 분석 작업을 가져간다. 결과 콜백은 HMAC으로 인증한다. | 백엔드가 AI 서버를 직접 호출한다면 요청용 키와 콜백 서명용 키를 분리한다. 요청 경로와 작업 인수 방식은 양 팀이 정한다. |
-| 분석 결과 수신 | 콜백은 옷별 속성과 신뢰도를 받는다. 현재 검증기는 옷 항목에 `embedding`을 추가하면 요청을 거부한다. | AI 서버는 검출한 옷마다 `client_item_key`와 같은 항목에 `embedding`을 보낸다. 결과 전체에 `model_versions.embedding`을 한 번 보낸다. 한 결과의 모든 벡터는 같은 모델을 사용한다. |
-| 검수와 저장 | 사용자가 초안을 검수하고 옷을 확정한다. 기존 `garment_embeddings`는 옷 ID당 벡터 하나와 모델 버전을 저장한다. 저장 형식은 `real[]`이며 길이는 1~4096이다. | 백엔드는 벡터를 비공개 초안에 연결한다. 사용자가 선택한 초안을 확정할 때 해당 옷 ID에 벡터를 연결한다. 제외한 초안의 벡터는 추천에 쓰지 않는다. 같은 콜백을 다시 받아도 같은 결과를 한 번만 적용한다. |
+| 작업 전달 | 설정 4개(`AI_SERVER_BASE_URL`·`AI_SERVER_SECRET`·`PUBLIC_API_BASE_URL`·`AI_CALLBACK_V1_SECRET`)가 있으면 백엔드가 작업을 임대하고 AI `POST /v1/analyze`를 `X-AI-Server-Secret`으로 부른다. 요청 키와 콜백 키는 다르다. 설정이 없으면 기존 worker가 작업을 가져간다. | 실제 Storage signed upload와 배포 주소로 시험한다. |
+| 분석 결과 수신 | `POST /api/internal/ai/analysis-result`가 `X-AI-Timestamp`·`X-AI-Signature: sha256=`를 원본 바이트로 검사한다. 항목은 보낸 업로드 대상(`client_item_key`·`path`)과 맞춘다. 항목마다 `embedding`(512차원)을 받고 결과 전체의 `embedding_model`을 한 번 받는다. | 실제 모델이 낸 결과로 시험한다(로컬 AI는 ML 패키지 없이 실행). |
+| 검수와 저장 | 벡터는 비공개 초안(`garment_draft_embeddings`)에 붙는다. 사용자가 확정한 옷에만 `garment_embeddings`로 옮긴다. 제외한 초안의 벡터는 지운다. 같은 콜백을 다시 받으면 `applied=false`로 한 번만 적용한다. | 원격 DB 적용. pgvector 전환 여부. |
 | 추천 | 백엔드가 날씨와 옷 카테고리에 따라 코디를 구성한다. | 백엔드는 요청 사용자 소유의 추천 후보만 선택한다. AI 서버에 옷 ID와 호환되는 임베딩을 보낸다. AI 서버는 후보 ID로 조합을 반환한다. 백엔드는 반환된 ID가 보낸 후보에 속하는지 확인한다. |
 | 모델 교체 | 기존 따라입기 SQL은 같은 모델 버전의 벡터를 비교한다. | 다른 버전의 벡터는 함께 비교하지 않는다. 백엔드는 재계산할 옷을 식별한다. AI 서버가 새 벡터를 계산한다. |
 
@@ -128,3 +128,5 @@ flowchart TD
 근거는 [AI 스키마](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/app/schemas.py), [AI 콜백](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/app/callback.py), [스타일 번호](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/configs/style_ids.yaml), [백엔드 콜백](../lib/analysis-callback.js), [백엔드 추천](../lib/recommendations.js), [OpenAPI](openapi.yaml)에서 확인한다.
 
 2026-12-02 반영(로컬, 원격 DB 미적용): 위 표의 추구미·옷 분류·추천 행은 백엔드가 AI 계약에 맞췄다. 추구미는 7종과 `aesthetics.style_id`, 옷 분류는 `dress`와 소분류 목록·숨은 속성 저장, 추천은 백엔드가 `POST /v1/recommend`를 `X-AI-Server-Secret`으로 부르고 실패하면 규칙 엔진으로 대신한다. 분석 전달·결과 서명과 본문·임베딩 행은 그대로 남아 있다. 상세: [추천연동 RESULT](../worklogs/2026-12-02_추천연동_RESULT.md).
+
+2026-12-02 이슈 #3 반영(로컬, 원격 DB 미적용): 분석 전달·결과 서명과 본문·임베딩 행도 AI v1 계약에 맞췄다. 기존 worker 경로는 그대로 두고 새 경로를 더했다. 5절 표와 [분석콜백v1 RESULT](../worklogs/2026-12-02_분석콜백v1_RESULT.md)를 본다.

@@ -730,7 +730,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "analysis_jobs 자체가 내구성 있는 DB 큐다. uploaded 배치와 job 생성을 한 트랜잭션으로 처리. 기존 job은409; 실패 재시도는 retry 경로 이용. 외부 AI 전송 고지에 동의하지 않은 사용자(profiles.ai_notice_accepted_at null)는 403 AI_NOTICE_REQUIRED(retryable=false). PATCH /me {ai_notice_accepted:true} 후 다시 요청한다.",
+        "description": "analysis_jobs 자체가 내구성 있는 DB 큐다. uploaded 배치와 job 생성을 한 트랜잭션으로 처리. 기존 job은409; 실패 재시도는 retry 경로 이용. 2026-12-02 이슈 #3: 서버에 AI v1 설정(AI_SERVER_BASE_URL·AI_SERVER_SECRET·PUBLIC_API_BASE_URL·AI_CALLBACK_V1_SECRET)이 모두 있으면 queued 작업을 바로 AI 서버에 보낸다. 이때 응답 status는 running(attempt 1 증가)이다. 보내기가 실패하면(시간 초과·AI 오류·Storage 오류) 같은 202 응답에 status=failed, retryable=true가 담긴다. 설정이 없으면 기존과 같이 queued다. 외부 AI 전송 고지에 동의하지 않은 사용자(profiles.ai_notice_accepted_at null)는 403 AI_NOTICE_REQUIRED(retryable=false). PATCH /me {ai_notice_accepted:true} 후 다시 요청한다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -790,7 +790,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "초기 2초, 최대10초 backoff. terminal 상태에서 중단.",
+        "description": "초기 2초, 최대10초 backoff. terminal 상태에서 중단. 2026-12-02: AI v1 경로에서 임대가 끝났는데 결과가 오지 않은 running 작업은 조회 때 failed(retryable, 내부 WORKER_TIMEOUT)로 바뀐다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -856,7 +856,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "failed이고 retryable, attempt<max_attempts일 때만 허용. 같은 job을 queued로 되돌리고 실제 claim 시 attempt 증가. partial_failed는 재시도 대상이 아니며 성공 draft를 검토/확정하거나 새 배치에서 재촬영한다. confirmed batch는409. 외부 AI 전송 고지에 동의하지 않은 사용자(profiles.ai_notice_accepted_at null)는 403 AI_NOTICE_REQUIRED(retryable=false). PATCH /me {ai_notice_accepted:true} 후 다시 요청한다.",
+        "description": "failed이고 retryable, attempt<max_attempts일 때만 허용. 같은 job을 queued로 되돌리고 실제 claim 시 attempt 증가. partial_failed는 재시도 대상이 아니며 성공 draft를 검토/확정하거나 새 배치에서 재촬영한다. confirmed batch는409. 외부 AI 전송 고지에 동의하지 않은 사용자(profiles.ai_notice_accepted_at null)는 403 AI_NOTICE_REQUIRED(retryable=false). PATCH /me {ai_notice_accepted:true} 후 다시 요청한다. 2026-12-02 이슈 #3: 서버에 AI v1 설정(AI_SERVER_BASE_URL·AI_SERVER_SECRET·PUBLIC_API_BASE_URL·AI_CALLBACK_V1_SECRET)이 모두 있으면 queued 작업을 바로 AI 서버에 보낸다. 이때 응답 status는 running(attempt 1 증가)이다. 보내기가 실패하면(시간 초과·AI 오류·Storage 오류) 같은 202 응답에 status=failed, retryable=true가 담긴다. 설정이 없으면 기존과 같이 queued다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -2093,6 +2093,93 @@
           }
         ],
         "description": "HMAC-SHA256(timestamp+'.'+raw_body), hex signature. 결과 body job은 path에 바인딩된 lease와 검증. event_id unique + payload hash; identical replay returns applied=false. attempt mismatch/terminal overwrite409. 같은 event 다른 payload409. 성공은1~6 items/errors0, partial은1~6 items/errors>=1, failed는items0/errors>=1. 경로 prefix/객체 존재/범위 검사 후 원자 적용. body.job_id=path jobId; lease_token+attempt가 현재 running lease와 일치하고 만료 전이어야 한다. Worker에는 DB service key를 주지 않는다.",
+        "x-implementation-status": "implemented-local"
+      }
+    },
+    "/internal/ai/analysis-result": {
+      "post": {
+        "operationId": "receiveAiAnalysisResultV1",
+        "servers": [
+          {
+            "url": "/api"
+          }
+        ],
+        "tags": [
+          "Internal"
+        ],
+        "summary": "AI 서버 v1 분석 결과 수신",
+        "parameters": [
+          {
+            "name": "X-AI-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Unix seconds. 서버와 ±300초 이내."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisCallbackV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "요청 처리 결과. 같은 본문의 재전송은 applied=false",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisCallbackV1Accepted"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "aiSignature": []
+          }
+        ],
+        "description": "2026-12-02 이슈 #3. AI 서버(My-fit-core-ai app/schemas.py AnalyzeResult)가 분석 요청의 callback_url로 보내는 결과다. 백엔드가 AI_SERVER_BASE_URL·AI_SERVER_SECRET·PUBLIC_API_BASE_URL·AI_CALLBACK_V1_SECRET이 모두 있을 때 분석 작업을 AI 서버에 보내고 이 주소를 callback_url로 준다. 인증: X-AI-Signature = \"sha256=\" + hex(HMAC-SHA256(AI_CALLBACK_V1_SECRET, X-AI-Timestamp + \".\" + 원본 바이트)), 시각 ±300초. job_id는 백엔드가 회차마다 새로 만든 AI 작업 id다. event_id·attempt·lease_token은 AI가 보내지 않으며 백엔드가 보낼 때 저장한 값을 쓴다. 같은 본문 재전송은 applied=false, 같은 회차의 다른 본문은 409, 끝난 회차·만료된 임대는 409, 모르는 job_id는 404다. 항목 client_item_key와 cutout_path는 보낸 업로드 대상(item-0~5, <user>/<batch>/cutouts/item-N.png)과 같아야 한다. 누끼는 Storage 경로·소유자·MIME·크기·magic bytes를 다시 검사한다. category가 7종 밖이면 초안 category=null·ai_category, subcategory가 대분류 목록 밖이면 null이다. 선택 필드(category_candidates·colors·pattern·style_scores·fit·sleeve·material·off_shoulder·details)는 형식이 틀리면 버린다. embedding은 정확히 512개의 유한한 숫자(절댓값 1 이하)이고 embedding_model이 있어야 한다. 틀리면 결과 전체가 422다. 임베딩은 비공개 초안에만 붙고 확정한 옷에만 garment_embeddings로 연결된다. 사용자 응답에는 나오지 않는다. 모르는 키는 무시한다. 기존 worker 경로 /internal/analysis-jobs/{jobId}/result는 그대로다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -4164,6 +4251,12 @@
         "scheme": "bearer",
         "bearerFormat": "Supabase JWT",
         "description": "서버에서 signature/issuer/audience/expiry 검증. user_id는 sub에서만 취득."
+      },
+      "aiSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-AI-Signature",
+        "description": "AI 서버 v1 콜백. \"sha256=\" + hex(HMAC-SHA256(AI_CALLBACK_V1_SECRET, timestamp + \".\" + raw body)). JWT만으로 접근 불가."
       },
       "workerSignature": {
         "type": "apiKey",
@@ -6648,6 +6741,252 @@
             "format": "uuid"
           },
           "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AnalysisCallbackV1": {
+        "type": "object",
+        "required": [
+          "job_id",
+          "result_status",
+          "model_version"
+        ],
+        "description": "AI app/schemas.py AnalyzeResult. 모르는 키는 무시한다.",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "백엔드가 분석 요청에 넣은 AI 작업 id(회차마다 새 값)"
+          },
+          "result_status": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "partial_failed",
+              "failed"
+            ],
+            "description": "succeeded는 items 1~6·errors 0, partial_failed는 items 1~6·errors 1 이상, failed는 items 0·errors 1 이상"
+          },
+          "model_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "embedding_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+            "description": "임베딩이 있으면 필수(예: fashion-clip-vitb32)"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/AnalysisCallbackV1Item"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]{0,99}$"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "URL은 지우고 500자로 잘라 저장한다"
+                },
+                "client_item_key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 80
+                }
+              }
+            }
+          }
+        }
+      },
+      "AnalysisCallbackV1Item": {
+        "type": "object",
+        "required": [
+          "client_item_key",
+          "cutout_path",
+          "bbox",
+          "category"
+        ],
+        "properties": {
+          "client_item_key": {
+            "type": "string",
+            "description": "보낸 업로드 대상의 키(item-0~item-5)"
+          },
+          "cutout_path": {
+            "type": "string",
+            "description": "보낸 업로드 대상의 path와 같아야 한다"
+          },
+          "bbox": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "[x_min, y_min, x_max, y_max], x_min<x_max, y_min<y_max"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "7종 밖이면 초안 category=null, ai_category에 보존"
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "대분류의 소분류 목록 밖이면 null"
+          },
+          "category_candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string"
+                },
+                "subcategory": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          },
+          "colors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "hex": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "ratio": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          },
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "style_scores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "style_id": {
+                  "type": "integer"
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "description": "추구미별 독립 점수. aesthetics.style_id로 옷 추구미 점수에 저장"
+          },
+          "fit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "oversized",
+              "regular",
+              "slim",
+              null
+            ]
+          },
+          "sleeve": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "short",
+              "long",
+              null
+            ]
+          },
+          "off_shoulder": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "material": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "embedding": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 512,
+            "maxItems": 512,
+            "items": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "description": "FashionCLIP 512차원 L2 정규화 벡터. 서버 전용 저장"
+          }
+        }
+      },
+      "AnalysisCallbackV1Accepted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "job_id",
+          "applied"
+        ],
+        "properties": {
+          "job_id": {
             "type": "string",
             "format": "uuid"
           },

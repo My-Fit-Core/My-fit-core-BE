@@ -28,7 +28,7 @@ try {
  const names=[...new Set(columns.map(c=>c.table_name))];
  const groups=[
   ['계정·취향·중복 요청',['profiles','profile_links','notification_settings','aesthetics','user_aesthetic_preferences','tpo_presets','idempotency_keys','media_uploads','storage_cleanup_queue']],
-  ['옷 등록·분석·확정',['profiles','aesthetics','garment_batches','garment_assets','analysis_jobs','garment_drafts','garments','garment_aesthetic_scores','garment_embeddings']],
+  ['옷 등록·분석·확정',['profiles','aesthetics','garment_batches','garment_assets','analysis_jobs','analysis_ai_dispatches','garment_drafts','garment_draft_embeddings','garments','garment_aesthetic_scores','garment_embeddings']],
   ['추천·보관함·착용 기록',['profiles','tpo_presets','garments','weather_snapshots','recommendation_requests','outfit_recommendations','outfit_items','saved_outfits','saved_outfit_items','ootd_entries','media_uploads']],
   ['피드·좋아요·따라입기',['profiles','aesthetics','ootd_entries','feed_posts','feed_media','post_likes','feed_post_items','garments','mimic_requests','mimic_source_items','mimic_candidate_items']],
  ];
