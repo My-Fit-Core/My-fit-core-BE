@@ -4,7 +4,7 @@
   "info": {
     "title": "마피코(MAFICO) API — 최신 PRD 설계",
     "version": "0.3.0",
-    "description": "2026-09-28 PRD 기준 계약에 2026-10-09 유저플로우 정렬(추구미 메인/보조, 피드 날씨 wind, OOTD 선택 사진, 프로필 이미지)을 반영했다. 53개 operation 모두 로컬 구현·검증됐다(2026-10-10 하루 OOTD 여러 건·고지 동의·회원 탈퇴 반영). hosted Supabase Auth/Storage, 실제 worker와 배포 통합은 미검증이다."
+    "description": "2026-12-02 기준 API 계약. OOTD·피드 날씨 태그, 폴더·게시물 저장, 설정, 따라입기 출처, 옷 이름을 포함한다. 2026-12-02 변경(로컬 구현, 원격 DB 미적용): 추구미 7종과 style_id, 원피스(dress) 대분류, 대분류별 소분류 목록, 옷 따뜻함(warmth), AI 추천 서버 연동(실패 시 규칙 엔진). 2026-11-23까지의 마이그레이션만 원격 DB에 적용했다. 배포 API와 실제 AI 서버의 전체 흐름 검증은 남아 있다."
   },
   "servers": [
     {
@@ -1082,6 +1082,14 @@
             "schema": {
               "$ref": "#/components/schemas/GarmentCategory"
             }
+          },
+          {
+            "name": "subcategory",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/GarmentSubcategory"
+            },
+            "description": "category와 함께 보낸다. 그 대분류의 소분류 목록 값이어야 한다(2026-12-02부터 모든 대분류). Cursor is bound to both filters."
           }
         ],
         "responses": {
@@ -1257,7 +1265,7 @@
           }
         },
         "x-implementation-status": "implemented-local",
-        "description": "expected_version과 category/subcategory/note allowlist를 검증하고 본인 고정 narrow RPC 뒤 같은 JWT/RLS로 재조회한다."
+        "description": "expected_version과 category/subcategory/name/note allowlist를 검증하고 본인 고정 narrow RPC 뒤 같은 JWT/RLS로 재조회한다."
       },
       "delete": {
         "operationId": "deleteGarment",
@@ -2001,6 +2009,11 @@
     "/internal/analysis-jobs/{jobId}/result": {
       "post": {
         "operationId": "receiveAnalysisResult",
+        "servers": [
+          {
+            "url": "/api"
+          }
+        ],
         "tags": [
           "Internal"
         ],
@@ -2541,36 +2554,21 @@
             }
           },
           {
-            "name": "weather_code",
+            "name": "weather_tag",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "string",
               "enum": [
-                "clear",
-                "cloudy",
+                "hot",
                 "rain",
-                "snow",
-                "wind",
-                "unknown"
+                "cloudy",
+                "clear",
+                "cold",
+                "humid",
+                "snow"
               ]
-            }
-          },
-          {
-            "name": "temperature_min",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "temperature_max",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "number"
-            }
+            },
+            "description": "Legacy weather_code/temperature_min/temperature_max return 422 UNSUPPORTED_FIELD."
           }
         ],
         "description": "온도 하한 포함/상한 제외 [min,max), min<max. 삭제/비공개 제외, created_at DESC,id DESC."
@@ -3070,7 +3068,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FeedPage"
+                  "$ref": "#/components/schemas/LikedPostPage"
                 }
               }
             }
@@ -3105,10 +3103,17 @@
             "$ref": "#/components/parameters/Cursor"
           },
           {
-            "$ref": "#/components/parameters/Limit"
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
           }
         ],
-        "description": "현재 가시적인 게시물만. 별도 스크랩 기능 없음."
+        "description": "Like archive with flat SavedPostView. Private posts remain placeholders; deleted posts are removed. Independent of saved posts."
       }
     },
     "/me/posts": {
@@ -3404,6 +3409,752 @@
           }
         }
       }
+    },
+    "/outfit-folders": {
+      "get": {
+        "operationId": "listOutfitFolders",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "List owned folders in position/id order",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutfitFolderList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "Four ordinary editable/deletable default folders are created once per profile; max 50 total. Names are trimmed and unique case-insensitively."
+      },
+      "post": {
+        "operationId": "createOutfitFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Create folder",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutfitFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outfit-folders/{folderId}": {
+      "get": {
+        "operationId": "getOutfitFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Read folder",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutfitFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "updateOutfitFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Update folder with expected version",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutfitFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderPatch"
+              }
+            }
+          }
+        },
+        "description": "cover_upload_id=null restores automatic cover. Auto cover uses newest accessible entry with an image; inaccessible posts are skipped."
+      },
+      "delete": {
+        "operationId": "deleteOutfitFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Delete folder and membership, retaining saved objects",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/outfit-folders/{folderId}/entries": {
+      "get": {
+        "operationId": "listFolderEntries",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "List entries by added_at/id descending",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderEntryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "addFolderEntry",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Attach owned saved outfit or visible post",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderEntry"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderEntryCreate"
+              }
+            }
+          }
+        },
+        "description": "Duplicate membership returns 200. Post attachment automatically saves the post in the same transaction. Supports multiple folders."
+      }
+    },
+    "/outfit-folders/{folderId}/entries/{entryId}": {
+      "delete": {
+        "operationId": "removeFolderEntry",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Remove membership only",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/feed/{postId}/save": {
+      "put": {
+        "operationId": "saveFeedPost",
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Save visible post independently of likes",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Idempotent. Private posts of another owner return 404."
+      },
+      "delete": {
+        "operationId": "unsaveFeedPost",
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Unsave and remove all folder memberships for that post",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Idempotent; own saved references can be removed even after the post becomes private."
+      }
+    },
+    "/me/saved-posts": {
+      "get": {
+        "operationId": "listSavedPosts",
+        "tags": [
+          "Feed"
+        ],
+        "summary": "List saved posts including private placeholders",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedPostPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "description": "Ordered by saved_at/post_id descending. Deleted posts are omitted. Like and save are independent."
+      }
+    },
+    "/me/notification-settings": {
+      "get": {
+        "operationId": "getNotificationSettings",
+        "tags": [
+          "Account"
+        ],
+        "summary": "Read reminder settings",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "Default disabled, time 08:30, version 1. Settings storage only; push delivery is outside this release."
+      },
+      "put": {
+        "operationId": "updateNotificationSettings",
+        "tags": [
+          "Account"
+        ],
+        "summary": "Replace reminder settings with expected version",
+        "x-implementation-status": "implemented-local",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsPut"
+              }
+            }
+          }
+        },
+        "description": "HH:MM in 15-minute increments; retain chosen time when disabled. Uses profile timezone."
+      }
     }
   },
   "components": {
@@ -3632,11 +4383,12 @@
       },
       "GarmentCategory": {
         "type": "string",
-        "description": "유저플로우 6종(2026-10-09 사용자 결정): outerwear 아우터, top 상의, bottom 하의, shoes 신발, bag 가방, accessory 액세서리. dress·other는 제거됨.",
+        "description": "7종(2026-12-02 사용자 결정, AI configs/categories.yaml): outerwear 아우터, top 상의, bottom 하의, dress 원피스, shoes 신발, bag 가방, accessory 액세서리. other는 없다.",
         "enum": [
           "outerwear",
           "top",
           "bottom",
+          "dress",
           "shoes",
           "bag",
           "accessory"
@@ -3671,7 +4423,8 @@
           "id",
           "code",
           "display_name",
-          "active"
+          "active",
+          "style_id"
         ],
         "properties": {
           "id": {
@@ -3686,8 +4439,18 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "style_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 7,
+            "description": "AI 추천 계약의 추구미 번호(AI configs/style_ids.yaml). 1 minimal, 2 casual, 3 feminine, 4 street, 5 y2k_vintage, 6 office_classic, 7 bohemian. 번호는 바뀌지 않고 code·display_name은 바뀔 수 있다. 목록은 style_id 순서다."
           }
-        }
+        },
+        "description": "2026-12-02부터 7종. 2026-11-17의 5종 중 y2k와 vintage_layered는 y2k_vintage(Y2K/빈티지) 하나로 합쳤다. 이전 id를 가진 선호·기록은 서버가 옮겼다."
       },
       "AestheticPreference": {
         "type": "object",
@@ -3785,7 +4548,8 @@
           "preferences",
           "avatar",
           "ai_notice_accepted_at",
-          "training_consent"
+          "training_consent",
+          "sns_links"
         ],
         "properties": {
           "id": {
@@ -3857,6 +4621,9 @@
               }
             ],
             "description": "profile-media 비공개 버킷의 5분 서명 읽기 URL. 없으면 null. Storage 경로는 응답하지 않는다."
+          },
+          "sns_links": {
+            "$ref": "#/components/schemas/SnsLinks"
           }
         }
       },
@@ -3917,6 +4684,9 @@
           "training_consent": {
             "type": "boolean",
             "description": "사진 학습 사용 동의(선택). 마이페이지에서 켜고 끈다."
+          },
+          "sns_links": {
+            "$ref": "#/components/schemas/SnsLinksPatch"
           }
         },
         "minProperties": 1,
@@ -4418,7 +5188,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "null이면 AI 라벨이 6종 밖이라 사용자 카테고리 선택이 필요하다. 이 상태로 confirm하면 422 VALIDATION_ERROR."
+                "description": "null이면 AI 라벨이 7종 밖이라 사용자 카테고리 선택이 필요하다. 이 상태로 confirm하면 422 VALIDATION_ERROR."
               },
               "subcategory": {
                 "anyOf": [
@@ -4439,7 +5209,9 @@
             "required": [
               "category",
               "subcategory",
-              "note"
+              "note",
+              "name",
+              "warmth"
             ],
             "properties": {
               "category": {
@@ -4451,7 +5223,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "null이면 AI 라벨이 6종 밖이라 사용자 카테고리 선택이 필요하다. 이 상태로 confirm하면 422 VALIDATION_ERROR."
+                "description": "null이면 AI 라벨이 7종 밖이라 사용자 카테고리 선택이 필요하다. 이 상태로 confirm하면 422 VALIDATION_ERROR."
               },
               "subcategory": {
                 "anyOf": [
@@ -4474,6 +5246,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40,
+                "description": "사용자가 정한 옷 이름. 수정 시 생략하면 유지하고 null이면 제거한다."
+              },
+              "warmth": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WarmthLevel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "사용자가 고른 따뜻함(2026-12-02). 수정 시 생략하면 유지하고 null이면 제거한다. AI 추천 요청의 warmth로 보낸다."
               }
             }
           },
@@ -4528,8 +5319,7 @@
               "subcategory": {
                 "anyOf": [
                   {
-                    "type": "string",
-                    "maxLength": 80
+                    "$ref": "#/components/schemas/GarmentSubcategory"
                   },
                   {
                     "type": "null"
@@ -4546,6 +5336,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40,
+                "description": "사용자가 정한 옷 이름. 수정 시 생략하면 유지하고 null이면 제거한다."
+              },
+              "warmth": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WarmthLevel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "사용자가 고른 따뜻함(2026-12-02). 수정 시 생략하면 유지하고 null이면 제거한다. AI 추천 요청의 warmth로 보낸다."
               }
             },
             "minProperties": 1
@@ -4605,7 +5414,9 @@
             "required": [
               "category",
               "subcategory",
-              "note"
+              "note",
+              "name",
+              "warmth"
             ],
             "properties": {
               "category": {
@@ -4620,7 +5431,8 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "2026-12-02부터 대분류마다 고정 목록(GarmentSubcategory)의 값 또는 null이다. 요청 값은 현재(또는 함께 보낸) 대분류의 목록 안이어야 한다. 대분류만 바꿔 기존 소분류가 새 목록 밖이면 서버가 null로 비운다."
               },
               "note": {
                 "anyOf": [
@@ -4632,6 +5444,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40,
+                "description": "사용자가 정한 옷 이름. 수정 시 생략하면 유지하고 null이면 제거한다."
+              },
+              "warmth": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WarmthLevel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "사용자가 고른 따뜻함(2026-12-02). 수정 시 생략하면 유지하고 null이면 제거한다. AI 추천 요청의 warmth로 보낸다."
               }
             }
           },
@@ -4692,13 +5523,13 @@
               "subcategory": {
                 "anyOf": [
                   {
-                    "type": "string",
-                    "maxLength": 80
+                    "$ref": "#/components/schemas/GarmentSubcategory"
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "2026-12-02부터 대분류마다 고정 목록(GarmentSubcategory)의 값 또는 null이다. 요청 값은 현재(또는 함께 보낸) 대분류의 목록 안이어야 한다. 대분류만 바꿔 기존 소분류가 새 목록 밖이면 서버가 null로 비운다."
               },
               "note": {
                 "anyOf": [
@@ -4710,6 +5541,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40,
+                "description": "사용자가 정한 옷 이름. 수정 시 생략하면 유지하고 null이면 제거한다."
+              },
+              "warmth": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WarmthLevel"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "사용자가 고른 따뜻함(2026-12-02). 수정 시 생략하면 유지하고 null이면 제거한다. AI 추천 요청의 warmth로 보낸다."
               }
             },
             "minProperties": 1
@@ -5144,17 +5994,19 @@
             "$ref": "#/components/schemas/WeatherSnapshot"
           },
           "engine_version": {
-            "type": "string"
+            "type": "string",
+            "description": "결과를 만든 엔진. ai-server-recommend-v1 = AI 추천 서버, deterministic-g10-v1 = 백엔드 규칙 엔진, deterministic-g10-v1:ai-fallback = AI 호출 실패 후 규칙 엔진(2026-12-02)."
           },
           "rules_version": {
-            "type": "string"
+            "type": "string",
+            "description": "규칙·계약 버전. 규칙 엔진 대체 시 ;ai=<원인>(timeout, network, http_<상태>, invalid_response, unmapped_style 등)을 붙인다. 화면 표시용이 아니다."
           },
           "shortfall_reasons": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "사유 코드: insufficient_wardrobe(옷 2벌 미만, 추천 0개), missing_category:<카테고리>(부족 부위), requested_count_not_reached(요청 수보다 적게 생성). missing_complete_base_outfit은 2026-10-10 이전 저장 행에만 있을 수 있다."
+            "description": "사유 코드: insufficient_wardrobe(옷 2벌 미만이거나 조합 0개), missing_category:<카테고리>(부족 부위, 원피스가 있으면 상의·하의는 부족으로 보지 않음), requested_count_not_reached(요청 수보다 적게 생성). AI 엔진 결과에만 붙는 코드(2026-12-02): diversity_relaxed(핵심 옷이 겹치는 코디 포함), weather_unavailable(기온 정보 없음, 따뜻함 규칙 끔), garments_skipped_unknown_subcategory(소분류가 없거나 목록 밖인 옷을 뺌), off_shoulder_outer_for_warmth(추워서 오프숄더 위에 어울리지 않는 아우터를 넣음). 모르는 코드는 무시한다. missing_complete_base_outfit은 2026-10-10 이전 저장 행에만 있을 수 있다."
           },
           "created_at": {
             "type": "string",
@@ -5277,7 +6129,9 @@
           "created_at",
           "visibility",
           "item_snapshot",
-          "photo"
+          "photo",
+          "weather_tag",
+          "aesthetic_id"
         ],
         "properties": {
           "worn_on": {
@@ -5420,6 +6274,21 @@
               }
             ],
             "description": "선택 사진 1장의 ootd-private 5분 서명 읽기 URL. 없으면 null."
+          },
+          "weather_tag": {
+            "$ref": "#/components/schemas/WeatherTag"
+          },
+          "aesthetic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Active aesthetic or null. PATCH omission preserves; null clears."
           }
         }
       },
@@ -5522,6 +6391,21 @@
               }
             ],
             "description": "purpose=ootd_photo로 검증된 내 업로드 ID. 기록당 1장, 업로드 1개는 한 번만 붙는다. PATCH에서 null이면 사진 제거."
+          },
+          "weather_tag": {
+            "$ref": "#/components/schemas/WeatherTag"
+          },
+          "aesthetic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Active aesthetic or null. PATCH omission preserves; null clears."
           }
         },
         "minProperties": 2
@@ -5847,8 +6731,30 @@
               }
             ],
             "description": "추천 코디 하나의 id(GET /recommendations/{id} 응답 outfits[].id = outfit_recommendations.id). 추천 요청 id(recommendation id)가 아니다. 필드명은 호환을 위해 유지한다."
+          },
+          "folder_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 10,
+            "uniqueItems": true,
+            "default": []
+          },
+          "source_mimic_job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
-        }
+        },
+        "description": "Optional initial owned folders are attached atomically. source_mimic_job_id must be an owned succeeded job; mutually exclusive with non-null source_recommendation_id. Source post is derived on the server."
       },
       "SavedOutfit": {
         "type": "object",
@@ -5861,7 +6767,8 @@
           "source_recommendation_id",
           "version",
           "created_at",
-          "unavailable_garment_ids"
+          "unavailable_garment_ids",
+          "source"
         ],
         "properties": {
           "title": {
@@ -5920,6 +6827,36 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "post_id"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "manual",
+                  "recommendation",
+                  "mimic"
+                ]
+              },
+              "post_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "description": "Mimic kind survives source deletion; inaccessible or deleted post_id returns null."
           }
         }
       },
@@ -6071,6 +7008,21 @@
               }
             ],
             "description": "purpose=ootd_photo로 검증된 내 업로드 ID. 기록당 1장, 업로드 1개는 한 번만 붙는다. PATCH에서 null이면 사진 제거."
+          },
+          "weather_tag": {
+            "$ref": "#/components/schemas/WeatherTag"
+          },
+          "aesthetic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Active aesthetic or null. PATCH omission preserves; null clears."
           }
         },
         "description": "owned garment IDs 기반 서버 스냅샷 저장. saved_outfit_id/outfit_id 동시 non-null 금지. source ID는 출처일 뿐 날짜 없는 보관함을 변경하지 않음. 미래 worn 금지. 날씨의 날짜·지역을 서버 검증하고 불명확하면 null."
@@ -6080,7 +7032,6 @@
         "additionalProperties": false,
         "required": [
           "caption",
-          "aesthetic_id",
           "visibility"
         ],
         "properties": {
@@ -6102,17 +7053,6 @@
           "aesthetic_id": {
             "type": "string",
             "format": "uuid"
-          },
-          "weather_code": {
-            "type": "string",
-            "enum": [
-              "clear",
-              "cloudy",
-              "rain",
-              "snow",
-              "wind",
-              "unknown"
-            ]
           },
           "temperature_c": {
             "anyOf": [
@@ -6140,6 +7080,9 @@
             "enum": [
               "private"
             ]
+          },
+          "weather_tag": {
+            "$ref": "#/components/schemas/WeatherTag"
           }
         },
         "anyOf": [
@@ -6160,7 +7103,29 @@
             }
           }
         ],
-        "description": "포스트에는 작성자 본인 옷장 아이템을 최소 1개 연결해야 한다. OOTD 출처(source_ootd_id UUID)가 없으면 garment_ids(1~10개)가 필수이고, 있으면 생략 시 그 OOTD의 아이템을 자동 연결한다(DB에서도 보장). 공유용 private draft만 생성. 검증된 feed media 확보 후 PATCH로 public 전환. source_ootd_id는 본인 것만 허용하고 DTO로 노출 금지. 갤러리 게시도 가능. 날씨는 사용자 입력 태그이며 실제 날씨 사실로 간주하지 않음."
+        "description": "포스트에는 작성자 본인 옷장 아이템을 최소 1개 연결해야 한다. OOTD 출처(source_ootd_id UUID)가 없으면 garment_ids(1~10개)가 필수이고, 있으면 생략 시 그 OOTD의 아이템을 자동 연결한다(DB에서도 보장). 공유용 private draft만 생성. 검증된 feed media 확보 후 PATCH로 public 전환. source_ootd_id는 본인 것만 허용하고 DTO로 노출 금지. 갤러리 게시도 가능. 날씨는 사용자 입력 태그이며 실제 날씨 사실로 간주하지 않음. With source_ootd_id, omitted weather_tag/aesthetic_id copy the owned OOTD values. Explicit weather_tag:null clears; aesthetic_id:null is 422. Missing source aesthetic is 422. caption and visibility:private remain required. Photos are not copied: upload and verify feed media before publishing. Later OOTD edits do not change the post.",
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "aesthetic_id"
+                ]
+              },
+              {
+                "required": [
+                  "source_ootd_id"
+                ],
+                "properties": {
+                  "source_ootd_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            ]
+          }
+        ]
       },
       "FeedPost": {
         "type": "object",
@@ -6177,7 +7142,9 @@
           "linked_items",
           "liked_by_me",
           "like_count",
-          "created_at"
+          "created_at",
+          "weather_tag",
+          "saved_by_me"
         ],
         "properties": {
           "id": {
@@ -6224,7 +7191,10 @@
               "snow",
               "wind",
               "unknown"
-            ]
+            ],
+            "readOnly": true,
+            "deprecated": true,
+            "description": "v0.5 response compatibility only; requests use weather_tag."
           },
           "temperature_c": {
             "anyOf": [
@@ -6267,6 +7237,12 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "weather_tag": {
+            "$ref": "#/components/schemas/WeatherTag"
+          },
+          "saved_by_me": {
+            "type": "boolean"
           }
         }
       },
@@ -6300,6 +7276,9 @@
               "format": "uuid"
             },
             "description": "주면 연결 아이템 전체를 교체한다. 빈 배열·null은 422(1개 미만 불가)."
+          },
+          "weather_tag": {
+            "$ref": "#/components/schemas/WeatherTag"
           }
         },
         "minProperties": 1,
@@ -6330,6 +7309,7 @@
               "outerwear",
               "top",
               "bottom",
+              "dress",
               "shoes",
               "bag",
               "accessory"
@@ -6428,6 +7408,7 @@
                   "outerwear",
                   "top",
                   "bottom",
+                  "dress",
                   "shoes",
                   "bag",
                   "accessory"
@@ -6778,9 +7759,10 @@
             "type": "string",
             "enum": [
               "avatar",
-              "ootd_photo"
+              "ootd_photo",
+              "folder_cover"
             ],
-            "description": "avatar→profile-media, ootd_photo→ootd-private 비공개 버킷."
+            "description": "avatar/folder_cover: profile-media; ootd_photo: ootd-private. Complete upload before attachment."
           },
           "content_type": {
             "type": "string",
@@ -6839,8 +7821,10 @@
             "type": "string",
             "enum": [
               "avatar",
-              "ootd_photo"
-            ]
+              "ootd_photo",
+              "folder_cover"
+            ],
+            "description": "avatar/folder_cover: profile-media; ootd_photo: ootd-private. Complete upload before attachment."
           },
           "status": {
             "type": "string",
@@ -6906,7 +7890,9 @@
           "representative_ootd_id",
           "photo",
           "weather_snapshot_id",
-          "weather"
+          "weather",
+          "weather_tag",
+          "aesthetic_id"
         ],
         "properties": {
           "date": {
@@ -6956,8 +7942,24 @@
               }
             ],
             "description": "저장 당시 날씨 요약. weather_snapshot_id가 없거나 스냅샷을 읽을 수 없으면 null. (2026-10-11 추가)"
+          },
+          "weather_tag": {
+            "$ref": "#/components/schemas/WeatherTag"
+          },
+          "aesthetic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Active aesthetic or null. PATCH omission preserves; null clears."
           }
-        }
+        },
+        "description": " Tags belong to the representative record."
       },
       "OotdCalendar": {
         "type": "object",
@@ -7047,6 +8049,883 @@
             "format": "date-time"
           }
         }
+      },
+      "WeatherTag": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "hot",
+          "rain",
+          "cloudy",
+          "clear",
+          "cold",
+          "humid",
+          "snow",
+          null
+        ],
+        "description": "Selected weather label; independent of observed weather. Null means unset."
+      },
+      "SavedPostView": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "author",
+              "caption",
+              "aesthetic_id",
+              "weather_code",
+              "temperature_c",
+              "visibility",
+              "media",
+              "linked_items",
+              "liked_by_me",
+              "like_count",
+              "created_at",
+              "weather_tag",
+              "saved_by_me",
+              "post_id",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "author": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "display_name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "display_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "caption": {
+                "type": "string"
+              },
+              "aesthetic_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "weather_code": {
+                "type": "string",
+                "enum": [
+                  "clear",
+                  "cloudy",
+                  "rain",
+                  "snow",
+                  "wind",
+                  "unknown"
+                ],
+                "readOnly": true,
+                "deprecated": true,
+                "description": "v0.5 response compatibility only; requests use weather_tag."
+              },
+              "temperature_c": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "public"
+                ]
+              },
+              "media": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AssetRead"
+                }
+              },
+              "linked_items": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/components/schemas/FeedLinkedItem"
+                },
+                "description": "연결 아이템의 공개 표현. 작성자의 garment_id와 옷장 이미지(garment_assets)는 공개하지 않는다. 2026-10-10 이전 게시물은 빈 배열일 수 있다."
+              },
+              "liked_by_me": {
+                "type": "boolean"
+              },
+              "like_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "weather_tag": {
+                "$ref": "#/components/schemas/WeatherTag"
+              },
+              "saved_by_me": {
+                "type": "boolean"
+              },
+              "post_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "const": "available"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "post_id",
+              "status"
+            ],
+            "properties": {
+              "post_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "const": "private"
+              }
+            }
+          }
+        ],
+        "description": "Flat available FeedPost plus post_id/status; private returns only post_id/status. Deleted posts are removed."
+      },
+      "SavedPost": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "author",
+              "caption",
+              "aesthetic_id",
+              "weather_code",
+              "temperature_c",
+              "visibility",
+              "media",
+              "linked_items",
+              "liked_by_me",
+              "like_count",
+              "created_at",
+              "weather_tag",
+              "saved_by_me",
+              "post_id",
+              "status",
+              "saved_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "author": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "display_name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "display_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "caption": {
+                "type": "string"
+              },
+              "aesthetic_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "weather_code": {
+                "type": "string",
+                "enum": [
+                  "clear",
+                  "cloudy",
+                  "rain",
+                  "snow",
+                  "wind",
+                  "unknown"
+                ],
+                "readOnly": true,
+                "deprecated": true,
+                "description": "v0.5 response compatibility only; requests use weather_tag."
+              },
+              "temperature_c": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "public"
+                ]
+              },
+              "media": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AssetRead"
+                }
+              },
+              "linked_items": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/components/schemas/FeedLinkedItem"
+                },
+                "description": "연결 아이템의 공개 표현. 작성자의 garment_id와 옷장 이미지(garment_assets)는 공개하지 않는다. 2026-10-10 이전 게시물은 빈 배열일 수 있다."
+              },
+              "liked_by_me": {
+                "type": "boolean"
+              },
+              "like_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "weather_tag": {
+                "$ref": "#/components/schemas/WeatherTag"
+              },
+              "saved_by_me": {
+                "type": "boolean"
+              },
+              "post_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "const": "available"
+              },
+              "saved_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "post_id",
+              "status",
+              "saved_at"
+            ],
+            "properties": {
+              "post_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "const": "private"
+              },
+              "saved_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ],
+        "description": "Flat available FeedPost plus post_id/status; private returns only post_id/status. Deleted posts are removed."
+      },
+      "SavedPostPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedPost"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LikedPostPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedPostView"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FolderCover": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "expires_at",
+          "source"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "auto"
+            ]
+          }
+        }
+      },
+      "OutfitFolder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "cover",
+          "entry_count",
+          "position",
+          "version",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderCover"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OutfitFolderList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/OutfitFolder"
+            }
+          }
+        }
+      },
+      "FolderCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "cover_upload_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FolderPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "cover_upload_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "minProperties": 2
+      },
+      "FolderEntry": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "added_at",
+              "type",
+              "post"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "added_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "type": {
+                "type": "string",
+                "const": "post"
+              },
+              "post": {
+                "$ref": "#/components/schemas/SavedPostView"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "added_at",
+              "type",
+              "saved_outfit"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "added_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "type": {
+                "type": "string",
+                "const": "saved_outfit"
+              },
+              "saved_outfit": {
+                "$ref": "#/components/schemas/SavedOutfit"
+              }
+            }
+          }
+        ]
+      },
+      "FolderEntryCreate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "post_id"
+            ],
+            "properties": {
+              "post_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "saved_outfit_id"
+            ],
+            "properties": {
+              "saved_outfit_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "FolderEntryPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NotificationSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outfit_reminder",
+          "version"
+        ],
+        "properties": {
+          "outfit_reminder": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "enabled",
+              "time"
+            ],
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "time": {
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):(00|15|30|45)$",
+                "examples": [
+                  "08:30"
+                ]
+              }
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "NotificationSettingsPut": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outfit_reminder",
+          "expected_version"
+        ],
+        "properties": {
+          "outfit_reminder": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "enabled",
+              "time"
+            ],
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "time": {
+                "type": "string",
+                "pattern": "^([01][0-9]|2[0-3]):(00|15|30|45)$",
+                "examples": [
+                  "08:30"
+                ]
+              }
+            }
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SnsLinks": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "instagram",
+          "blog",
+          "youtube"
+        ],
+        "properties": {
+          "instagram": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blog": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "youtube": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SnsLinksPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "instagram": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blog": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "youtube": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "Partial HTTPS links; omitted service retained, null removes. Instagram: instagram.com/www. YouTube: youtube.com/www/m or youtu.be. Blog: any valid HTTPS URL. Credentials and whitespace prohibited."
+      },
+      "AccessorySubcategory": {
+        "type": "string",
+        "description": "액세서리 소분류. 디자인 7종(2026-11-11)과 AI 목록(hat·scarf·jewelry)의 합집합(2026-12-02, 디자인팀·AI팀 확인 대기).",
+        "enum": [
+          "hat",
+          "muffler",
+          "socks",
+          "gloves",
+          "eyewear",
+          "belt",
+          "jewelry",
+          "scarf"
+        ]
+      },
+      "GarmentSubcategory": {
+        "type": "string",
+        "description": "대분류별 소분류(2026-12-02, AI configs/categories.yaml). top: tshirt·shirt·blouse·knit·hoodie·sweatshirt·sleeveless·inner_tshirt·sleeveless_inner. bottom: jeans·slacks·shorts·mini_skirt·midi_skirt·long_skirt. dress: mini_dress·long_dress. outerwear: jacket·blazer·coat·cardigan·padding. shoes: sneakers·flats·loafers·heels·boots·sandals. bag: shoulder_bag·tote_bag·backpack·crossbody_bag. accessory: AccessorySubcategory. 다른 대분류의 값은 422.",
+        "enum": [
+          "tshirt",
+          "shirt",
+          "blouse",
+          "knit",
+          "hoodie",
+          "sweatshirt",
+          "sleeveless",
+          "inner_tshirt",
+          "sleeveless_inner",
+          "jeans",
+          "slacks",
+          "shorts",
+          "mini_skirt",
+          "midi_skirt",
+          "long_skirt",
+          "mini_dress",
+          "long_dress",
+          "jacket",
+          "blazer",
+          "coat",
+          "cardigan",
+          "padding",
+          "sneakers",
+          "flats",
+          "loafers",
+          "heels",
+          "boots",
+          "sandals",
+          "shoulder_bag",
+          "tote_bag",
+          "backpack",
+          "crossbody_bag",
+          "hat",
+          "muffler",
+          "socks",
+          "gloves",
+          "eyewear",
+          "belt",
+          "jewelry",
+          "scarf"
+        ]
+      },
+      "WarmthLevel": {
+        "type": "string",
+        "description": "사용자가 고르는 옷의 따뜻함(2026-12-02). thin 얇음, normal 보통, warm 따뜻함. 사진에 보이지 않는 기모·안감 등을 반영한다.",
+        "enum": [
+          "thin",
+          "normal",
+          "warm"
+        ]
       }
     }
   },

@@ -1,0 +1,31 @@
+﻿<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>공개 패션 검출 모델 도입 검토 | MAFICO</title><style>body{max-width:940px;margin:auto;padding:30px 18px;font:16px/1.7 system-ui,sans-serif;color:#262938;word-break:keep-all}h2{border-bottom:1px solid #ddd;margin-top:2em}th,td{padding:10px;text-align:left;border-bottom:1px solid #ddd;vertical-align:top}table{width:100%;border-collapse:collapse}a{color:#414da1}li{margin:8px 0}</style>
+<main><p>MAFICO · 기술 검토 · 2026-11-27</p><h1>YOLOS-Fashionpedia를 어디에 쓸 수 있는가</h1>
+<p>권장 범위는 가방·모자 위치 검출 시험이다. 기존 의류 분할기는 기준선으로 유지한다. 누끼와 가방 세부 분류는 별도로 평가한다. 이 문서의 판정은 가중치 메타데이터, 원문, 공개 코드에 근거한다. MAFICO 사진으로 모델을 실행한 결과는 없다.</p>
+<h2>공개 체크포인트 확인</h2>
+<p>무신사·AWS 보고서가 가리키는 예전 계정명 valentinafeve는 Hugging Face에서 valentinafevu로 연결된다. 확인한 리비전은 0cfdb77c01cfbf0838b940ecff9c572f84c9d4f4다. 가중치 파일은 공개 상태이며 접근 신청이 필요 없다. PyTorch 파일 크기는 약 123 MB다. 기본 설정에는 짧은 변 512, 최대 변 1333이 지정돼 있다. 파일 크기는 실행 메모리와 다르다. YOLOS는 트랜스포머 기반 검출기다. 기존 YOLOv8의 가중치 로더와 분리해 Transformers의 YolosForObjectDetection으로 읽는다. 후처리한 박스를 원본 사진 좌표로 되돌린다. <a href="https://huggingface.co/valentinafevu/yolos-fashionpedia/tree/0cfdb77c01cfbf0838b940ecff9c572f84c9d4f4">가중치·설정</a> · <a href="https://huggingface.co/docs/transformers/model_doc/yolos">출력 사양</a></p>
+<table><tr><th>요구</th><th>확인한 출력과 적용 판단</th></tr>
+<tr><td>가방 찾기</td><td>46개 라벨 중 24번은 bag, wallet이다. 가방 위치를 찾는 후보로 쓸 수 있다. 지갑 단독과 가방 위 지갑을 시험해야 한다. 팀이 지갑을 제외한다면 모델 출력만으로 자동 등록할 수 없다.</td></tr>
+<tr><td>모자와 액세서리</td><td>hat, glasses, glove, watch, belt, leg warmer, tights/stockings, sock, scarf를 지원한다. 모자 5종과 scarf/muffler 구분은 제공하지 않는다. 시계를 주얼리로 묶을지는 제품 정책으로 정한다. 전신 사진에서는 작은 물체의 누락을 별도로 센다.</td></tr>
+<tr><td>옷과 부품</td><td>dress, jumpsuit, shoe 등이 있다. pocket, sleeve, ribbon, buckle 같은 부품도 같은 출력 목록에 있다. 등록할 품목만 먼저 고른 뒤 개수 제한을 적용한다. 부품은 부모 옷과의 관계를 검증한 뒤 속성으로 쓴다.</td></tr>
+<tr><td>투명 PNG와 색상</td><td>YOLOS 체크포인트는 박스와 클래스 점수를 낸다. 팀 파이프라인은 픽셀 마스크로 투명 PNG를 만들고 색상을 집계한다. 박스 전체를 마스크로 쓰면 피부·배경색이 섞인다. 박스 검출 단독 교체로는 계약을 충족할 수 없다.</td></tr>
+<tr><td>가방 8종·크기·추천</td><td>열거한 8종, 실제 치수, 착용 위치, 추구미 점수, 추천 점수는 이 체크포인트의 출력에 없다. Fashionpedia 데이터의 세부 속성 수와 이 검출기의 라벨 수를 구분한다.</td></tr></table>
+<p><a href="https://huggingface.co/valentinafevu/yolos-fashionpedia/blob/0cfdb77c01cfbf0838b940ecff9c572f84c9d4f4/config.json">46개 라벨</a> · <a href="https://github.com/My-Fit-Core/My-fit-core-ai/blob/b1ca09c072d5929977f35c3f61a623847aa7c80d/app/pipeline/analyze.py">팀 파이프라인</a> · <a href="https://github.com/cvdfoundation/fashionpedia">Fashionpedia 데이터 정의</a></p>
+<h2>비교할 구성</h2>
+<ul><li><b>현재 경로.</b> 카테고리를 가방으로 지정하면 기존 검출기에 해당 라벨이 없어 전체 사진을 태깅한다. 단품 등록의 기준선으로 쓴다. 한 장에 여러 물체가 있으면 어떤 물체의 임베딩인지 확인한다.</li>
+<li><b>YOLOS + FashionCLIP.</b> 가방 박스만 잘라 태깅한다. 영역 선택의 효과를 먼저 측정한다. 검출과 태깅은 서로 다른 점수를 낸다. 태거의 상위 1개를 강제로 확정하면 목록 밖 물건에도 이름이 붙는다.</li>
+<li><b>YOLOS + SAM 2.1 작은 모델 + FashionCLIP.</b> 가방 박스를 프롬프트로 전달해 마스크를 만든다. 가방 손잡이 안쪽, 얇은 끈, 가려진 몸체를 검사한다. SAM은 이름을 붙이지 않는다. 이 경로는 누끼가 필요한 경우에만 비용을 비교한다. <a href="https://github.com/facebookresearch/sam2">SAM 2 모델·실행 안내</a></li>
+<li><b>Grounding DINO Tiny.</b> 텍스트로 가방·지갑 등 후보를 지정할 수 있다. YOLOS의 통합 라벨 때문에 필요한 물체를 자주 놓치거나 지갑을 잘못 포함할 때 비교한다. 이 모델도 박스를 반환한다. 한국어 서비스에서도 시험에 사용한 프롬프트 언어와 문장을 고정한다. <a href="https://huggingface.co/IDEA-Research/grounding-dino-tiny">공개 모델 카드</a></li></ul>
+<h2>평가와 결정</h2><ol>
+<li>단독 촬영, 착용 사진, 여러 벌을 펼친 사진을 나눈다. 지갑만 있는 사진, 가방 없는 사진, 백팩 정면·뒷면, 팔에 가린 버킷백을 포함한다. 같은 실물의 사진은 한 묶음에 둔다. 평가자는 위치·마스크·관찰 가능한 소분류를 따로 표시한다.</li>
+<li>검출은 품목별 재현율과 정밀도를 함께 기록한다. 예를 들어 정답 박스와 IoU 0.5 이상을 일치 기준으로 두고 중복 박스도 센다. 지갑 오등록과 가방 누락은 별도 집계한다. 누끼는 마스크 IoU와 끈 손실·배경 잔류를 기록한다.</li>
+<li>동일한 사진에서 전체 사진, 사람이 자른 영역, 모델 박스, 모델 마스크를 비교한다. 소분류는 검출 성공 건의 정밀도와 처음부터 놓친 사례를 포함한 전체 성공률을 구분한다. 미니 여부와 착용 위치는 근거가 없으면 미판정으로 둔다.</li>
+<li>팀 실행 장비에서 이미지 1장당 전체 처리 시간의 중앙값과 95백분위, 첫 실행 시간, 최대 메모리를 측정한다. 임계값은 별도의 조정 자료에서 정한다. 허용할 대기 시간과 오등록률은 배포 전에 팀이 합의한다.</li>
+<li>단품에서 개선이 작으면 전체 사진 경로를 유지한다. 착장 사진에서 가방 검출이 개선되면 해당 경로에만 추가한다. SAM이 색상·누끼 품질을 높이고 처리 시간도 허용 범위일 때 마스크 단계를 연결한다. 기존 옷 등록 회귀와 사용자 수정·미판정 처리를 검증한 뒤 적용한다.</li></ol>
+<h2>사용 조건과 근거의 범위</h2><p>YOLOS 배포자는 체크포인트 카드에 MIT를 표시했다. Fashionpedia 공식 사이트는 주석·온톨로지에 CC BY 4.0을 표시한다. 원본 이미지의 이용 조건은 출처마다 다르다. 가중치, 데이터 주석, 배포할 사진을 각각 기록한다. 모델 카드에는 가방별 AP나 MAFICO 장비의 지연 시간이 없다. 무신사 사례의 72%는 정답 상품이 검색 1위에 오른 비율이다. 검출 정확도나 가방 8종 분류 정확도와 측정 대상이 다르다. <a href="https://huggingface.co/valentinafevu/yolos-fashionpedia">체크포인트 카드</a> · <a href="https://fashionpedia.github.io/home/data_license.html">데이터 이용 조건</a> · <a href="https://aws.amazon.com/ko/blogs/tech/musinsa-ai-base-product-recommendation/">무신사·AWS 보고서</a></p><h2 id="label-review">레이블 대응과 재개 지점 · 팀 검토안</h2>
+<table><tr><th>팀 제안</th><th>기존 검출 레이블</th><th>남은 판단</th></tr>
+<tr><td>가방 8종</td><td>bag, wallet 하나</td><td>숄더·토트·백팩·크로스·미니·버킷·웨이스트·클러치는 개별 출력이 없다. 지갑을 제외할 필요가 있으면 가방과 지갑 분리를 시험한다. 미니는 크기, 숄더·크로스는 착용 방식과 제품 형태의 중복을 먼저 검토한다.</td></tr>
+<tr><td>모자 5종</td><td>hat 하나</td><td>캡·버킷햇·비니·베레모·챙 넓은 모자는 검출한 영역에서 후단 분류를 먼저 시험한다.</td></tr>
+<tr><td>액세서리 8종과 기존 장갑</td><td>scarf, belt, leg warmer, tights/stockings, sock, glasses는 6종에 대응한다. glove와 watch도 있다.</td><td>기존 장갑을 보존한다. 머플러는 스카프와의 구분 기준이 필요하다. watch만으로 목걸이·귀걸이·반지를 검출할 수 없다. 주얼리 자동 등록이 필요할 때 검출 레이블 추가를 검토한다.</td></tr>
+<tr><td>기타 의류와 속성</td><td>dress, pants, skirt, shoe 및 sleeve, ribbon, ruffle, fringe 등</td><td>원피스와 신발은 기존 위치 검출부터 시험한다. 길이·핏·소재·보온감은 별도 속성이다. 부품을 독립 의류로 등록하지 않도록 부모 아이템 연결을 검증한다.</td></tr></table>
+<p><b>재개 순서.</b> 먼저 제품에 필요한 자동 검출 범위와 지갑 처리 기준을 정한다. 같은 가방에서 A 원본, B YOLOS 박스, C 사람 박스를 동일한 FashionCLIP 4종 설정으로 비교한다. B와 C의 차이가 크면 검출 오류를 검토한다. C에서도 분류를 혼동하면 소분류 정의와 태거를 검토한다. 8종 확장과 SAM 마스크는 별도 실험으로 둔다. 새 검출 레이블, 모델 교체, 파인튜닝은 모두 미확정이다. 현재 검토에는 MAFICO 사진으로 측정한 정확도와 처리 시간이 없다.</p></main></html>
+

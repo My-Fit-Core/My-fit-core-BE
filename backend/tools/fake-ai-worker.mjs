@@ -3,7 +3,7 @@
 //
 // 사용: node backend/tools/fake-ai-worker.mjs [--watch] [--mode success|partial|fail] [--items 3]
 //        [--labels top,bottom,shoes] [--api http://localhost:3000] [--delay 2500]
-//  - success: items개 모두 성공. labels에 6종 밖 라벨(예: dress)을 넣으면 category=null 초안이 된다.
+//  - success: items개 모두 성공. labels에 7종 밖 라벨(예: other)을 넣으면 category=null 초안이 된다(2026-12-02 dress는 7종 안).
 //  - partial: 마지막 한 벌을 실패로 보고(partial_failed).
 //  - fail: MODEL_UNAVAILABLE로 실패 → 앱에서 "다시 시도"가 가능해진다.
 //  모드는 실행 중에도 backend/tools/.fake-worker-mode 파일(한 줄: success|partial|fail [items] [labels])로 바꿀 수 있다.
@@ -13,18 +13,20 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHmac, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { loadDemoEnv } from './lib/demo-env.mjs';
+import { loadDemoEnv, localOrigin } from './lib/demo-env.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : fallback; };
 const watch = argv.includes('--watch');
-const api = opt('api', 'http://localhost:3000');
+const local = argv.includes('--local');
+const callbackOrigin = opt('api', local ? 'http://127.0.0.1:3000' : 'http://localhost:3000');
+const api = local ? localOrigin(callbackOrigin) : callbackOrigin;
 const delay = Number(opt('delay', '2500'));
 const modeFile = fileURLToPath(new URL('.fake-worker-mode', import.meta.url));
 const cropScript = fileURLToPath(new URL('lib/crop.py', import.meta.url));
 const ROTATION = ['top', 'bottom', 'shoes', 'outerwear', 'bag', 'accessory'];
 
-const demo = await loadDemoEnv();
+const demo = await loadDemoEnv({ local });
 const { SUPABASE_URL: base, SUPABASE_SECRET_KEY: secret, AI_CALLBACK_HMAC_SECRET: hmac } = demo.env;
 const service = { apikey: secret, Authorization: `Bearer ${secret}` };
 

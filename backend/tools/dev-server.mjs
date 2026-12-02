@@ -11,11 +11,12 @@ const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filt
   .map(part => part.trim().split(/\s+/)).map(([k, v]) => [k, v ?? 'true']));
 const port = Number(args.port ?? 3000);
 const origins = (args.origin ?? 'http://localhost:5173').split(',');
-let weatherMode = args.weather ?? 'kma';
+const local = Object.hasOwn(args, 'local');
+let weatherMode = args.weather ?? (local ? 'fake' : 'kma');
 
 const apiRoot = fileURLToPath(new URL('../api/', import.meta.url));
 const workerModeFile = fileURLToPath(new URL('.fake-worker-mode', import.meta.url));
-const demo = await loadDemoEnv();
+const demo = await loadDemoEnv({ local });
 // 날씨: kma(기본) = 백엔드 lib의 내장 KMA(WEATHER_PROVIDER=kma, 10-11 수정분).
 // fake/down = 이 서버의 가상 어댑터로 고정 날씨·장애를 재현한다(시연용). /__demo/weather?mode= 로 실행 중 전환.
 const WEATHER_ADAPTER = 'https://weather-adapter.demo.invalid/current';
@@ -125,4 +126,4 @@ const server = http.createServer(async (req, res) => {
     console.log(`${req.method} ${url.pathname} → ${res.statusCode} (${Date.now() - started}ms)`);
   }
 });
-server.listen(port, () => console.log(`MAFICO dev server http://localhost:${port}  routes=${routes.length}  origin=${origins.join(',')}  weather=${weatherMode}`));
+server.listen(port, local ? '127.0.0.1' : undefined, () => console.log(`MAFICO dev server http://localhost:${port}  routes=${routes.length}  origin=${origins.join(',')}  weather=${weatherMode}`));

@@ -1,0 +1,172 @@
+// AI 추천 서버 어댑터(2026-12-02 사용자 결정: 점수 계산은 AI 서버 My-fit-core-ai의 POST /v1/recommend).
+// 백엔드는 옷장·날씨·추구미를 모아 보내고, 응답을 엄격히 검사한 뒤 저장 형식으로 바꾼다.
+// 실패(설정 없음·시간 초과·2xx 아님·응답 형식 오류)는 사용자 오류로 만들지 않는다. 호출자는 기존 규칙 엔진으로 대신한다.
+// 비밀값(AI_SERVER_SECRET)은 서버 환경변수에서만 읽고 응답·로그에 넣지 않는다.
+import { SUBCATEGORIES, WARMTH_LEVELS } from './taxonomy.js';
+
+export const AI_ENGINE_VERSION = 'ai-server-recommend-v1';
+export const AI_RULES_VERSION = 'my-fit-core-ai-api-v1';
+export const AI_TIMEOUT_MS = 4000;
+const SECRET_HEADER = 'X-AI-Server-Secret';
+const MAX_RESPONSE_BYTES = 262144;
+const MAX_SUB_STYLES = 2;
+const SET_ITEM_LIMIT = 10;
+const SLOT_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+// AI reasons(recommend/scoring.py) → 저장하는 shortfall_reasons 코드. 개수·부족 부위는 백엔드가 직접 계산한다.
+const REASON_CODES = Object.freeze({
+  diversity_relaxed: 'diversity_relaxed',
+  weather_unavailable: 'weather_unavailable',
+  skipped_unknown_subcategory: 'garments_skipped_unknown_subcategory',
+  off_shoulder_outer_for_warmth: 'off_shoulder_outer_for_warmth'
+});
+const PRECIPITATION = Object.freeze({ none: 'none', rain: 'rain', snow: 'snow', mixed: 'rain' });
+
+function finite(value) { return typeof value === 'number' && Number.isFinite(value); }
+function unitScore(value) { return finite(value) && value >= 0 && value <= 1; }
+function round3(value) { return Math.round(value * 1000) / 1000; }
+
+// 설정 확인: 두 값이 모두 있어야 AI를 부른다. 주소는 https만, 로컬 개발은 localhost http를 허용한다.
+export function aiServerUrl(env) {
+  const base = env?.AI_SERVER_BASE_URL; const secret = env?.AI_SERVER_SECRET;
+  if (typeof base !== 'string' || !base.trim() || typeof secret !== 'string' || !secret) return null;
+  let url;
+  try { url = new URL('v1/recommend', base.trim().endsWith('/') ? base.trim() : `${base.trim()}/`); } catch { return null; }
+  const local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !local) || url.username || url.password || url.search || url.hash) return null;
+  return url;
+}
+
+// 저장된 날씨 스냅샷 → AI WeatherInput. 모르는 값은 null로 둔다(AI가 규칙을 끈다).
+export function weatherInput(weather) {
+  const humidity = finite(weather?.humidity) && weather.humidity >= 0 && weather.humidity <= 100 ? weather.humidity : null;
+  const probability = finite(weather?.precipitation_probability) && weather.precipitation_probability >= 0 &&
+    weather.precipitation_probability <= 100 ? weather.precipitation_probability : null;
+  return { temperature: finite(weather?.temperature_c) ? weather.temperature_c : null,
+    feels_like: finite(weather?.feels_like_c) ? weather.feels_like_c : null,
+    precipitation_type: PRECIPITATION[weather?.precipitation_type] ?? null,
+    humidity, wind_speed: null, precipitation_prob: probability };
+}
+
+// 옷 한 벌 → AI WardrobeItemInput. 숨은 속성은 값이 있을 때만 보낸다. 사용자 따뜻함은 attributes.user_warmth.
+export function wardrobeItem(row, styleScores) {
+  const attributes = row.attributes && typeof row.attributes === 'object' && !Array.isArray(row.attributes) ? row.attributes : {};
+  const item = { item_id: row.id.toLowerCase(), category: row.category };
+  const subcategory = attributes.subcategory;
+  item.subcategory = typeof subcategory === 'string' && SUBCATEGORIES[row.category]?.includes(subcategory) ? subcategory : null;
+  item.style_scores = styleScores ?? [];
+  if (['short', 'long'].includes(attributes.sleeve)) item.sleeve = attributes.sleeve;
+  if (['oversized', 'regular', 'slim'].includes(attributes.fit)) item.fit = attributes.fit;
+  if (typeof attributes.off_shoulder === 'boolean') item.off_shoulder = attributes.off_shoulder;
+  if (typeof attributes.material === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(attributes.material)) item.material = attributes.material;
+  if (WARMTH_LEVELS.includes(attributes.user_warmth)) item.warmth = attributes.user_warmth;
+  if (typeof attributes.pattern === 'string' && attributes.pattern.length <= 40) item.pattern = attributes.pattern;
+  return item;
+}
+
+// 추구미: main_style_id = 고른 Chip(없으면 메인), sub_style_ids = 나머지 선호(메인 우선, 최대 2개).
+// style_id가 없는 추구미는 빠진다. 메인 번호가 없으면 null(호출자가 규칙 엔진으로 대신).
+export function styleSelection(preferences, selectedAestheticId, styleIdByAesthetic) {
+  const main = selectedAestheticId ? styleIdByAesthetic.get(selectedAestheticId) : undefined;
+  if (!Number.isInteger(main)) return null;
+  const rest = preferences.filter(preference => preference.aesthetic_id !== selectedAestheticId)
+    .sort((a, b) => (a.role === b.role ? a.aesthetic_id.localeCompare(b.aesthetic_id) : a.role === 'main' ? -1 : 1))
+    .map(preference => styleIdByAesthetic.get(preference.aesthetic_id))
+    .filter(styleId => Number.isInteger(styleId) && styleId !== main);
+  return { main_style_id: main, sub_style_ids: [...new Set(rest)].slice(0, MAX_SUB_STYLES) };
+}
+
+export function buildRecommendRequest({ weather, styles, wardrobe }) {
+  return { weather: weatherInput(weather), main_style_id: styles.main_style_id, sub_style_ids: styles.sub_style_ids, wardrobe };
+}
+
+// 응답 검사. 형식이 하나라도 틀리면 전체를 버린다. 반환한 옷 id는 모두 보낸 옷장 안이어야 한다.
+// 선택 필드(aesthetic_score·weather_score·warmth·slots)는 있으면 검사해 쓰고, 없으면 무시한다. 모르는 키는 무시한다.
+export function validateRecommendResult(value, wardrobeIds, requestedCount) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !Array.isArray(value.sets)) return null;
+  const reasons = value.reasons === undefined ? [] : value.reasons;
+  if (!Array.isArray(reasons) || reasons.length > 20 || reasons.some(reason => typeof reason !== 'string' || reason.length < 1 || reason.length > 100)) return null;
+  if (value.sets.length > 10) return null;
+  const sets = []; const seen = new Set();
+  for (const set of value.sets) {
+    if (!set || typeof set !== 'object' || Array.isArray(set) || !Array.isArray(set.item_ids) ||
+        set.item_ids.length < 1 || set.item_ids.length > SET_ITEM_LIMIT || !unitScore(set.score)) return null;
+    const ids = set.item_ids.map(id => (typeof id === 'string' ? id.toLowerCase() : null));
+    if (ids.some(id => id === null || !wardrobeIds.has(id)) || new Set(ids).size !== ids.length) return null;
+    const key = [...ids].sort().join(',');
+    if (seen.has(key)) return null; seen.add(key);
+    const optional = {};
+    for (const name of ['aesthetic_score', 'weather_score']) {
+      if (set[name] === undefined || set[name] === null) continue;
+      if (!unitScore(set[name])) return null; optional[name] = set[name];
+    }
+    if (set.warmth !== undefined && set.warmth !== null) {
+      if (!finite(set.warmth) || set.warmth < -10 || set.warmth > 20) return null; optional.warmth = set.warmth;
+    }
+    const slotSource = set.slots ?? set.items;
+    if (slotSource !== undefined && slotSource !== null) {
+      if (typeof slotSource !== 'object' || Array.isArray(slotSource)) return null;
+      const entries = Object.entries(slotSource);
+      if (entries.length !== ids.length || entries.some(([slot, id]) => !SLOT_NAME.test(slot) || typeof id !== 'string' || !ids.includes(id.toLowerCase())) ||
+          new Set(entries.map(([, id]) => id.toLowerCase())).size !== ids.length) return null;
+      optional.slots = Object.fromEntries(entries.map(([slot, id]) => [slot, id.toLowerCase()]));
+    }
+    sets.push({ item_ids: ids, score: set.score, ...optional });
+  }
+  return { sets: sets.slice(0, requestedCount), reasons };
+}
+
+export function mapAiReasons(reasons) {
+  return [...new Set(reasons.map(reason => REASON_CODES[reason]).filter(Boolean))];
+}
+
+function cleanup(timer) { clearTimeout(timer); }
+
+// POST /v1/recommend. 결과: { data: {sets, reasons} } 또는 { fallback: '<원인>' }. 예외를 밖으로 던지지 않는다.
+export async function requestAiRecommendation({ env, request = fetch, payload, wardrobeIds, requestedCount, timeoutMs = AI_TIMEOUT_MS }) {
+  const url = aiServerUrl(env);
+  if (!url) return { fallback: 'not_configured' };
+  const controller = new AbortController();
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('timeout')); }, timeoutMs); });
+  let response; let text;
+  try {
+    response = await Promise.race([request(url, { method: 'POST', redirect: 'error', signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', [SECRET_HEADER]: env.AI_SERVER_SECRET },
+      body: JSON.stringify(payload) }), deadline]);
+    if (!response || !Number.isInteger(response.status)) return { fallback: 'network' };
+    if (response.status < 200 || response.status > 299) return { fallback: `http_${response.status}` };
+    text = await Promise.race([typeof response.text === 'function' ? response.text() : response.json().then(JSON.stringify), deadline]);
+  } catch {
+    return { fallback: controller.signal.aborted ? 'timeout' : 'network' };
+  } finally { cleanup(timer); deadline.catch(() => {}); }
+  if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_RESPONSE_BYTES) return { fallback: 'invalid_response' };
+  let parsed; try { parsed = JSON.parse(text); } catch { return { fallback: 'invalid_response' }; }
+  const result = validateRecommendResult(parsed, wardrobeIds, requestedCount);
+  return result ? { data: result } : { fallback: 'invalid_response' };
+}
+
+const BAND_LABELS = { cold: '추운', mild: '선선한', warm: '따뜻한' };
+function percent(value) { return Math.round(value * 100); }
+
+// AI 세트 → 저장 형식(combinations()와 같은 모양). 설명은 사실 값으로 만든 템플릿 문장이다.
+export function outfitsFromAi(sets, rows, weather) {
+  const categoryById = new Map(rows.map(row => [row.id.toLowerCase(), row.category]));
+  const band = weather.temperature_c < 10 ? 'cold' : weather.temperature_c < 20 ? 'mild' : 'warm';
+  const wet = ['rain', 'snow', 'mixed'].includes(weather.precipitation_type);
+  return sets.map(set => {
+    const ordered = set.slots ? [...new Set([...Object.values(set.slots), ...set.item_ids])] : set.item_ids;
+    const aesthetic = round3(set.aesthetic_score ?? set.score); const weatherScore = round3(set.weather_score ?? set.score);
+    const reason_facts = ['engine:ai', `ai_score:${set.score.toFixed(3)}`, `temperature_band:${band}`, `precipitation:${weather.precipitation_type}`,
+      `aesthetic_score:${aesthetic.toFixed(3)}`, `categories:${ordered.map(id => categoryById.get(id)).join(',')}`];
+    if (set.aesthetic_score !== undefined) reason_facts.push(`ai_aesthetic_score:${set.aesthetic_score.toFixed(3)}`);
+    if (set.weather_score !== undefined) reason_facts.push(`ai_weather_score:${set.weather_score.toFixed(3)}`);
+    if (set.warmth !== undefined) reason_facts.push(`ai_warmth:${round3(set.warmth)}`);
+    let explanation = set.aesthetic_score !== undefined && set.weather_score !== undefined
+      ? `추구미 적합도 ${percent(set.aesthetic_score)}점과 날씨 적합도 ${percent(set.weather_score)}점을 함께 반영해 고른 코디입니다.`
+      : `선택한 추구미와 현재 ${BAND_LABELS[band]} 날씨를 함께 반영해 고른 코디입니다. 종합 점수는 ${percent(set.score)}점입니다.`;
+    if (set.warmth !== undefined) explanation += ` 코디 따뜻함은 ${round3(set.warmth)}단계로 계산했습니다.`;
+    if (wet) explanation += ' 비나 눈 예보를 반영했습니다.';
+    return { garment_ids: ordered, scores: { weather: weatherScore, tpo: null, aesthetic, harmony: round3(set.score) },
+      reason_facts, explanation, explanation_source: 'template' };
+  });
+}

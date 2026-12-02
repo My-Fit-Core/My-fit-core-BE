@@ -1,0 +1,14 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300" viewBox="0 0 800 300" role="img" aria-labelledby="t d">
+<title id="t">옷 등록과 분석 결과 검수</title><desc id="d">사진을 선택하고 분석 결과를 조회한다. 검수할 옷이 있으면 사용자가 확인하고 저장한다. 대기 상한에 도달하면 재조회 안내를 표시한다.</desc>
+<style>text{font:15px Pretendard,sans-serif;fill:#262b39;text-anchor:middle}.small{font-size:13px}</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10" fill="#535b69"/></marker></defs>
+<rect width="800" height="300" rx="10" fill="#f4f5f7"/>
+<text x="25" y="33" style="text-anchor:start;font-size:20px">옷 등록 · 사용자 흐름</text>
+<g fill="none" stroke="#535b69" stroke-width="2" marker-end="url(#a)"><path d="M145 112h47"/><path d="M321 112h49"/><path d="M503 112h90"/><path d="M670 135v57"/><path d="M437 151v41"/></g>
+<rect x="23" y="89" width="122" height="46" rx="23" fill="#fff" stroke="#535b69"/><text x="84" y="118">사진 선택</text>
+<rect x="193" y="89" width="128" height="46" rx="6" fill="#fff" stroke="#535b69"/><text x="257" y="118">분석 결과 조회</text>
+<path d="M437 73l66 39-66 39-66-39z" fill="#f6efdf" stroke="#986b14"/><text x="437" y="117">검수 가능?</text>
+<text x="545" y="101" class="small">결과 있음</text><rect x="594" y="89" width="152" height="46" rx="6" fill="#e5ecfa" stroke="#3a6fd0"/><text x="670" y="118">화면 · 사용자 검수</text>
+<text x="484" y="177" class="small">대기 상한</text><rect x="358" y="193" width="158" height="46" rx="6" fill="#e5ecfa" stroke="#3a6fd0"/><text x="437" y="222">화면 · 재조회 안내</text>
+<path d="M606 193h145l-16 46H590z" fill="#e2f0ef" stroke="#1f8a85"/><text x="670" y="222">확정한 옷 저장</text>
+<text x="25" y="278" class="small" style="text-anchor:start">범례　캡슐 = 시작　·　사각형 = 행동 또는 화면　·　마름모 = 판단　·　평행사변형 = 데이터</text></svg>

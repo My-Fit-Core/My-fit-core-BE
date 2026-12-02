@@ -1,5 +1,14 @@
 # 마피코 시각자료 검토본
 
+## 2026-11-02 공유 자료
+
+- [회의 브리핑 HTML](meeting-briefing.html): 회의 순서, 구현 상태, 시스템 구조, 정책 결정, 담당자 체크리스트와 메모 다운로드.
+- [앱 디자인 HTML 시안](app-design-preview.html): 네 화면의 탐색과 상태별 UI, API 매핑, 디자인 조사 출처. 샘플 전용이며 실제 API 요청 없음.
+- Flutter 적용 범위와 토큰은 [데모 앱 README](../../demo-app/README.md)의 Atelier 항목을 참고합니다.
+- **2026-11-13: Atelier 시안은 폐기했습니다.** 데모 앱은 디자인팀 Figma 디자인으로 전면 교체합니다(사용자 결정). 위 두 HTML은 당시 회의 기록으로만 남깁니다.
+
+아래는 기존 시각자료의 설명과 기준일입니다.
+
 2026-10-02 기준. 사용자 내용·표현 최종 검토 전입니다.
 
 [2026-10-09 시각자료·백엔드 현황 리포트](REPORT_2026-10-09.md)
@@ -10,7 +19,7 @@
 
 | 문서 | 검토할 내용 |
 |---|---|
-| [유저플로우(구판)](old/USER_FLOWS_2026-10-02.md) | 10-02 검토본. 현재 정본은 [backend/docs/design/USER_FLOWS.md](../../backend/docs/design/USER_FLOWS.md)(Canva 기준). 그림 1~6번은 이 구판 기준 |
+| [유저플로우(구판)](old/USER_FLOWS_2026-10-02.md) | 10-02 검토본. 현재 정본은 [backend/docs/design/USER_FLOWS.md](../../backend/docs/design/USER_FLOWS.md)(2026-11-13 Figma 최종본 기준). 브라우저 검토본(index.html)의 유저플로우 그림 1~6은 2026-11-13 새 판에서 생성했다. 채팅방 공유용 PNG·SVG 묶음은 아직 구판 그림이다 |
 | [아키텍처](ARCHITECTURE.md) | 웹·백엔드·Auth/DB/Storage·AI의 책임과 인증·비동기 작업 경계 |
 | [기능맵](FEATURE_MAP.md) | PRD 기능 ID와 화면·API의 대응, UI 요구와 백엔드 구현의 차이 |
 | [DB 흐름과 ERD](ERD.md) | 실제 migration의 24개 테이블, 도메인별 PK·FK 및 스냅샷 참조 차이 |
@@ -26,7 +35,7 @@
 - 제품 요구사항과 구현 증거는 다릅니다. `implemented-local`은 해당 백엔드의 로컬 구현 상태이며 화면 완성·실제 AI 추론·배포 검증을 뜻하지 않습니다.
 - 최신 결과 기록과 구현 registry를 참고합니다. 기존 design/AI 문서의 오래된 ‘전체 구현 예정’ 설명은 그대로 복제하지 않습니다.
 - 추구미 5종의 최종 명칭, TPO 추천 반영, 하루 OOTD 수, `wear_status` 등 미결 정책은 구현상 임시 계약과 구분합니다.
-- 그림에서 새로 제안한 정책을 확정하지 않습니다. 제품 결정 정본은 [PRD](../../backend/docs/product/PRD.md)와 [결정 기록](../../backend/records/decisions/DECISIONS.md)입니다. 이 폴더의 아키텍처·기능맵·ERD는 실제 migration과 OpenAPI를 반영한 최신 판입니다. 유저플로우 정본은 [backend/docs/design/USER_FLOWS.md](../../backend/docs/design/USER_FLOWS.md)(Canva 기준)이고 이 폴더의 유저플로우는 `old/` 구판입니다. 다만 그림이 정책을 승인하지는 않습니다.
+- 그림에서 새로 제안한 정책을 확정하지 않습니다. 제품 결정 정본은 [PRD](../../backend/docs/product/PRD.md)와 [결정 기록](../../backend/records/decisions/DECISIONS.md)입니다. 이 폴더의 아키텍처·기능맵·ERD는 실제 migration과 OpenAPI를 반영한 최신 판입니다. 유저플로우 정본은 [backend/docs/design/USER_FLOWS.md](../../backend/docs/design/USER_FLOWS.md)(2026-11-13 Figma 최종본 기준)이고 이 폴더의 유저플로우는 `old/` 구판입니다. 다만 그림이 정책을 승인하지는 않습니다.
 
 ## 수정·재생성
 

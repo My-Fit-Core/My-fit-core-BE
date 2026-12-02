@@ -3,6 +3,7 @@ import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { readGarmentsByIds } from './garments.js';
 import { authenticatedUser } from './profile.js';
 import { projectUrl, signedStorageUrl } from './supabase-user.js';
+import { ALL_SUBCATEGORIES, WARMTH_LEVELS, categorySet, subcategoryAllowed } from './taxonomy.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIMESTAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
@@ -11,10 +12,9 @@ const RETRYABLE_ANALYSIS_ERRORS = new Set([
   'WORKER_TIMEOUT', 'MODEL_UNAVAILABLE', 'STORAGE_UNAVAILABLE', 'INTERNAL_ERROR', 'CALLBACK_TIMEOUT'
 ]);
 const DRAFT_STATUSES = new Set(['predicted', 'edited', 'confirmed', 'rejected']);
-// 2026-10-09 user decision: the user flow's six categories (아우터·상의·하의·신발·가방·액세서리).
-const CATEGORIES = new Set(['outerwear', 'top', 'bottom', 'shoes', 'bag', 'accessory']);
+const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
 const PATCH_KEYS = new Set(['expected_version', 'attributes']);
-const ATTRIBUTE_KEYS = new Set(['category', 'subcategory', 'note']);
+const ATTRIBUTE_KEYS = new Set(['category', 'subcategory', 'note', 'name', 'warmth']);
 const CONFIRM_KEYS = new Set(['draft_ids', 'draft_versions']);
 
 function validation(requestId, status = 422) { return failure(status, status === 400 ? 'INVALID_REQUEST_BODY' : 'VALIDATION_ERROR', requestId); }
@@ -51,11 +51,12 @@ async function readJob(client, userId, jobId, requestId) {
   return job ? { data: job } : { error: failure(500, 'INTERNAL_ERROR', requestId) };
 }
 function safeAttributes(value, requireNote) {
-  // category null = AI label outside the six; the user must pick one before confirming.
+  // category null = AI label outside the seven; the user must pick one before confirming.
   if (!value || typeof value !== 'object' || Array.isArray(value) || (value.category !== null && !CATEGORIES.has(value.category)) ||
       (value.subcategory !== null && (typeof value.subcategory !== 'string' || codePoints(value.subcategory) > 80)) ||
       (requireNote && value.note !== null && (typeof value.note !== 'string' || codePoints(value.note) > 1000))) return null;
-  return requireNote ? { category: value.category, subcategory: value.subcategory, note: value.note }
+  return requireNote ? { category: value.category, subcategory: value.subcategory, name: value.name ?? null, note: value.note,
+      warmth: WARMTH_LEVELS.includes(value.warmth) ? value.warmth : null }
     : { category: value.category, subcategory: value.subcategory };
 }
 function draftDto(row) {
@@ -142,14 +143,21 @@ export async function updateGarmentDraftResponse(req, dependencies) {
       !hasOnlyKeys(body.attributes, ATTRIBUTE_KEYS) || Object.keys(body.attributes).length < 1) return validation(dependencies.requestId);
   const attrs = body.attributes; const setCategory = Object.hasOwn(attrs, 'category'); const setSubcategory = Object.hasOwn(attrs, 'subcategory');
   const setNote = Object.hasOwn(attrs, 'note');
+  const setName = Object.hasOwn(attrs, 'name');
+  const setWarmth = Object.hasOwn(attrs, 'warmth');
+  if (setWarmth && attrs.warmth !== null && !WARMTH_LEVELS.includes(attrs.warmth)) return validation(dependencies.requestId);
+  if (setName && attrs.name !== null && (typeof attrs.name !== 'string' || codePoints(attrs.name) > 40 || attrs.name.includes('\0'))) return validation(dependencies.requestId);
   if (setCategory && !CATEGORIES.has(attrs.category)) return validation(dependencies.requestId);
-  if (setSubcategory && attrs.subcategory !== null && (typeof attrs.subcategory !== 'string' || codePoints(attrs.subcategory) > 80 || attrs.subcategory.includes('\0'))) return validation(dependencies.requestId);
+  if (setSubcategory && attrs.subcategory !== null && (typeof attrs.subcategory !== 'string' || !ALL_SUBCATEGORIES.has(attrs.subcategory) ||
+      (setCategory && !subcategoryAllowed(attrs.category, attrs.subcategory)) || codePoints(attrs.subcategory) > 80 || attrs.subcategory.includes('\0'))) return validation(dependencies.requestId);
   if (setNote && attrs.note !== null && (typeof attrs.note !== 'string' || codePoints(attrs.note) > 1000 || attrs.note.includes('\0'))) return validation(dependencies.requestId);
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
   const result = await auth.client.rpc('update_my_garment_draft', { p_draft_id: draftId, p_expected_version: body.expected_version,
+    p_has_name: setName, p_name: setName ? attrs.name : null,
     p_has_category: setCategory, p_category: setCategory ? attrs.category : null,
     p_has_subcategory: setSubcategory, p_subcategory: setSubcategory ? attrs.subcategory : null,
-    p_has_note: setNote, p_note: setNote ? attrs.note : null });
+    p_has_note: setNote, p_note: setNote ? attrs.note : null,
+    p_has_warmth: setWarmth, p_warmth: setWarmth ? attrs.warmth : null });
   if (result.error) return result.error; const projected = draftDto(result.data?.draft ?? result.data);
   if (!projected) return failure(500, 'INTERNAL_ERROR', dependencies.requestId);
   const images = await attachDraftImages(auth.client, [projected], dependencies.env, dependencies.requestId, dependencies.now ?? (() => new Date()));

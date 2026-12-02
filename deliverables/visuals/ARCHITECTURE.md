@@ -1,5 +1,15 @@
 # 마피코 시스템 아키텍처
 
+## 2026-11-17 연결 방향
+
+- 프론트는 같은 Vercel 계정의 별도 프로젝트 웹 링크로 공유한다. Flutter Web 목업 시연 후 실제 API 모드로 전환하며 배포는 사용자 확인 후 수행한다.
+- 카카오 OAuth는 프론트 → Supabase Auth → Kakao → Supabase callback → 프론트 순서다. BFF는 Supabase 사용자 JWT를 검증하고 이메일에 의존하지 않는다. 사용자가 공급자/Redirect URL을 설정하며 이메일 없는 사용자 허용 옵션도 확인한다. 실제 OAuth 연동은 미검증이다.
+- R7 폴더·저장·SNS·알림 설정·액세서리·따라입기 출처·카탈로그는 로컬 구현 완료다. 진단과 푸시 발송은 제외한다. 원격 DB는 dry-run 목록 보고 → 사용자 승인 → 한 번에 push, 백엔드 배포/프론트 live 검증 후 목업 경로를 제거한다. 현재 dry-run은 DB 인증 장애로 미완료다.
+- PC 실제 worker의 후보는 SegFormer 의류 분할 + SAM tiny 경계 보정이다. 담당·최종 모델은 결정 대기이며 기존 DB job claim/lease·raw-body HMAC callback 경계를 유지한다.
+- 탈퇴는 DB 삭제와 Storage 정리 큐, Supabase Auth 사용자 삭제까지 구현되어 있다. Storage 객체 실제 삭제 worker 및 Kakao 연결 해제는 아직 없다. 팀 공유는 데모 계정 대신 카카오 계정을 사용하고 기존 데모 계정 3개의 교체/삭제를 선행한다.
+
+상태 근거: [R7 결과](../../backend/worklogs/2026-11-17_R7_v05_RESULT.md), [R8/R9 점검](../../backend/worklogs/2026-11-17_R8_R9_점검.md). 아래 도식은 기존 경계를 보여 주며 hosted 완료를 뜻하지 않는다.
+
 2026-10-02 저장소 확인 기준. 모바일 웹 우선 방향은 사용자 채팅에서 정했으며 네이티브 앱·PWA 출시는 확정하지 않았다. 이 문서는 코드와 계약의 연결을 설명하는 검토본이며 배포 완료 그림이 아니다.
 
 현재 G1~G8의 OpenAPI operation 49/50은 `implemented-local`이다. 탈퇴 요청은 `planned`이며 실제 AI 워커, hosted Supabase Auth·Storage·RPC 및 날씨 공급자 연동은 미검증이다. 로컬 테스트는 Auth/Storage 스텁과 embedded PostgreSQL을 포함한다. 22개 테이블의 원래 MVP 범위에 G8 snapshot 2개가 추가되어 현재 migration에는 public 테이블 24개가 있다.
@@ -176,3 +186,31 @@ flowchart TD
 보관함 수정은 과거 OOTD snapshot을 바꾸지 않는다. OOTD 자체는 비공개이며 피드 게시를 별도 수행한다. 현재 하루 1기록 제약과 `planned/worn` 처리는 로컬 기술 계약이지 미결 제품 정책의 최종 승인으로 읽지 않는다. [G6 결과](../../backend/worklogs/2026-10-01_G6_OUTFIT_OOTD_RESULT.md)와 [결정 기록](../../backend/records/decisions/DECISIONS.md)을 함께 확인한다.
 
 이 문서 작성 시 서버 테스트를 재실행하지 않았다. 기존 G8 결과의 테스트 통과 기록과 현재 파일을 대조했으며 Mermaid 렌더링·통합 검증은 시각자료 통합 단계에서 수행한다.
+
+<a id="ai-contract-flow"></a>
+
+## 5. 옷 분석 결과에서 추천까지 (AI 팀 협의안)
+
+기존 분석 작업의 인증과 재전송 처리는 위 2절을 따른다. 아래 그림은 [백엔드 연동 명세 초안](../../backend/docs/AI_ARCHITECTURE.md)의 추가 데이터 흐름을 나타낸다. 실제 AI 서버 연동은 검증 전이다.
+
+```mermaid
+sequenceDiagram
+  participant U as 사용자
+  participant B as 백엔드
+  participant A as AI 서버
+  participant D as 비공개 DB
+  A->>B: 서명한 분석 결과와 옷별 벡터 및 모델 버전
+  B->>D: 검출한 옷별로 초안과 벡터 연결
+  U->>B: 검수 후 선택한 옷 확정
+  B->>D: 확정한 옷 ID에 벡터 저장
+  U->>B: 코디 추천 요청
+  B->>D: 사용자 옷장의 후보와 모델 버전 조회
+  alt 호환되는 벡터로 코디 구성 가능
+    B->>A: 후보 옷 ID와 벡터 및 모델 버전
+    A-->>B: 후보 ID로 구성한 추천 조합
+    B-->>U: 후보 범위를 검증한 추천 결과
+  else 조합 구성 불가
+    Note over B,A: 옷 부족과 벡터 누락 또는 구버전을 구분
+    Note over B,U: 부분 결과와 재계산 중 응답은 협의 필요
+  end
+```
