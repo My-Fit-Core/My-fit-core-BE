@@ -790,7 +790,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "초기 2초, 최대10초 backoff. terminal 상태에서 중단. 2026-12-02: AI v1 경로에서 임대가 끝났는데 결과가 오지 않은 running 작업은 조회 때 failed(retryable, 내부 WORKER_TIMEOUT)로 바뀐다.",
+        "description": "초기 2초, 최대10초 backoff. terminal 상태에서 중단. 2026-12-02: AI v1 경로에서 임대가 끝났는데 결과가 오지 않은 running 작업은 조회 때 failed(retryable, 내부 WORKER_TIMEOUT)로 바뀐다. 2026-12-02 이슈 #11: 옷이 겹친 사진은 status=failed, retryable=false, error.code=GARMENTS_OVERLAP, overlap_regions[{bbox, category, overlapped_by_count}]로 끝난다. 배치는 failed다. 다시 촬영은 새 배치로 한다: POST /garment-batches → 업로드 URL에 PUT → POST /garment-batches/{batchId}/complete-upload → POST /garment-batches/{batchId}/analysis-jobs. 실패한 배치에는 새 사진을 올리거나 새 분석을 만들 수 없다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -856,7 +856,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "failed이고 retryable, attempt<max_attempts일 때만 허용. 같은 job을 queued로 되돌리고 실제 claim 시 attempt 증가. partial_failed는 재시도 대상이 아니며 성공 draft를 검토/확정하거나 새 배치에서 재촬영한다. confirmed batch는409. 외부 AI 전송 고지에 동의하지 않은 사용자(profiles.ai_notice_accepted_at null)는 403 AI_NOTICE_REQUIRED(retryable=false). PATCH /me {ai_notice_accepted:true} 후 다시 요청한다. 2026-12-02 이슈 #3: 서버에 AI v1 설정(AI_SERVER_BASE_URL·AI_SERVER_SECRET·PUBLIC_API_BASE_URL·AI_CALLBACK_V1_SECRET)이 모두 있으면 queued 작업을 바로 AI 서버에 보낸다. 이때 응답 status는 running(attempt 1 증가)이다. 보내기가 실패하면(시간 초과·AI 오류·Storage 오류) 같은 202 응답에 status=failed, retryable=true가 담긴다. 설정이 없으면 기존과 같이 queued다.",
+        "description": "failed이고 retryable, attempt<max_attempts일 때만 허용. 같은 job을 queued로 되돌리고 실제 claim 시 attempt 증가. partial_failed는 재시도 대상이 아니며 성공 draft를 검토/확정하거나 새 배치에서 재촬영한다. confirmed batch는409. 외부 AI 전송 고지에 동의하지 않은 사용자(profiles.ai_notice_accepted_at null)는 403 AI_NOTICE_REQUIRED(retryable=false). PATCH /me {ai_notice_accepted:true} 후 다시 요청한다. 2026-12-02 이슈 #3: 서버에 AI v1 설정(AI_SERVER_BASE_URL·AI_SERVER_SECRET·PUBLIC_API_BASE_URL·AI_CALLBACK_V1_SECRET)이 모두 있으면 queued 작업을 바로 AI 서버에 보낸다. 이때 응답 status는 running(attempt 1 증가)이다. 보내기가 실패하면(시간 초과·AI 오류·Storage 오류) 같은 202 응답에 status=failed, retryable=true가 담긴다. 설정이 없으면 기존과 같이 queued다. 2026-12-02 이슈 #11: GARMENTS_OVERLAP(옷 겹침 반려) 작업은 재시도 대상이 아니다. 409 ANALYSIS_CONFLICT다. 새 배치로 다시 촬영한다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -2092,7 +2092,7 @@
             "workerSignature": []
           }
         ],
-        "description": "HMAC-SHA256(timestamp+'.'+raw_body), hex signature. 결과 body job은 path에 바인딩된 lease와 검증. event_id unique + payload hash; identical replay returns applied=false. attempt mismatch/terminal overwrite409. 같은 event 다른 payload409. 성공은1~6 items/errors0, partial은1~6 items/errors>=1, failed는items0/errors>=1. 경로 prefix/객체 존재/범위 검사 후 원자 적용. body.job_id=path jobId; lease_token+attempt가 현재 running lease와 일치하고 만료 전이어야 한다. Worker에는 DB service key를 주지 않는다.",
+        "description": "HMAC-SHA256(timestamp+'.'+raw_body), hex signature. 결과 body job은 path에 바인딩된 lease와 검증. event_id unique + payload hash; identical replay returns applied=false. attempt mismatch/terminal overwrite409. 같은 event 다른 payload409. 성공은1~6 items/errors0, partial은1~6 items/errors>=1, failed는items0/errors>=1. 경로 prefix/객체 존재/범위 검사 후 원자 적용. body.job_id=path jobId; lease_token+attempt가 현재 running lease와 일치하고 만료 전이어야 한다. Worker에는 DB service key를 주지 않는다. 2026-12-02 이슈 #11: 선택 키 overlaps(최대 20개)를 받는다. 다른 키는 그대로 정확히 8개다. status=failed이고 errors[0].code=GARMENTS_OVERLAP이고 overlaps가 1개 이상이면 apply_analysis_overlap_result가 결과와 겹친 영역을 한 트랜잭션에 저장한다. 재전송은 저장한 영역을 바꾸지 않는다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -2179,7 +2179,7 @@
             "aiSignature": []
           }
         ],
-        "description": "2026-12-02 이슈 #3. AI 서버(My-fit-core-ai app/schemas.py AnalyzeResult)가 분석 요청의 callback_url로 보내는 결과다. 백엔드가 AI_SERVER_BASE_URL·AI_SERVER_SECRET·PUBLIC_API_BASE_URL·AI_CALLBACK_V1_SECRET이 모두 있을 때 분석 작업을 AI 서버에 보내고 이 주소를 callback_url로 준다. 인증: X-AI-Signature = \"sha256=\" + hex(HMAC-SHA256(AI_CALLBACK_V1_SECRET, X-AI-Timestamp + \".\" + 원본 바이트)), 시각 ±300초. job_id는 백엔드가 회차마다 새로 만든 AI 작업 id다. event_id·attempt·lease_token은 AI가 보내지 않으며 백엔드가 보낼 때 저장한 값을 쓴다. 같은 본문 재전송은 applied=false, 같은 회차의 다른 본문은 409, 끝난 회차·만료된 임대는 409, 모르는 job_id는 404다. 항목 client_item_key와 cutout_path는 보낸 업로드 대상(item-0~5, <user>/<batch>/cutouts/item-N.png)과 같아야 한다. 누끼는 Storage 경로·소유자·MIME·크기·magic bytes를 다시 검사한다. category가 7종 밖이면 초안 category=null·ai_category, subcategory가 대분류 목록 밖이면 null이다. 선택 필드(category_candidates·colors·pattern·style_scores·fit·sleeve·material·off_shoulder·details)는 형식이 틀리면 버린다. embedding은 정확히 512개의 유한한 숫자(절댓값 1 이하)이고 embedding_model이 있어야 한다. 틀리면 결과 전체가 422다. 임베딩은 비공개 초안에만 붙고 확정한 옷에만 garment_embeddings로 연결된다. 사용자 응답에는 나오지 않는다. 모르는 키는 무시한다. 기존 worker 경로 /internal/analysis-jobs/{jobId}/result는 그대로다.",
+        "description": "2026-12-02 이슈 #3. AI 서버(My-fit-core-ai app/schemas.py AnalyzeResult)가 분석 요청의 callback_url로 보내는 결과다. 백엔드가 AI_SERVER_BASE_URL·AI_SERVER_SECRET·PUBLIC_API_BASE_URL·AI_CALLBACK_V1_SECRET이 모두 있을 때 분석 작업을 AI 서버에 보내고 이 주소를 callback_url로 준다. 인증: X-AI-Signature = \"sha256=\" + hex(HMAC-SHA256(AI_CALLBACK_V1_SECRET, X-AI-Timestamp + \".\" + 원본 바이트)), 시각 ±300초. job_id는 백엔드가 회차마다 새로 만든 AI 작업 id다. event_id·attempt·lease_token은 AI가 보내지 않으며 백엔드가 보낼 때 저장한 값을 쓴다. 같은 본문 재전송은 applied=false, 같은 회차의 다른 본문은 409, 끝난 회차·만료된 임대는 409, 모르는 job_id는 404다. 항목 client_item_key와 cutout_path는 보낸 업로드 대상(item-0~5, <user>/<batch>/cutouts/item-N.png)과 같아야 한다. 누끼는 Storage 경로·소유자·MIME·크기·magic bytes를 다시 검사한다. category가 7종 밖이면 초안 category=null·ai_category, subcategory가 대분류 목록 밖이면 null이다. 선택 필드(category_candidates·colors·pattern·style_scores·fit·sleeve·material·off_shoulder·details)는 형식이 틀리면 버린다. embedding은 정확히 512개의 유한한 숫자(절댓값 1 이하)이고 embedding_model이 있어야 한다. 틀리면 결과 전체가 422다. 임베딩은 비공개 초안에만 붙고 확정한 옷에만 garment_embeddings로 연결된다. 사용자 응답에는 나오지 않는다. 모르는 키는 무시한다. 기존 worker 경로 /internal/analysis-jobs/{jobId}/result는 그대로다. 2026-12-02 이슈 #11: 옷 겹침 반려는 result_status=failed, errors[{code: GARMENTS_OVERLAP}], items 0개(누끼 없음), 선택 필드 overlaps다. overlaps가 1개 이상이면 apply_analysis_ai_overlap_result가 결과와 겹친 영역을 한 트랜잭션에 저장한다. occluded_ratio는 서버에만 저장한다.",
         "x-implementation-status": "implemented-local"
       }
     },
@@ -5028,7 +5028,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "내부 오류 코드는 ANALYSIS_FAILED로 숨긴다. 예외: 옷이 겹친 사진의 반려는 code=GARMENTS_OVERLAP, retryable=false다(이슈 #11). 앱은 재시도 대신 새 배치로 다시 촬영을 안내한다."
           },
           "created_at": {
             "type": "string",
@@ -5037,6 +5038,14 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "overlap_regions": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/OverlapRegion"
+            },
+            "description": "error.code=GARMENTS_OVERLAP인 failed 작업에만 있다. AI가 영역을 보내지 않았으면 빈 배열이다. 다른 작업에는 이 키가 없다."
           }
         }
       },
@@ -6665,6 +6674,17 @@
           "lease_token": {
             "type": "string",
             "format": "uuid"
+          },
+          "overlaps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/AnalysisOverlap"
+            },
+            "description": "선택 필드(2026-12-02 이슈 #11). 겹침 반려(status failed + errors[0].code=GARMENTS_OVERLAP)일 때 겹친 옷을 보낸다. 없거나 비어 있어도 된다. 있으면 엄격히 검사하고 틀리면 422다. 반려가 아닌 결과의 overlaps는 검사만 하고 저장하지 않는다."
           }
         },
         "allOf": [
@@ -6803,7 +6823,8 @@
               "properties": {
                 "code": {
                   "type": "string",
-                  "pattern": "^[A-Z][A-Z0-9_]{0,99}$"
+                  "pattern": "^[A-Z][A-Z0-9_]{0,99}$",
+                  "description": "GARMENTS_OVERLAP = 옷이 겹친 사진의 반려(재시도 대상 아님, 이슈 #11). 이때 result_status=failed, items 0개다."
                 },
                 "message": {
                   "type": "string",
@@ -6818,6 +6839,17 @@
                 }
               }
             }
+          },
+          "overlaps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/AnalysisOverlap"
+            },
+            "description": "선택 필드(2026-12-02 이슈 #11). 겹침 반려(status failed + errors[0].code=GARMENTS_OVERLAP)일 때 겹친 옷을 보낸다. 없거나 비어 있어도 된다. 있으면 엄격히 검사하고 틀리면 422다. 반려가 아닌 결과의 overlaps는 검사만 하고 저장하지 않는다."
           }
         }
       },
@@ -9265,6 +9297,107 @@
           "normal",
           "warm"
         ]
+      },
+      "OverlapRegion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bbox",
+          "category",
+          "overlapped_by_count"
+        ],
+        "description": "겹침 반려(GARMENTS_OVERLAP)에서 겹친 옷 하나의 영역. 앱은 원본 사진 위에 상자를 그린다. 가려진 비율과 내부 번호는 주지 않는다.",
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "원본 사진 기준 [x_min, y_min, x_max, y_max]. 0~1 비율이고 x_min<x_max, y_min<y_max다."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "outerwear",
+              "top",
+              "bottom",
+              "dress",
+              "shoes",
+              "bag",
+              "accessory"
+            ]
+          },
+          "overlapped_by_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "description": "이 옷을 가린 다른 옷의 수. 0이면 이 옷이 다른 옷을 가린 쪽이다."
+          }
+        }
+      },
+      "AnalysisOverlap": {
+        "type": "object",
+        "required": [
+          "index",
+          "bbox",
+          "category",
+          "occluded_ratio",
+          "overlapped_by"
+        ],
+        "description": "AI 서버가 보내는 겹친 옷 하나(서버 간 계약). 백엔드는 이 다섯 키만 저장한다. occluded_ratio는 서버에만 저장하고 사용자에게 주지 않는다.",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99,
+            "description": "이 결과 안의 옷 번호. 겹치지 않는다."
+          },
+          "bbox": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "원본 사진 기준 [x_min, y_min, x_max, y_max]. 0~1 비율이고 x_min<x_max, y_min<y_max다."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "outerwear",
+              "top",
+              "bottom",
+              "dress",
+              "shoes",
+              "bag",
+              "accessory"
+            ],
+            "description": "대분류 7종. 밖의 값이면 결과 전체가 422다."
+          },
+          "occluded_ratio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "이 옷 크기 중 다른 옷에 가려진 넓이의 비율(여러 옷이 가린 넓이 합)."
+          },
+          "overlapped_by": {
+            "type": "array",
+            "maxItems": 19,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            },
+            "description": "이 옷을 가린 옷의 index. 목록 안의 다른 index만 쓴다."
+          }
+        }
       }
     }
   },

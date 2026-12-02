@@ -9,6 +9,7 @@ import { imageMetadata, rawBody } from './analysis-callback.js';
 import { callbackV1Secret } from './analysis-dispatch.js';
 import { createInternalClient } from './supabase-internal.js';
 import { categorySet, subcategoryAllowed } from './taxonomy.js';
+import { isOverlapRejection, parseOverlaps } from './analysis-overlaps.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CATEGORIES = categorySet();
@@ -99,8 +100,12 @@ export function parseV1Payload(value) {
           (typeof error.client_item_key !== 'string' || error.client_item_key.length > 80))) return null;
     parsedErrors.push({ code: error.code, message: safeMessage(error.message), client_item_key: error.client_item_key ?? null });
   }
+  // 겹침 반려(2026-12-02 이슈 #11): overlaps는 선택 필드다. 있으면 엄격히 검사한다(틀리면 422).
+  // 반려 결과(failed + errors[0].code=GARMENTS_OVERLAP)가 아니면 검사만 하고 저장하지 않는다.
+  const overlaps = parseOverlaps(value.overlaps);
+  if (!overlaps) return null;
   return { job_id: value.job_id.toLowerCase(), status, model_version: value.model_version,
-    embedding_model: value.embedding_model ?? null, items: parsedItems, errors: parsedErrors };
+    embedding_model: value.embedding_model ?? null, items: parsedItems, errors: parsedErrors, overlaps };
 }
 
 function signatureValid(secret, timestamp, raw, header) {
@@ -154,7 +159,11 @@ async function applyV1(body, raw, { env, request, requestId, now }) {
     if (item.embedding) embeddings[String(target.item_index)] = item.embedding;
   }
   const modelVersions = { model: body.model_version, ...(body.embedding_model ? { embedding: body.embedding_model } : {}) };
-  const applied = await client.applyAnalysisAiResult({ p_ai_job_id: body.job_id, p_payload_hash: payloadHash, p_status: body.status,
+  // 겹친 영역이 있는 반려 결과는 영역을 같은 트랜잭션에서 저장하는 RPC로 보낸다(누끼·임베딩 없음).
+  const applied = isOverlapRejection(body.status, body.errors) && body.overlaps.length
+    ? await client.applyAnalysisAiOverlapResult({ p_ai_job_id: body.job_id, p_payload_hash: payloadHash,
+      p_model_versions: modelVersions, p_errors: body.errors, p_overlaps: body.overlaps })
+    : await client.applyAnalysisAiResult({ p_ai_job_id: body.job_id, p_payload_hash: payloadHash, p_status: body.status,
     p_model_versions: modelVersions, p_items: items, p_errors: body.errors,
     p_embedding_model: Object.keys(embeddings).length ? body.embedding_model : null, p_embeddings: embeddings });
   if (applied.error) return applied.error;

@@ -1,5 +1,17 @@
 # MAFICO(마피코) API 설계 v0.4
 
+### 2026-12-02 옷 겹침 반려 (이슈 #11, 로컬 구현, 원격 미적용)
+
+결과: [겹침반려 RESULT](../worklogs/2026-12-02_겹침반려_RESULT.md). 결정: [DECISIONS](../records/decisions/DECISIONS.md) 맨 위 블록.
+
+- AI 서버가 판정한다. 옷 한 벌에서 다른 옷에 가려진 넓이가 그 옷 크기의 5% 이상이면 사진을 반려한다. 여러 옷이 가린 넓이는 합친다.
+- 반려한 작업: `status=failed`, `retryable=false`, `error.code=GARMENTS_OVERLAP`. 다른 실패는 지금처럼 `ANALYSIS_FAILED`로 숨긴다. 이 코드만 앱에 그대로 준다.
+- `GET /analysis-jobs/{jobId}`가 반려한 작업에만 `overlap_regions: [{bbox, category, overlapped_by_count}]`를 준다. `bbox`는 원본 사진 기준 0~1 비율 `[x_min, y_min, x_max, y_max]`다. AI가 영역을 보내지 않았으면 빈 배열이다. 가려진 비율, 내부 번호, 경로는 주지 않는다.
+- 배치는 `failed`로 끝난다. 앱이 이미 처리하는 분석 실패 상태다. 배치 조회에는 새 필드를 넣지 않는다. 앱은 작업 조회의 `error.code`로 다시 촬영을 안내한다.
+- `POST /analysis-jobs/{jobId}/retry`는 409 `ANALYSIS_CONFLICT`다. 실패한 배치에는 새 사진을 올리거나 새 분석을 만들 수 없다.
+- 다시 촬영: `POST /garment-batches` → 응답의 업로드 URL에 `PUT` → `POST /garment-batches/{batchId}/complete-upload` → `POST /garment-batches/{batchId}/analysis-jobs` → `GET /analysis-jobs/{jobId}` 폴링. 이전 배치는 그대로 둔다(열린 배치 한도 20개는 `awaiting_upload`만 센다).
+- 두 콜백 경로(`/internal/ai/analysis-result`, `/internal/analysis-jobs/{jobId}/result`)가 선택 필드 `overlaps`를 받는다. 형식이 틀리면 422다. 필드 규칙은 OpenAPI `AnalysisOverlap`에 있다.
+
 ### 2026-12-02 AI 서버 v1 분석 요청·콜백 (이슈 #3, 로컬 구현, 원격 미적용)
 
 결과: [분석콜백v1 RESULT](../worklogs/2026-12-02_분석콜백v1_RESULT.md). 결정(개발 제안): [DECISIONS](../records/decisions/DECISIONS.md) 맨 위 블록.

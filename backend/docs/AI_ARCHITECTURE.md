@@ -94,6 +94,7 @@ flowchart TD
 | 검수와 저장 | 벡터는 비공개 초안(`garment_draft_embeddings`)에 붙는다. 사용자가 확정한 옷에만 `garment_embeddings`로 옮긴다. 제외한 초안의 벡터는 지운다. 같은 콜백을 다시 받으면 `applied=false`로 한 번만 적용한다. | 원격 DB 적용. pgvector 전환 여부. |
 | 추천 | 백엔드가 날씨와 옷 카테고리에 따라 코디를 구성한다. | 백엔드는 요청 사용자 소유의 추천 후보만 선택한다. AI 서버에 옷 ID와 호환되는 임베딩을 보낸다. AI 서버는 후보 ID로 조합을 반환한다. 백엔드는 반환된 ID가 보낸 후보에 속하는지 확인한다. |
 | 모델 교체 | 기존 따라입기 SQL은 같은 모델 버전의 벡터를 비교한다. | 다른 버전의 벡터는 함께 비교하지 않는다. 백엔드는 재계산할 옷을 식별한다. AI 서버가 새 벡터를 계산한다. |
+| 옷 겹침 반려 (2026-12-02 이슈 #11) | AI가 `result_status: "failed"`, `errors[{code: "GARMENTS_OVERLAP", client_item_key: null}]`, 선택 필드 `overlaps[{index, bbox, category, occluded_ratio, overlapped_by}]`를 보낸다. 누끼는 올리지 않는다. 백엔드는 `overlaps`를 검사하고(최대 20개, bbox 0~1, 대분류 7종, index 중복 없음, `overlapped_by`는 목록 안의 다른 index) 작업에 저장한다. 사용자에게는 `bbox`·`category`·`overlapped_by_count`만 준다. 재시도하지 않는다. | 기준값 5%는 측정 전 값이다. 실제 사진으로 잘못 반려한 비율을 측정한다. 입은 사진의 검사 여부를 정한다. |
 
 ### 무늬와 추구미
 

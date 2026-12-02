@@ -1,12 +1,15 @@
 // 데모 전용 가짜 AI worker. 실제 모델이 아니다. 개발 환경에서만 쓴다.
 // 대기 중인 분석 job을 claim → 원본을 격자로 잘라 cutout 업로드 → HMAC 서명 callback을 로컬 dev 서버로 보낸다.
 //
-// 사용: node backend/tools/fake-ai-worker.mjs [--watch] [--mode success|partial|fail] [--items 3]
+// 사용: node backend/tools/fake-ai-worker.mjs [--watch] [--mode success|partial|fail|overlap] [--items 3]
 //        [--labels top,bottom,shoes] [--api http://localhost:3000] [--delay 2500]
 //  - success: items개 모두 성공. labels에 7종 밖 라벨(예: other)을 넣으면 category=null 초안이 된다(2026-12-02 dress는 7종 안).
 //  - partial: 마지막 한 벌을 실패로 보고(partial_failed).
 //  - fail: MODEL_UNAVAILABLE로 실패 → 앱에서 "다시 시도"가 가능해진다.
-//  모드는 실행 중에도 backend/tools/.fake-worker-mode 파일(한 줄: success|partial|fail [items] [labels])로 바꿀 수 있다.
+//  - overlap: 겹침 반려(GARMENTS_OVERLAP, 이슈 #11). 누끼를 올리지 않는다. 겹친 옷 영역 2개(상의가 아우터에 12% 가림)를 보낸다.
+//    앱은 작업 조회에서 error.code=GARMENTS_OVERLAP, retryable=false, overlap_regions를 받는다. "다시 시도"는 409다.
+//  모드는 실행 중에도 backend/tools/.fake-worker-mode 파일(한 줄: success|partial|fail|overlap [items] [labels])로 바꿀 수 있다.
+//  dev-server를 띄웠다면 GET /__demo/worker-mode?mode=overlap 으로도 바꾼다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -85,6 +88,16 @@ async function process1(job) {
   console.log(`[job ${job.id.slice(0, 8)}] claim attempt=${job.attempt} mode=${mode} items=${count}`);
   const common = { event_id: randomUUID(), attempt: job.attempt, model_versions: { 'fake-worker': 'demo-0' }, job_id: job.id, lease_token: job.lease_token };
   if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+  if (mode === 'overlap') {
+    // 데모 값이다. 실제 모델 판정이 아니다. bbox는 원본 사진 기준 0~1 비율이다.
+    const overlaps = [
+      { index: 0, bbox: [0.18, 0.12, 0.62, 0.58], category: 'top', occluded_ratio: 0.12, overlapped_by: [1] },
+      { index: 1, bbox: [0.42, 0.2, 0.86, 0.74], category: 'outerwear', occluded_ratio: 0, overlapped_by: [] }
+    ];
+    const result = await callback(job, { ...common, status: 'failed', items: [], overlaps,
+      errors: [{ code: 'GARMENTS_OVERLAP', message: '데모: 옷이 겹쳐서 사진을 반려합니다.', client_item_key: null }] });
+    return console.log(`[job ${job.id.slice(0, 8)}] overlap rejection callback → ${result.status}${result.status !== 200 ? ' ' + JSON.stringify(result.body) : ''}`);
+  }
   if (mode === 'fail') {
     const result = await callback(job, { ...common, status: 'failed', items: [], errors: [{ code: 'MODEL_UNAVAILABLE', message: '데모: 모델 사용 불가를 흉내 냅니다.', client_item_key: null }] });
     return console.log(`[job ${job.id.slice(0, 8)}] failed callback → ${result.status}`);

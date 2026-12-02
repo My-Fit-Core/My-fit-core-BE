@@ -20,6 +20,7 @@ export const MESSAGES = Object.freeze({
   GARMENT_DRAFT_NOT_FOUND: '의류 분석 초안을 찾을 수 없습니다.',
   ANALYSIS_CONFLICT: '분석 작업의 현재 상태와 요청이 충돌합니다.',
   ANALYSIS_FAILED: '의류 분석 작업이 실패했습니다.',
+  GARMENTS_OVERLAP: '옷이 서로 겹쳐 있어요. 옷을 떨어뜨려 놓고 다시 촬영해 주세요.',
   UNSUPPORTED_LOCATION: '지원하지 않는 위치입니다.',
   WEATHER_UNAVAILABLE: '날씨 정보를 사용할 수 없습니다.',
   RECOMMENDATION_NOT_FOUND: '추천 결과를 찾을 수 없습니다.',
