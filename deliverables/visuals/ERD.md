@@ -1,6 +1,6 @@
 # DB 흐름과 상세 ERD
 
-2026-10-10 갱신. 현재 migration 27개를 일회용 PGlite에 적용해 **public 테이블 35개**의 실제 컬럼·PK·FK·UNIQUE를 조회했다. 원격 DB는 접근하지 않았고 Auth/Storage는 로컬 스텁이다.
+마지막 마이그레이션은 `20261202090005_analysis_overlap_reject.sql`이다. 마이그레이션 27개를 일회용 PGlite에 적용해 **public 테이블 35개**의 실제 컬럼·PK·FK·UNIQUE를 조회했다. 원격 DB는 접근하지 않았고 Auth/Storage는 로컬 스텁이다.
 
 도메인 요약도의 화살표는 업무 흐름이며 FK가 아니다. 상세 ERD는 실제 FK만 표시하며, 읽기 쉽게 PK·FK와 주요 업무 필드만 보여준다. 겹치는 테이블은 같은 테이블의 재표시다. 전체 컬럼·제약은 [migration](../../backend/supabase/migrations/)과 [DB 설계](../../backend/docs/DB_DESIGN.md)가 기준이다.
 
@@ -70,6 +70,7 @@ erDiagram
     uuid id PK "required"
     text code UK "required"
     text version "required"
+    smallint style_id UK "nullable"
   }
   user_aesthetic_preferences {
     uuid user_id PK,FK "required"
@@ -134,6 +135,7 @@ erDiagram
     uuid id PK "required"
     text code UK "required"
     text version "required"
+    smallint style_id UK "nullable"
   }
   garment_batches {
     uuid id PK "required"
@@ -150,6 +152,7 @@ erDiagram
     uuid user_id FK "required"
     uuid batch_id FK,UK "required"
     text status "required"
+    jsonb overlap_regions "nullable"
   }
   analysis_ai_dispatches {
     uuid ai_job_id PK "required"
@@ -328,6 +331,7 @@ erDiagram
     uuid id PK "required"
     text code UK "required"
     text version "required"
+    smallint style_id UK "nullable"
   }
   ootd_entries {
     uuid id PK "required"
@@ -496,6 +500,6 @@ erDiagram
 2. ootd_entries.item_snapshot은 기록 당시 의류를 담는 JSON이다. garments를 직접 가리키는 항목별 FK 테이블이 아니다. saved_outfit_id와 outfit_id는 둘 다 NULL일 수 있고 동시에 지정할 수는 없다.
 3. 사용자 소유권은 여러 관계에서 (user_id, id) 복합 FK로 확인한다. 실제 컬럼을 생략한 단순 ID 관계로 바꾸지 않았다.
 4. 원본·누끼는 garment_assets, 공유 이미지는 feed_media로 분리한다. Storage 객체의 ID/경로를 갖는 것과 storage.objects에 FK가 있는 것은 다르다. DB 행 삭제가 Storage 파일 삭제를 자동 보장하지 않는다.
-5. 하루 OOTD 수, wear_status, TPO 제품 정책과 최종 추구미 명칭은 DB의 현재 제약과 별개로 미결 상태를 유지한다.
+5. 추구미의 화면 표시 이름은 활성 카탈로그에서 읽는다. 제품 규칙과 미결 사항은 [제품 요구사항](../../backend/docs/product/PRD.md)에서 확인한다.
 
 [기존 ERD](../../backend/docs/ERD.md) · [DB 설계](../../backend/docs/DB_DESIGN.md) · [시스템 아키텍처](ARCHITECTURE.md). 기존 백엔드 문서와 SQL은 이 작업에서 수정하지 않았다.

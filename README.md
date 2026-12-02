@@ -1,6 +1,10 @@
 # MAFICO(MyFit:Core) · 마피코
 
-[팀 명세 보기](spec/README.md) · [명세 디자인과 도면 작성 규칙](spec/STYLE.md)
+[앱에서 흐름 보기](https://mafico-demo.vercel.app/) · [기능별 API 명세](spec/API.md) · [도면 19개](deliverables/visuals/share/README.md) · [팀 명세](spec/README.md)
+
+[![데모의 기능 지도. 옷 등록에서 사진 업로드, 분석 작업 조회, 검수와 저장으로 이어진다.](spec/assets/demo-feature-map.png)](https://mafico-demo.vercel.app/)
+
+팀 데모의 **기능 흐름** 화면이다. 그림을 누르면 앱이 열린다. 앱에서 기능을 선택하면 화면에 대응하는 호출을 볼 수 있다. 구매 상품을 브라우저 옷장에 저장하는 흐름은 데모 실험이다.
 
 > **작성 규칙.** 문서, 답변, 정리, 이슈, PR, 커밋 메시지는 모두 한국어로 쓴다. ASD-STE100의 작성 원칙을 적용한다. 짧은 능동문을 쓴다. 한 문장에 한 가지 내용을 담는다. 같은 개념에는 같은 용어를 쓴다. 규칙의 정본은 [CLAUDE.md](CLAUDE.md)다.
 
@@ -17,7 +21,7 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 
 ## 핵심 사용자 흐름
 
-1. 카카오 로그인 후 추구미(메인 1 + 보조 0~2)를 직접 고르거나 무드보드 탐색으로 찾습니다.
+1. 카카오 로그인 후 추구미(메인 1 + 보조 0~2)를 직접 고릅니다. 사진 진단은 이미지와 산식을 준비 중입니다.
 2. 여러 의류를 한 번에 촬영·업로드하고 AI 분할·분류 결과를 확인합니다.
 3. 날씨와 추구미를 반영한 보유 의류 코디를 추천받습니다.
 4. 코디를 보관하거나 오늘의 착장으로 기록합니다.
@@ -27,7 +31,7 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 
 | 영역 | 기능 |
 |---|---|
-| 계정·온보딩 | 카카오 로그인, 추구미 5종(페미닌·Y2K·미니멀·캐주얼·빈티지 레이어드) 중 메인 1 + 보조 0~2, 사진 진단, 원샷 등록 안내 |
+| 계정·온보딩 | 카카오 로그인, 개발 카탈로그 7종 중 메인 1개와 보조 0~2개 선택, 사진 진단은 이미지·산식 대기, 원샷 등록 안내 |
 | 옷장 | 다중 의류 업로드, 분할·누끼·카테고리 확인, 수정·삭제 |
 | 추천 | 위치 기반 날씨와 추구미를 반영한 보유 의류 코디 |
 | 코디·OOTD | 폴더로 묶는 코디 보관(스타일믹스), 오늘 입기, 월별 착용 기록(캘린더)과 통계 |
@@ -39,8 +43,8 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 | 파트 | 책임 | 현재 상태 |
 |---|---|---|
 | Product/Design | 기능명세, 유저플로우, 화면·정책 결정 | 디자인팀 Figma 최종본(2026-11-11 확인), 일부 화면 디자인팀 확인 대기 |
-| Frontend | 모바일 앱, Supabase 로그인, API 연동과 사용자 경험 | `demo-app`을 디자인팀 디자인으로 교체 중(2026-11-13), Vercel 별도 배포 예정. 제품 프론트엔드 구조는 미정 |
-| Backend | API, DB/RLS, Storage, 작업 상태와 외부 연동 경계 | 제품 API 53개 모두 로컬 구현 |
+| Frontend | 모바일 앱, Supabase 로그인, API 연동과 사용자 경험 | 제품은 [React 저장소](https://github.com/My-Fit-Core/My-Fit-Core-Front)에서 개발한다. Flutter 데모는 웹과 Android APK로 시험한다. |
+| Backend | API, DB/RLS, Storage, 작업 상태와 외부 연동 경계 | 이 개발판의 사용자 API 65개와 내부 콜백 2개를 로컬에서 검증했다. |
 | AI | 의류 분할·분류, 추천 보조, Styling Mimic worker | 인터페이스 설계, 실제 worker·모델 통합 미검증 |
 | Infrastructure | Supabase, Vercel, 날씨 provider | 로컬 계약 검증 완료, hosted E2E 미검증 |
 
@@ -54,8 +58,9 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 
 | 주제 | 정본 |
 |---|---|
-| 최신 현황 | [시각자료·백엔드 현황 리포트 (2026-10-09)](deliverables/visuals/REPORT_2026-10-09.md) |
+| 개발 계약과 검증 범위 | [팀 명세 개정 결과](backend/worklogs/2026-12-02_팀명세_개정_PLAN.md) |
 | 세션 인계 | [SESSION_HANDOFF](backend/worklogs/SESSION_HANDOFF.md) |
+| API 명세와 도면 | [GitHub용 API 표](spec/API.md) · [기능별 도면](deliverables/visuals/share/README.md) |
 | 제품 요구사항 | [PRD](backend/docs/product/PRD.md) |
 | 통합 로드맵 | [ROADMAP](backend/docs/product/ROADMAP.md) |
 | 유저플로우 | [USER_FLOWS](backend/docs/design/USER_FLOWS.md) — 디자인팀 Figma 최종본(디자인 ~11/5, 와이어프레임 ~11/18) 텍스트 정리, 2026-11-13 |
@@ -67,9 +72,9 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 | API 설계 | [API_DESIGN](backend/docs/API_DESIGN.md) |
 | API 계약 | [OpenAPI](backend/docs/openapi.yaml) |
 | DB 설계 | [DB_DESIGN](backend/docs/DB_DESIGN.md) |
-| DB 스키마 | [`backend/supabase/migrations/`](backend/supabase/migrations/) — migration 17개, public 테이블 28개 |
+| DB 스키마 | [`backend/supabase/migrations/`](backend/supabase/migrations/) — 이 개발판의 마이그레이션 27개, public 테이블 35개 |
 | AI 아키텍처 | [AI_ARCHITECTURE](backend/docs/AI_ARCHITECTURE.md) |
-| AI 모바일 웹 테스터 | [TESTER_DESIGN](deliverables/ai/TESTER_DESIGN.md) — 조합별 평가·수동 누끼 수정·집 PC 서빙 검토안 |
+| 모바일 등록 시험 | [GPU 없이 검수와 저장 확인](https://github.com/My-Fit-Core/My-fit-core-BE/issues/6) |
 | 인프라(AWS·학과 서버·AI 서빙 위치) | [INFRASTRUCTURE](backend/docs/INFRASTRUCTURE.md) |
 | 백엔드 개발·배포 | [백엔드 README](backend/README.md) |
 | 작업 규칙(사람·AI 공통) | [CLAUDE.md](CLAUDE.md) |
@@ -78,7 +83,7 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 
 ## 아직 결정이 필요한 항목
 
-2026-10-10 설계 보드 결정 중 **(PM 협의)** 표시 항목(하루 OOTD 여러 건, 따라입기 등급, 홈 Chip 0~2, TPO 제외, 지역 직접 선택, 원피스 등)과 플로우에 추가를 요청할 화면은 [PM 협의 안건](backend/worklogs/2026-10-10_PM_협의안건.md) 한 곳에 모아 두었습니다. 그 외 미결은 실제 AI worker와 모델 평가·배포 방식입니다. 결정 원문은 [의사결정 기록](backend/records/decisions/DECISIONS.md)에 있습니다.
+2026-10-10 설계 보드 결정 중 **(PM 협의)** 표시 항목(하루 OOTD 여러 건, 따라입기 등급, 홈 Chip 0~2, TPO 제외, 지역 직접 선택, 당시 원피스 분류 등)과 플로우에 추가를 요청할 화면은 [PM 협의 안건](backend/worklogs/2026-10-10_PM_협의안건.md) 한 곳에 모아 두었습니다. 12월 2일 개발판은 원피스를 지원합니다. 현재 미결 항목은 [개정 결과](backend/worklogs/2026-12-02_팀명세_개정_PLAN.md)에 있습니다. 결정 원문은 [의사결정 기록](backend/records/decisions/DECISIONS.md)에 있습니다.
 
 2026-10-09·10-10에 결정된 항목: 옷 카테고리는 유저플로우 6종, FCM 푸시는 MVP 제외, 앱스토어 없이 웹페이지에서 설치 파일 배포, 신고·차단은 스토어 등록 시점에 추가, 회원 탈퇴 시 전부 삭제, 외부 AI 전송 고지(필수)와 사진 학습 동의(선택, 기본 꺼짐).
 

@@ -2,7 +2,7 @@
 
 > 스키마에서 추출한 최신·정확한 판은 [`deliverables/visuals/ERD.md`](../../deliverables/visuals/ERD.md)입니다.
 
-아래 도식은 G8 당시의 핵심 관계를 남긴 이력이다. 현재 정본은 위의 자동 생성 ERD이며, 2026-11-17 R7까지 migration 21개·public 테이블 33개·FK 65개를 반영했다. 새로 추가된 outfit_folders·outfit_folder_entries·feed_post_saves·profile_links·notification_settings 및 따라입기 출처는 정본의 계정/폴더 도식을 참고한다. auth.users/storage 객체는 외부 플랫폼 영역이다.
+아래 도식은 G8 당시 관계를 설명한다. 현재 테이블과 외래 키는 위 자동 생성 ERD에서 확인한다.
 
 ```mermaid
 erDiagram

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:reference": "node scripts/build-reference.mjs",
+    "build:reference": "node scripts/build-reference.mjs && node scripts/build-github-reference.mjs",
     "sync": "node scripts/sync-openapi.mjs",
     "sync:check": "node scripts/sync-openapi.mjs --check",
     "start": "node scripts/serve.mjs"

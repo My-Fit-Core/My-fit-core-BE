@@ -1,4 +1,6 @@
-# MAFICO(마피코) API 설계 v0.4
+# 제품 API 설계
+
+이 판은 PR #12의 개발 커밋을 기준으로 한다. 앱은 [OpenAPI](openapi.yaml)의 사용자 경로를 호출한다. 날짜별 변경 내역에는 당시 버전을 표시한다.
 
 ### 2026-12-02 옷 겹침 반려 (이슈 #11, 로컬 구현, 원격 미적용)
 
@@ -33,7 +35,7 @@
 - 소분류는 대분류마다 고정 목록(`GarmentSubcategory`)이다. 목록 밖 값과 다른 대분류의 값은 422다. 대분류만 바꾸고 기존 소분류가 새 목록 밖이면 서버가 null로 비운다. `GET /garments?category=&subcategory=` 필터는 모든 대분류에서 쓴다(category 필수). 액세서리는 디자인 7종과 AI의 scarf를 합친 8종이다(확인 대기).
 - 의류·초안의 `attributes`에 `warmth`(thin·normal·warm·null, 생략은 유지, null은 제거)를 추가했다. 응답에는 항상 들어 있다. 소매·소재·핏·오프숄더는 AI 추천에만 쓰는 숨은 속성이라 응답에 넣지 않는다.
 - `POST /recommendations`는 서버 환경변수 `AI_SERVER_BASE_URL`·`AI_SERVER_SECRET`이 있으면 AI 서버 `POST /v1/recommend`를 4초 제한으로 부른다. 메인 추구미는 고른 Chip(없으면 메인), 보조는 나머지 선호 최대 2개다. 응답의 옷 id가 보낸 옷장 밖이거나 형식이 틀리면 결과 전체를 버린다. 설정이 없거나 실패하면 규칙 엔진으로 추천하고 오류를 내지 않는다. 결과 응답 모양은 같다. `engine_version`·`rules_version`이 실제 엔진과 대체 원인을 알려 준다. AI 세트별 점수 내역이 있으면 `scores`와 설명 문장에 쓴다. 규칙 엔진도 원피스를 뼈대로 쓴다.
-- 분석 callback 계약(인증 헤더·필드)은 이번에 바꾸지 않았다. callback이 `dress`를 받으면 이제 그대로 category로 저장한다.
+- 분석 callback 계약(인증 헤더·필드)은 이번에 바꾸지 않았다. callback이 `dress`를 받으면 초안의 category에 저장한다.
 
 2026-11-17 R7 반영: OOTD·피드 계약에 이어 폴더, 게시물 저장, 알림 설정, SNS 링크, 액세서리 필터, 따라입기 출처, 빈티지 레이어드 이름을 로컬 구현했다. 진단은 이미지 세트 대기로 제외했다. 원격 DB 적용·배포·실제 연동은 수행하지 않았다. Q2의 날씨 선택 UI 확정과 API 계약은 별개다.
 
@@ -48,23 +50,23 @@
 - `POST /saved-outfits`의 source_mimic_job_id는 본인의 succeeded 작업이어야 한다. 추천 출처와 동시에 지정할 수 없다. 응답 source는 type/manual·recommendation·mimic과 post_id를 포함하며 원본 비공개·삭제 시 post_id=null이다. source의 mimic 유형은 원본 삭제 후에도 유지한다.
 - 폴더 커버는 purpose=folder_cover로 업로드·검증한 뒤 cover_upload_id로 연결한다. null로 변경하면 최신 접근 가능한 항목의 이미지로 자동 선택한다. 개인 옷장 이미지는 타인에게 공개하지 않는다.
 
-새 operation 13개를 포함한 OpenAPI 66개가 implemented-local이다. 적용 파일과 검증 범위는 [R7 결과](../worklogs/2026-11-17_R7_v05_RESULT.md)에 기록한다.
+11월 17일 R7 버전은 작업 13개를 추가해 총 66개를 로컬 구현으로 기록했다. 적용 파일과 검증 범위는 [R7 결과](../worklogs/2026-11-17_R7_v05_RESULT.md)에 기록한다.
 
 - OOTD POST는 두 필드 선택·null 허용, PATCH는 생략=유지/null=제거다. 추구미는 활성 카탈로그여야 하며 사용자 선호 등록 여부는 제한하지 않는다. 목록·상세·캘린더 응답에 두 필드를 반환하고 캘린더는 대표 기록 값을 쓴다. 기존 `weather` 관측값은 별개로 유지한다.
 - 피드 POST/PATCH·목록 필터는 `weather_tag` 7종(hot/rain/cloudy/clear/cold/humid/snow)을 쓴다. `weather_code` 요청과 `temperature_min/max` 필터는 422 `UNSUPPORTED_FIELD`. `weather_code`는 v0.5 응답 호환용으로만 남기고 `temperature_c` 저장은 유지한다.
 - 피드 생성 시 `source_ootd_id`와 함께 날씨·추구미를 생략하면 본인 OOTD 값을 복사한다. 명시 날씨 null은 선택 없음, 추구미 null은 422다. 원본 추구미도 없으면 422로 선택을 요구한다. caption과 visibility:private은 필수다. 복사는 생성 시점 값이며 이후 원본 수정으로 게시물이 바뀌지 않는다. 같은 멱등 키의 재시도는 원본 변경 전 요청 결과를 재사용한다.
 - `source_ootd_id`는 사진을 복사하거나 공개하지 않는다. CAL-05는 피드 초안 생성 → 별도 피드 미디어 업로드·검증 → PATCH public 순서를 따른다. 개인 옷장 이미지 공개 제한은 유지한다.
 
-최신 정리 PRD `../product/PRD.md`와 변경표를 반영한 **모바일 웹 우선 설계 계약**이다. `openapi.yaml`은 46개 경로·66개 operation을 포함하며 66개 모두 `x-implementation-status: implemented-local`이다(2026-10-10 결정 반영으로 `DELETE /me`와 `GET /ootd/calendar`가 구현됨, 구현 현황은 `node backend/scripts/report-coverage.mjs`). v0.4는 2026-10-10 설계 보드 결정([DECISIONS](../records/decisions/DECISIONS.md), PM 협의 안건: [링크](../worklogs/2026-10-10_PM_협의안건.md))을 반영했다. health/readiness와 로컬 검증을 hosted 통합 완료로 해석하지 않는다.
+개발 기준 `d42ad4d`의 [OpenAPI](openapi.yaml)에는 47개 경로와 67개 작업이 있다. 사용자 API는 65개다. 나머지 2개는 서버 간 콜백이다. 배포 환경의 검증 범위는 [인프라 기록](INFRASTRUCTURE.md)에서 확인한다.
 
 ## 계약 기준과 변경점
 
 - `/api/v1`, Supabase JWT. 카카오 OAuth 로그인·로그아웃은 Supabase Auth SDK 경유하며 별도의 비밀번호 API를 만들지 않는다.
-- 추구미는 **7종**(2026-12-02, 이전 5종 대체) 중 메인 1개 + 보조 0~2개를 고른다. `role`(main/sub)이 정본이고 weight는 선택 입력(전부/전무, 생략 시 1/n, main ≥ sub)이다. 최종 5종의 명칭·정의는 팀 선정 대기이며, 종전 페미닌/Y2K/미니멀/그런지/캐주얼은 이전 제안·구현 seed 이력이다. 사진 탐색 분기의 점수 산식은 아직 미결이다. 추천의 Chip/메인/보조 가중(0.6/0.25/0.15)은 우리 쪽 임시 기준이다(PM 협의).
+- 앱은 활성 추구미를 조회한다. 개발 카탈로그는 7종이다. 사용자는 메인 1개와 보조 0~2개를 선택한다. `role`은 main 또는 sub다. `weight`는 모든 항목에 보내거나 모두 생략한다. 생략하면 서버가 같은 가중치를 부여한다. 메인 가중치는 각 보조 가중치 이상이어야 한다. 사진 진단의 산식은 기획·AI 확인 대기다.
 - TPO는 2026-10-10 제외 확정(PM 협의)이다. 조회 API·테이블은 deprecated로 남기며 v0.3 제안은 입력 생략/null만 허용하고 예전 프로필 기본값을 몰래 적용하지 않는다. `/tpo-presets`는 이전 호환 후보로 deprecated 처리했다. 팀 결정 후 별도 계약 변경한다.
 - 코디 보관, 날짜별 착용 기록, 공유 게시물을 분리했다. 추천 채택 외에 직접 고른 옷으로 OOTD를 생성할 수 있다.
-- 좋아요가 아카이브 역할을 한다. 독립 스크랩 API는 추가하지 않았다.
-- 옷 카테고리(`GarmentCategory`)는 2026-12-02부터 7종 outerwear·top·bottom·dress·shoes·bag·accessory다(맨 위 블록). 아래는 6종 시기의 규칙이며 "6종 밖"은 이제 "7종 밖"으로 읽는다. 유저플로우 6종 outerwear·top·bottom·shoes·bag·accessory(2026-10-09, dress·other 제거). AI callback의 `attributes.category`는 1~40자 라벨을 받되 6종 밖이면 draft `category=null`로 저장하고, 사용자가 draft PATCH로 6종 중 하나를 고르기 전까지 confirm은 422다. 추천의 옷장 충분 기준은 카테고리 무관 2벌 이상이다(2026-10-10, 아래 G5 절).
+- 좋아요와 게시물 저장은 독립 상태다. 저장 해제 시 해당 게시물의 폴더 항목도 제거한다. 좋아요 상태는 유지한다.
+- 옷 대분류는 `GarmentCategory`를 따른다. 원피스는 `dress`로 저장한다. AI가 목록 밖의 라벨을 보내면 초안의 대분류는 null이다. 사용자는 확정 전에 유효한 대분류를 선택한다. 옷장에 활성 의류가 2벌 이상이면 추천 생성을 시도할 수 있다.
 - 색상·추구미 예측은 내부 데이터로 보존하되 옷 상세/편집 DTO는 카테고리·하위분류·비고 중심으로 제한했다.
 
 ### 구현된 첫 수직 슬라이스: GET/HEAD `/me`
@@ -75,7 +77,7 @@ GET·HEAD·PATCH·DELETE를 지원하며 HEAD도 동일한 인증·조회 과정
 
 `PUT /me/aesthetics`와 `PUT /me/onboarding`은 사용자 JWT로 narrow RPC를 호출하고 `void` 성공 뒤 같은 JWT/RLS로 허용 필드만 재조회한다. 알려진 SQLSTATE와 메시지만 404/422로 매핑하며 알 수 없는 upstream 오류 본문은 노출하지 않고 503으로 닫는다. RPC와 재조회는 단일 transaction이 아니므로 동시 쓰기 시 재조회 시점의 최신 상태가 응답될 수 있다.
 
-`GET/HEAD /aesthetics`와 deprecated `GET/HEAD /tpo-presets`는 요청 Authorization을 사용하지 않고 publishable key로 활성 행을 익명 조회한다. 전자는 `{id,code,display_name,active}`, 후자는 알려진 5개 code의 `{code,display_name,description}`만 반환한다. TPO handler 구현은 최신 홈에서의 활성 사용 결정을 의미하지 않는다.
+`GET/HEAD /aesthetics`와 deprecated `GET/HEAD /tpo-presets`는 요청 Authorization을 사용하지 않고 publishable key로 활성 행을 익명 조회한다. 전자는 `{id,code,display_name,active,style_id}`, 후자는 알려진 5개 code의 `{code,display_name,description}`만 반환한다. TPO handler 구현은 최신 홈에서의 활성 사용 결정을 의미하지 않는다.
 
 ### 사용자 고정 narrow RPC와 HTTP 경계
 

@@ -1,5 +1,7 @@
 ﻿# MAFICO 팀 명세
 
+[기능별 API 명세](API.md) · [도면 19개](../deliverables/visuals/share/README.md) · [실행 중인 데모](https://mafico-demo.vercel.app/)
+
 제품 목표를 확인할 때는 PRD부터 읽는다. 기능을 검토할 때는 기능 지도에서 시작한다. 구현 여부는 검증 기록에서 확인한다.
 
 | 검토 대상 | 기준 문서 | 확인할 내용 |
@@ -8,8 +10,13 @@
 | 기능 명세 | [기능 지도](../deliverables/visuals/FEATURE_MAP.md) · [제품 요구사항 검토표](../backend/worklogs/2026-11-23_제품요구사항_미결및구현차이.md) | 영역별 기능, 요구사항, 미결 질문 |
 | 화면과 흐름 | [사용자 흐름](../backend/docs/design/USER_FLOWS.md) · [화면 목록](../backend/docs/design/SCREENS.md) · [제품 디자인](../backend/docs/design/DESIGN_REFERENCE.md) | 화면 ID, 사용자의 행동, 화면 전환 |
 | 시스템과 데이터 | [시스템 구성과 시퀀스](../deliverables/visuals/ARCHITECTURE.md) · [ERD](../deliverables/visuals/ERD.md) | 서비스 책임, 호출 순서, 데이터 관계 |
-| API와 AI | [OpenAPI](../backend/docs/openapi.yaml) · [AI 설계안](../backend/docs/AI_ARCHITECTURE.md) | 현재 API와 AI 팀 제안의 차이 |
+| API와 AI | [검색용 API 명세](../backend/docs/swagger-ui/api-reference.html) · [OpenAPI](../backend/docs/openapi.yaml) · [AI 설계안](../backend/docs/AI_ARCHITECTURE.md) | 현재 API와 AI 팀 제안의 차이 |
+| 제품 프론트 연동 | [프론트 개발자용 HTML](frontend-integration.html) · [개발 AI 입력용 Markdown](frontend-integration.md) | 같은 버전의 API, 환경 설정, 로그인, 사진 등록, 오류 처리와 시험 기준 |
 | 결정과 시험 | [결정 기록](../backend/records/decisions/DECISIONS.md) · [플로우 검증 계획](../backend/worklogs/2026-11-17_연동정합성_플로우검증_PLAN.md) | 결정 근거, 시험 환경, 미검증 항목 |
+
+## 전체 흐름과 파트별 도면
+
+[브라우저에서 도면 열기](../deliverables/visuals/index.html) · [개정 계획과 2차 검토 결과](../backend/worklogs/2026-12-02_팀명세_개정_PLAN.md)
 
 ## 옷 등록 흐름 예시
 
@@ -30,7 +37,7 @@
 - 변경한 요구사항의 원본 문서와 영향을 받는 도면을 같은 변경에 포함한다. 상대 링크를 사용한다.
 - 브라우저에서는 [HTML 첫 페이지](index.html)를 연다. Git에서는 이 README와 도면을 바로 열 수 있다.
 
-## AI 제안 검토 후 재개 (2026-11-27)
+## 이전 AI 제안 검토 (2026-11-27)
 
 - [26일 추구미 제안](2026-11-26-ai-review.html)과 [27일 가방·모자·액세서리 제안](2026-11-27-ai-review.html)은 팀 검토안이다.
-- [검출 레이블 대응표와 재개 순서](2026-11-27-detector-review.html#label-review)에서 시작한다. 다음 과업은 기존 모델의 비교 시험이다. 모델 채택과 추가 학습은 시험 결과를 보고 결정한다.
+- [검출 레이블 대응표와 재개 순서](2026-11-27-detector-review.html#label-review)에서 시작한다. 이 기록은 당시의 비교 계획이다. 현재 분석 계약은 [AI 설계](../backend/docs/AI_ARCHITECTURE.md)에서 확인한다.

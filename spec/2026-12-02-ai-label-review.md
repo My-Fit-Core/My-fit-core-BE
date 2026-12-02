@@ -2,7 +2,11 @@
 
 12월 2일 팀 Notion의 AI 하위 문서 6개를 확인했다. 11월 27일 백엔드 명세와 AI 저장소의 `develop` 커밋 `288383fa`를 대조했다. 아래의 **AI 설정**은 해당 커밋에서 읽은 값이다. **제안**은 시험 또는 팀 결정을 기다리는 항목이다. 이 검토는 모델 성능 시험과 운영 DB 반영을 포함하지 않는다. [AI 문서 목록](https://app.notion.com/p/75c2d7a9784382488b6d8105837a8278) · [11월 27일 BE 명세](https://app.notion.com/p/4252d7a97843814a978ad7e10bd39c34) · [11월 27일과 현재 AI 코드의 차이](https://github.com/My-Fit-Core/My-fit-core-ai/compare/3762e77d72826181afcc75249ada5e3b7608f1d2...288383fa2291f02a6db690cacd2750d012bfed85)
 
-## 의류 분류
+## 후속 검토
+
+아래 본문은 11월 27일 백엔드와 당시 AI 코드를 비교한 기록이다. 백엔드 PR #2에는 원피스와 대분류별 소분류가 있다. PR #8에는 AI v1 콜백과 임베딩 저장이 있다. AI 팀은 가방 4종을 유지하고 하위 태그를 제외했다. AI PR #166과 백엔드 PR #12의 겹침 반려 호환성은 [AI 설계](../backend/docs/AI_ARCHITECTURE.md)에서 확인한다. [가방 평가](https://github.com/My-Fit-Core/My-fit-core-ai/pull/161) · [하위 태그 결정](https://github.com/My-Fit-Core/My-fit-core-ai/pull/162)
+
+## 이전 비교 · 의류 분류
 
 AI 설정에는 대분류 7개와 소분류 35개가 있다. 백엔드의 저장 대분류는 `outerwear/top/bottom/shoes/bag/accessory` 6개다. 콜백은 허용 목록 밖의 대분류를 초안의 `ai_category`에 보존한다. 사용자가 지원 분류를 선택해야 등록할 수 있다. [AI 분류 설정](https://github.com/My-Fit-Core/My-fit-core-ai/blob/288383fa2291f02a6db690cacd2750d012bfed85/configs/categories.yaml) · [백엔드 콜백](../backend/lib/analysis-callback.js) · [검수](../backend/lib/analysis.js)
 

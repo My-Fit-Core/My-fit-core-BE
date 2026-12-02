@@ -1,4 +1,6 @@
-# 마피코 DB 설계 v0.4
+# 데이터와 접근 권한
+
+개발 DB의 구조는 마이그레이션에서 확인한다. [도메인별 ERD](../../deliverables/visuals/ERD.md)는 같은 파일을 일회용 DB에 적용해 생성한다. 아래 변경 내역은 날짜 순서로 읽는다.
 
 2026-12-02 이슈 #11 옷 겹침 반려: migration `20261202090005_analysis_overlap_reject.sql`을 추가했다. 전체 migration은 27개, public 테이블은 35개(변동 없음)다. 원격 적용은 하지 않았다.
 
@@ -50,7 +52,7 @@ saved_outfits의 source_kind는 manual/recommendation/mimic이며 source_mimic_j
 
 ## 적용 경로
 
-워크스페이스 기준 `backend/supabase/migrations/202609270001_core.sql`부터 파일명 순서대로 `20261202090003_recommendation_engine_source.sql`까지 25개를 적용한다(원격 DB는 `20261123061512_garment_name.sql`까지 22개 적용, 2026-12-02 3개는 미적용). 독립 backend 저장소에서는 `supabase/migrations/`이다. public 테이블은 33개다(2026-10-10에 `feed_post_items`·`garment_embeddings`·`storage_cleanup_queue` 추가). 원격 DB에는 아직 push하지 않았다. 기존 migration은 수정하지 않고 G1~G8 변경, 날씨 최신행 동률 회귀 보정, 2026-10-09 유저플로우 정렬(G9)·옷 카테고리 6종 정리, 2026-10-10 결정 반영(G10: [`202610100001_feed_links_mimic.sql`](../supabase/migrations/202610100001_feed_links_mimic.sql), [`202610100002_ootd_multi_account.sql`](../supabase/migrations/202610100002_ootd_multi_account.sql), [`202610100003_reco_weather_stats.sql`](../supabase/migrations/202610100003_reco_weather_stats.sql))을 additive migration으로 추가했다.
+로컬 검토판은 `backend/supabase/migrations/`의 27개 파일을 이름순으로 적용한다. 마지막 파일은 `20261202090005_analysis_overlap_reject.sql`이다. 11월 23일에는 원격 이력 22개가 로컬과 일치했다. 12월 2일에는 DB 연결 실패로 현재 이력을 조회하지 못했다. 이후 로컬 파일 5개는 대조 후 적용 여부를 결정한다. [원격 이력과 예행 점검](../worklogs/2026-11-17_R8_R9_점검.md) · [적용 이슈 #5](https://github.com/My-Fit-Core/My-fit-core-BE/issues/5)
 
 ## 도메인 데이터 사전
 
@@ -80,12 +82,12 @@ saved_outfits의 source_kind는 manual/recommendation/mimic이며 source_mimic_j
 | mimic_requests | post_id, queued/running/succeeded/no_match/failed, result, model_version | 본인 상태만; raw result/모델 버전 서버 전용 |
 | mimic_source_items | job별 source snapshot. 2026-10-10부터 `post_item_id`·`category`를 추가했고 media 컬럼은 nullable(구 이미지 기반 결과 호환) | 서버 전용 |
 | mimic_candidate_items | job별 본인 garment·cutout·Storage version snapshot | 서버 전용 |
-| garment_embeddings | 옷당 1벡터·model_version. 따라입기 매칭 점수에 혼합하며 채우는 worker는 아직 없음. 계정 삭제 시 CASCADE | 서버 전용 |
+| garment_embeddings | 옷당 1벡터·model_version. AI v1 결과에 임베딩이 있으면 초안에 보관한다. 옷을 확정할 때 해당 임베딩을 연결한다. 계정 삭제 시 CASCADE | 서버 전용 |
 | storage_cleanup_queue | 삭제 후 지울 Storage 객체 경로 대기열(user_id 없음). 소비 worker 미구현 | 서버 전용 |
 | media_uploads | 프로필 이미지·OOTD 사진 업로드: purpose(avatar/ootd_photo), bucket, object_key, MIME·크기, verified_at, attached_at, deleted_at | 본인 조회, 쓰기는 RPC |
 | idempotency_keys | 중복 요청·응답 기록·만료 | 서버 |
 
-2026-12-02부터 옷 카테고리는 7종(`dress` 원피스 추가)이고 소분류는 고정 목록이다(맨 위 블록). 아래 문단은 6종 시기의 기록이다. 옷 카테고리는 유저플로우 6종 `outerwear`(아우터)·`top`(상의)·`bottom`(하의)·`shoes`(신발)·`bag`(가방)·`accessory`(액세서리)다(2026-10-09 사용자 결정, `202610090002`). `dress`·`other`는 제거했고 다른 값으로 옮기는 규칙은 정하지 않았다: 확정 옷이나 OOTD 스냅샷에 dress/other가 있으면 migration이 실패하고, 미확정 draft는 category를 비우고 AI 라벨을 `raw_prediction.ai_category`로만 남긴다. AI가 6종 밖 라벨을 주면 draft category는 null이고 사용자가 6종 중 하나를 고르기 전까지 확정(`invalid_category`)되지 않는다. 모자는 accessory 하위 세부분류로 처리할 수 있으나 하위 코드 목록은 팀 합의 전 고정하지 않는다. 기존 내부 색상/추구미 데이터는 유지하되 최신 CLO-005 화면 DTO에서는 제외한다.
+개발 DB는 대분류 7종과 대분류별 소분류 목록을 사용한다. `dress`에는 `mini_dress`와 `long_dress`를 쓸 수 있다. `accessory`에는 `hat`과 `scarf`가 있다. 분류 변경 이력은 [10월 9일 마이그레이션](../supabase/migrations/202610090002_garment_categories_six.sql)과 [12월 2일 마이그레이션](../supabase/migrations/20261202090002_garment_taxonomy_dress.sql)에서 확인한다.
 
 ## 코디 / 착장 / 게시물 분리
 
@@ -137,7 +139,7 @@ G10(2026-10-10): ① `feed_post_items`로 포스트에 옷 1~10개를 연결하�
 
 ## 검증과 남은 작업
 
-`npm run test:schema`가 migration 21개와 account/closet/ingestion/analysis/recommendation/outfit/feed/mimic/security/userflow_alignment·feed_links_mimic·ootd_multi_account·reco_weather_stats SQL assertions를 PGlite에서 실행한다. owner/RLS, 멱등성, Storage fence, queue lease, callback replay, visibility, safe projection을 로컬 검증한다.
+`npm run test:schema`는 일회용 PGlite에 마이그레이션 27개를 적용한다. SQL 시험 파일 23개에서 소유권, 중복 요청, 작업 임대, 콜백 재전송, 비공개 데이터 접근을 확인한다. 인증과 파일 저장은 시험 대역을 사용한다.
 
 `fixtures/dev-seed.fixture.json`은 최종 taxonomy나 실제 사용자가 아닌 disposable-local 전용 metadata 계약이다. `npm run seed:validate`가 `fixture-*` 표시, 5개 placeholder, preference 합, 이미지 사용 허용 metadata, 자격증명 형태 부재를 검사하며 SQL·DB·네트워크를 사용하지 않는다. 실제 개발 Supabase Auth 사용자와 최종 taxonomy는 사용자·팀 승인 후 별도로 준비한다.
 
