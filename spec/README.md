@@ -9,6 +9,7 @@
 | 화면과 흐름 | [사용자 흐름](../backend/docs/design/USER_FLOWS.md) · [화면 목록](../backend/docs/design/SCREENS.md) · [제품 디자인](../backend/docs/design/DESIGN_REFERENCE.md) | 화면 ID, 사용자의 행동, 화면 전환 |
 | 시스템과 데이터 | [시스템 구성과 시퀀스](../deliverables/visuals/ARCHITECTURE.md) · [ERD](../deliverables/visuals/ERD.md) | 서비스 책임, 호출 순서, 데이터 관계 |
 | API와 AI | [OpenAPI](../backend/docs/openapi.yaml) · [AI 설계안](../backend/docs/AI_ARCHITECTURE.md) | 현재 API와 AI 팀 제안의 차이 |
+| 제품 프론트 연동 | [프론트 개발자용 HTML](frontend-integration.html) · [개발 AI 입력용 Markdown](frontend-integration.md) | 같은 버전의 API, 환경 설정, 로그인, 사진 등록, 오류 처리와 시험 기준 |
 | 결정과 시험 | [결정 기록](../backend/records/decisions/DECISIONS.md) · [플로우 검증 계획](../backend/worklogs/2026-11-17_연동정합성_플로우검증_PLAN.md) | 결정 근거, 시험 환경, 미검증 항목 |
 
 ## 옷 등록 흐름 예시
