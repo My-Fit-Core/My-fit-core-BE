@@ -55,6 +55,22 @@ export function createInternalClient({ env, request = fetch, requestId }) {
     }
     return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
   }
+  // 기존 worker 콜백의 결과 적용 RPC(apply_analysis_result, apply_analysis_overlap_result).
+  async function applyLegacyResult(name, args) {
+    const url = new URL(`/rest/v1/rpc/${name}`, base);
+    const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    if (!response) return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
+    let payload; try { payload = await response.json(); } catch { payload = null; }
+    if (response.status === 200) return payload && typeof payload === 'object' ? { data: payload }
+      : { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
+    const message = typeof payload?.message === 'string' ? payload.message : '';
+    if (message === 'job_not_found') return { error: failure(404, 'ANALYSIS_JOB_NOT_FOUND', requestId) };
+    if (['callback_conflict', 'stale_lease', 'terminal_job', 'invalid_job_state'].includes(message)) {
+      return { error: failure(409, 'ANALYSIS_CONFLICT', requestId) };
+    }
+    if (message.startsWith('invalid_')) return { error: failure(422, 'VALIDATION_ERROR', requestId) };
+    return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
+  }
   function storagePath(path) {
     return typeof path === 'string' && path.length >= 1 && path.length <= 1024 &&
       path.split('/').every(segment => segment && segment !== '.' && segment !== '..');
@@ -238,21 +254,10 @@ export function createInternalClient({ env, request = fetch, requestId }) {
         contentRange: response.headers?.get?.('content-range') ?? null,
         contentLength: response.headers?.get?.('content-length') ?? null } };
     },
-    async applyAnalysisResult(args) {
-      const url = new URL('/rest/v1/rpc/apply_analysis_result', base);
-      const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
-      if (!response) return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-      let payload; try { payload = await response.json(); } catch { payload = null; }
-      if (response.status === 200) return payload && typeof payload === 'object' ? { data: payload }
-        : { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-      const message = typeof payload?.message === 'string' ? payload.message : '';
-      if (message === 'job_not_found') return { error: failure(404, 'ANALYSIS_JOB_NOT_FOUND', requestId) };
-      if (['callback_conflict', 'stale_lease', 'terminal_job', 'invalid_job_state'].includes(message)) {
-        return { error: failure(409, 'ANALYSIS_CONFLICT', requestId) };
-      }
-      if (message.startsWith('invalid_')) return { error: failure(422, 'VALIDATION_ERROR', requestId) };
-      return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-    },
+    applyAnalysisResult(args) { return applyLegacyResult('apply_analysis_result', args); },
+    // 겹침 반려(2026-12-02 이슈 #11, migration 20261202090005). 오류 매핑은 apply_analysis_result와 같다.
+    applyAnalysisOverlapResult(args) { return applyLegacyResult('apply_analysis_overlap_result', args); },
+    applyAnalysisAiOverlapResult(args) { return analysisRpc('apply_analysis_ai_overlap_result', args); },
     async applyMimicResult(args) {
       const url = new URL('/rest/v1/rpc/apply_mimic_result', base);
       const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });

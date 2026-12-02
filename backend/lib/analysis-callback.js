@@ -2,9 +2,12 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { baseHeaders, failure } from './errors.js';
 import { callbackSecret, createInternalClient } from './supabase-internal.js';
 import { categorySet } from './taxonomy.js';
+import { isOverlapRejection, parseOverlaps } from './analysis-overlaps.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEYS = new Set(['event_id', 'attempt', 'status', 'model_versions', 'items', 'errors', 'job_id', 'lease_token']);
+// 선택 키: overlaps(겹침 반려, 2026-12-02 이슈 #11). 다른 키는 그대로 정확히 8개여야 한다.
+const OPTIONAL_KEYS = new Set([...KEYS, 'overlaps']);
 const ITEM_KEYS = new Set(['client_item_key', 'bbox', 'mask_object_key', 'attributes', 'confidence', 'item_index']);
 const ATTRIBUTE_KEYS = new Set(['category', 'color_hex', 'pattern', 'formality', 'activity', 'warmth', 'aesthetic_scores']);
 const ERROR_KEYS = new Set(['code', 'message', 'client_item_key']);
@@ -42,7 +45,7 @@ function sixCategoryAttributes(attributes) {
   return { ...attributes, category: null, ai_category: attributes.category };
 }
 function validatePayload(value, pathJobId) {
-  if (!only(value, KEYS) || Object.keys(value).length !== KEYS.size || !UUID.test(value.event_id) ||
+  if (!only(value, OPTIONAL_KEYS) || Object.keys(value).length !== KEYS.size + (Object.hasOwn(value, 'overlaps') ? 1 : 0) || !UUID.test(value.event_id) ||
       !UUID.test(value.job_id) || value.job_id.toLowerCase() !== pathJobId || !UUID.test(value.lease_token) ||
       !Number.isInteger(value.attempt) || value.attempt < 1 || !['succeeded', 'partial_failed', 'failed'].includes(value.status) ||
       !only(value.model_versions, new Set(Object.keys(value.model_versions ?? {}))) || Object.keys(value.model_versions).length < 1 ||
@@ -64,7 +67,10 @@ function validatePayload(value, pathJobId) {
   for (const error of value.errors) if (!only(error, ERROR_KEYS) || Object.keys(error).length !== ERROR_KEYS.size ||
       typeof error.code !== 'string' || error.code.length < 1 || error.code.length > 100 || typeof error.message !== 'string' || error.message.length > 1000 ||
       (error.client_item_key !== null && (typeof error.client_item_key !== 'string' || error.client_item_key.length > 80))) return null;
-  return value;
+  // overlaps는 있으면 엄격히 검사한다. 반려 결과(failed + errors[0].code=GARMENTS_OVERLAP)일 때만 저장한다.
+  const overlaps = parseOverlaps(value.overlaps);
+  if (!overlaps) return null;
+  return { ...value, overlaps };
 }
 export function imageMetadata(download) {
   const type = download.contentType?.split(';', 1)[0]?.trim().toLowerCase(); if (!CONTENT_TYPES.has(type)) return null;
@@ -150,10 +156,12 @@ export function createAnalysisCallbackHandler(dependencies = {}) {
                       }
                       if (storageError) result = storageError;
                       else {
-                        const applied = await client.applyAnalysisResult({ p_event_id: body.event_id, p_job_id: jobId,
-                          p_attempt: body.attempt, p_lease_token: body.lease_token,
-                          p_payload_hash: payloadHash, p_status: body.status,
-                          p_model_versions: body.model_versions, p_items: items, p_errors: body.errors });
+                        const common = { p_event_id: body.event_id, p_job_id: jobId, p_attempt: body.attempt, p_lease_token: body.lease_token,
+                          p_payload_hash: payloadHash, p_model_versions: body.model_versions, p_errors: body.errors };
+                        // 겹친 영역이 있는 반려 결과는 영역을 같은 트랜잭션에서 저장하는 RPC로 보낸다.
+                        const applied = isOverlapRejection(body.status, body.errors) && body.overlaps.length
+                          ? await client.applyAnalysisOverlapResult({ ...common, p_overlaps: body.overlaps })
+                          : await client.applyAnalysisResult({ ...common, p_status: body.status, p_items: items });
                         if (applied.error) result = applied.error;
                         else if (typeof applied.data.applied !== 'boolean') result = failure(500, 'INTERNAL_ERROR', requestId);
                         else result = { status: 200, headers: baseHeaders(requestId), body: { job_id: jobId,

@@ -1,5 +1,14 @@
 # 마피코 DB 설계 v0.4
 
+2026-12-02 이슈 #11 옷 겹침 반려: migration `20261202090005_analysis_overlap_reject.sql`을 추가했다. 전체 migration은 27개, public 테이블은 35개(변동 없음)다. 원격 적용은 하지 않았다.
+
+| 대상 | 내용 |
+|---|---|
+| `analysis_jobs.overlap_report` (서버 전용) | AI가 보낸 겹친 옷 원본(index·bbox·category·occluded_ratio·overlapped_by). 사용자 열 권한이 없다 |
+| `analysis_jobs.overlap_regions` (본인 읽기) | 사용자 projection(bbox·category·overlapped_by_count). `authenticated`에 이 열의 SELECT만 준다. RLS로 본인 행만 보인다 |
+| RPC (service_role만) | `apply_analysis_overlap_result`(기존 worker 콜백), `apply_analysis_ai_overlap_result`(AI v1 콜백). 기존 `apply_analysis_result`·`apply_analysis_ai_result`를 같은 트랜잭션에서 부르고, 처음 적용될 때만 두 열을 쓴다. 재전송은 열을 바꾸지 않는다. 검사 함수 `g14_overlap_regions`는 이 두 RPC 안에서만 쓴다 |
+| 재시도 | `GARMENTS_OVERLAP`은 `retry_my_analysis_job`의 재시도 허용 목록에 없다. 함수는 바꾸지 않았다 |
+
 2026-12-02 이슈 #3 AI v1 분석 경로: migration `20261202090004_analysis_ai_v1.sql`을 추가했다. 전체 migration은 26개, public 테이블은 35개다. 원격 적용은 하지 않았다.
 
 | 대상 | 내용 |

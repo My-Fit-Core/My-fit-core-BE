@@ -5,6 +5,7 @@ import { authenticatedUser } from './profile.js';
 import { dispatchAnalysisJob, expireStaleDispatch } from './analysis-dispatch.js';
 import { projectUrl, signedStorageUrl } from './supabase-user.js';
 import { ALL_SUBCATEGORIES, WARMTH_LEVELS, categorySet, subcategoryAllowed } from './taxonomy.js';
+import { OVERLAP_ERROR, overlapRegionsDto } from './analysis-overlaps.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIMESTAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
@@ -36,10 +37,23 @@ function jobDto(row, requestId) {
       (row.error_code !== null && (typeof row.error_code !== 'string' || row.error_code.length > 100)) ||
       !TIMESTAMP.test(row.created_at) || !TIMESTAMP.test(row.updated_at)) return null;
   const retryable = row.status === 'failed' && row.attempt < row.max_attempts && RETRYABLE_ANALYSIS_ERRORS.has(row.error_code);
+  // 내부 오류 코드는 숨기고 ANALYSIS_FAILED로 준다. 겹침 반려만 앱이 재촬영을 안내하도록 코드를 그대로 준다(이슈 #11).
+  const code = overlapRejected(row) ? OVERLAP_ERROR : 'ANALYSIS_FAILED';
   return { id: row.id.toLowerCase(), batch_id: row.batch_id.toLowerCase(), status: row.status, attempt: row.attempt,
     max_attempts: row.max_attempts, stage: row.stage, progress: row.progress, retryable,
-    error: row.error_code === null ? null : { code: 'ANALYSIS_FAILED', message: MESSAGES.ANALYSIS_FAILED,
-      retryable, request_id: requestId }, created_at: row.created_at, updated_at: row.updated_at };
+    error: row.error_code === null ? null : { code, message: MESSAGES[code], retryable, request_id: requestId },
+    created_at: row.created_at, updated_at: row.updated_at };
+}
+function overlapRejected(row) { return row.status === 'failed' && row.error_code === OVERLAP_ERROR; }
+// 겹침 반려 작업에만 overlap_regions(bbox·category·overlapped_by_count)를 붙인다. 비율·번호·경로는 없다.
+// 영역은 사용자 JWT로 읽는다(RLS + 열 권한 overlap_regions만). 원본(overlap_report)은 서버 전용이다.
+async function attachOverlapRegions(client, userId, job, requestId) {
+  if (!(job.status === 'failed' && job.error?.code === OVERLAP_ERROR)) return { data: job };
+  const result = await client.select('analysis_jobs', [['select', 'overlap_regions'], ['user_id', `eq.${userId}`], ['id', `eq.${job.id}`]]);
+  if (result.error) return result;
+  if (!Array.isArray(result.data) || result.data.length !== 1) return { error: failure(500, 'INTERNAL_ERROR', requestId) };
+  const regions = overlapRegionsDto(result.data[0]?.overlap_regions);
+  return regions ? { data: { ...job, overlap_regions: regions } } : { error: failure(500, 'INTERNAL_ERROR', requestId) };
 }
 function rpcJob(value, requestId) { return jobDto(value?.job ?? value, requestId); }
 async function readJob(client, userId, jobId, requestId) {
@@ -128,7 +142,9 @@ export async function createAnalysisJobResponse(req, dependencies) {
 export async function getAnalysisJobResponse(req, dependencies) {
   const jobId = pathId(req, 'jobId'); if (!jobId) return validation(dependencies.requestId);
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
-  const result = await readJob(auth.client, auth.user.id, jobId, dependencies.requestId);
+  const read = await readJob(auth.client, auth.user.id, jobId, dependencies.requestId);
+  if (read.error) return read.error;
+  const result = await attachOverlapRegions(auth.client, auth.user.id, read.data, dependencies.requestId);
   if (result.error) return result.error;
   // AI v1 경로: 임대가 끝났는데 콜백이 없으면 재시도 가능한 실패(WORKER_TIMEOUT)로 바꾼 뒤 돌려준다.
   if (result.data.status === 'running') {
