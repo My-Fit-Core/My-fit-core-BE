@@ -1,5 +1,13 @@
 # 마피코 DB 설계 v0.4
 
+2026-12-02 이슈 #3 AI v1 분석 경로: migration `20261202090004_analysis_ai_v1.sql`을 추가했다. 전체 migration은 26개, public 테이블은 35개다. 원격 적용은 하지 않았다.
+
+| 대상 | 내용 |
+|---|---|
+| `analysis_ai_dispatches` (서버 전용) | AI 작업 id(`ai_job_id`, 회차마다 새 값) ↔ `analysis_jobs` 회차. 서버가 만든 `event_id`·`attempt`·`lease_token`, 업로드 대상 6개(`items`), 상태(dispatching·accepted·dispatch_failed·expired·completed). `unique(job_id, attempt)` |
+| `garment_draft_embeddings` (서버 전용) | 초안 하나에 벡터 하나(`real[]`, 모델 id). 확정한 옷에만 트리거가 `garment_embeddings`로 복사하고, 초안이 confirmed·rejected가 되면 지운다 |
+| RPC (service_role만) | `begin_analysis_ai_dispatch`(queued 작업 임대·업로드 대상 생성), `finish_analysis_ai_dispatch`(보내기 결과, 실패면 재시도 가능한 failed), `expire_analysis_ai_dispatch`(임대 만료 → WORKER_TIMEOUT), `get_analysis_ai_dispatch`, `apply_analysis_ai_result`(style_id → aesthetic_scores 변환 후 기존 `apply_analysis_result` 호출, 처음 적용 때만 임베딩 저장) |
+
 2026-12-02 추천 AI 연동 로컬 구현: 아래 세 migration을 추가했다. 기존 migration은 수정하지 않았다. 원격 적용은 하지 않았다. 전체 migration은 25개, public 테이블은 33개(변동 없음)다.
 
 | migration | 변경 |

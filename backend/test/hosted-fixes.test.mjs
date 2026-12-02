@@ -40,8 +40,8 @@ test('#1 CORS preflight allows every request header the browser API reads', asyn
     const source = await fs.readFile(new URL(`../lib/${file}`, import.meta.url), 'utf8');
     for (const match of source.matchAll(/req\.headers\?\.\['([a-z-]+)'\]/g)) read.add(match[1]);
   }
-  // x-worker-* are server-to-server HMAC callback headers, never sent from a browser.
-  for (const name of [...read].filter(name => !name.startsWith('x-worker-'))) assert.ok(header.includes(name), name);
+  // x-worker-* and x-ai-* (AI v1 callback) are server-to-server HMAC callback headers, never sent from a browser.
+  for (const name of [...read].filter(name => !name.startsWith('x-worker-') && !name.startsWith('x-ai-'))) assert.ok(header.includes(name), name);
   assert.ok(header.includes('idempotency-key'));
 });
 

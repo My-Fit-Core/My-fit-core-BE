@@ -1,6 +1,6 @@
 # DB 흐름과 상세 ERD
 
-2026-10-10 갱신. 현재 migration 25개를 일회용 PGlite에 적용해 **public 테이블 33개**의 실제 컬럼·PK·FK·UNIQUE를 조회했다. 원격 DB는 접근하지 않았고 Auth/Storage는 로컬 스텁이다.
+2026-10-10 갱신. 현재 migration 26개를 일회용 PGlite에 적용해 **public 테이블 35개**의 실제 컬럼·PK·FK·UNIQUE를 조회했다. 원격 DB는 접근하지 않았고 Auth/Storage는 로컬 스텁이다.
 
 도메인 요약도의 화살표는 업무 흐름이며 FK가 아니다. 상세 ERD는 실제 FK만 표시하며, 읽기 쉽게 PK·FK와 주요 업무 필드만 보여준다. 겹치는 테이블은 같은 테이블의 재표시다. 전체 컬럼·제약은 [migration](../../backend/supabase/migrations/)과 [DB 설계](../../backend/docs/DB_DESIGN.md)가 기준이다.
 
@@ -29,7 +29,7 @@ flowchart TD
 - 관계 끝의 한 줄은 1, 원은 0 허용, 갈퀴는 여러 행을 뜻한다. 컬럼 주석 nullable은 NULL 허용이다.
 - 실선은 FK 컬럼이 자식 PK에 포함되는 식별 관계, 점선은 비식별 FK다. **점선도 실제 FK**이며 논리적 추정 관계라는 뜻이 아니다.
 - FK의 NULL 허용과 UNIQUE/PK 제약을 기준으로 관계 수를 도출한다. 부분 unique index 및 RPC의 추가 업무 제약은 관계 수에 모두 표현하지 않는다.
-- profiles와 auth_users는 같은 ID를 쓰며 auth_users는 외부 auth.users 표시용 이름이다. 33개 public 테이블 집계에는 넣지 않는다.
+- profiles와 auth_users는 같은 ID를 쓰며 auth_users는 외부 auth.users 표시용 이름이다. 35개 public 테이블 집계에는 넣지 않는다.
 
 ## 2. 계정·취향·중복 요청
 
@@ -100,6 +100,8 @@ erDiagram
 ```mermaid
 erDiagram
   direction TB
+  analysis_jobs ||..o{ analysis_ai_dispatches : "job_id"
+  profiles ||..o{ analysis_ai_dispatches : "user_id"
   garment_batches ||..o| analysis_jobs : "batch_id"
   profiles ||..o{ analysis_jobs : "user_id"
   aesthetics ||--o{ garment_aesthetic_scores : "aesthetic_id"
@@ -107,6 +109,7 @@ erDiagram
   garment_batches ||..o{ garment_assets : "batch_id"
   profiles ||..o{ garment_assets : "user_id"
   profiles ||..o{ garment_batches : "user_id"
+  garment_drafts ||..o| garment_draft_embeddings : "draft_id"
   analysis_jobs ||..o{ garment_drafts : "batch_id_job_id"
   garment_assets ||..o{ garment_drafts : "asset_id"
   garment_batches ||..o{ garment_drafts : "batch_id"
@@ -148,6 +151,12 @@ erDiagram
     uuid batch_id FK,UK "required"
     text status "required"
   }
+  analysis_ai_dispatches {
+    uuid ai_job_id PK "required"
+    uuid user_id FK "required"
+    uuid job_id FK "required"
+    text status "required"
+  }
   garment_drafts {
     uuid id PK "required"
     uuid user_id FK "required"
@@ -156,6 +165,10 @@ erDiagram
     uuid asset_id FK "required"
     text status "required"
     integer version "required"
+  }
+  garment_draft_embeddings {
+    uuid draft_id PK,FK "required"
+    uuid user_id FK "required"
   }
   garments {
     uuid id PK "required"

@@ -2,6 +2,7 @@ import { baseHeaders, failure, MESSAGES } from './errors.js';
 import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { readGarmentsByIds } from './garments.js';
 import { authenticatedUser } from './profile.js';
+import { dispatchAnalysisJob, expireStaleDispatch } from './analysis-dispatch.js';
 import { projectUrl, signedStorageUrl } from './supabase-user.js';
 import { ALL_SUBCATEGORIES, WARMTH_LEVELS, categorySet, subcategoryAllowed } from './taxonomy.js';
 
@@ -105,27 +106,44 @@ function parseDraftPayload(value, requestId) {
   return { data: drafts };
 }
 
+// 작업 생성·재시도 뒤 queued이면 AI 서버 v1로 보낸다(설정이 있을 때만, lib/analysis-dispatch.js).
+// 보내기 실패는 재시도 가능한 failed 작업으로 202에 담긴다. 설정이 없으면 기존 응답 그대로다.
+async function acceptedJob(data, dependencies) {
+  let job = rpcJob(data, dependencies.requestId);
+  if (!job) return failure(500, 'INTERNAL_ERROR', dependencies.requestId);
+  if (job.status === 'queued') {
+    const dispatched = await dispatchAnalysisJob({ env: dependencies.env, request: dependencies.request,
+      requestId: dependencies.requestId, jobId: job.id });
+    if (dispatched) { const next = rpcJob(dispatched.job, dependencies.requestId); if (next && next.id === job.id) job = next; }
+  }
+  return { status: 202, headers: baseHeaders(dependencies.requestId), body: job };
+}
 export async function createAnalysisJobResponse(req, dependencies) {
   const batchId = pathId(req, 'batchId'); const key = idempotencyKey(req); const bodyError = noBody(req, dependencies.requestId);
   if (!batchId || !key) return validation(dependencies.requestId); if (bodyError) return bodyError;
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
   const result = await auth.client.rpc('create_my_analysis_job', { p_batch_id: batchId, p_idempotency_key: key });
-  if (result.error) return result.error; const job = rpcJob(result.data, dependencies.requestId);
-  return job ? { status: 202, headers: baseHeaders(dependencies.requestId), body: job } : failure(500, 'INTERNAL_ERROR', dependencies.requestId);
+  if (result.error) return result.error; return acceptedJob(result.data, dependencies);
 }
 export async function getAnalysisJobResponse(req, dependencies) {
   const jobId = pathId(req, 'jobId'); if (!jobId) return validation(dependencies.requestId);
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
   const result = await readJob(auth.client, auth.user.id, jobId, dependencies.requestId);
-  return result.error ? result.error : { status: 200, headers: baseHeaders(dependencies.requestId), body: result.data };
+  if (result.error) return result.error;
+  // AI v1 경로: 임대가 끝났는데 콜백이 없으면 재시도 가능한 실패(WORKER_TIMEOUT)로 바꾼 뒤 돌려준다.
+  if (result.data.status === 'running') {
+    const expired = await expireStaleDispatch({ env: dependencies.env, request: dependencies.request, requestId: dependencies.requestId, jobId });
+    const job = expired ? rpcJob(expired.job, dependencies.requestId) : null;
+    if (job && job.id === result.data.id) return { status: 200, headers: baseHeaders(dependencies.requestId), body: job };
+  }
+  return { status: 200, headers: baseHeaders(dependencies.requestId), body: result.data };
 }
 export async function retryAnalysisJobResponse(req, dependencies) {
   const jobId = pathId(req, 'jobId'); const key = idempotencyKey(req); const bodyError = noBody(req, dependencies.requestId);
   if (!jobId || !key) return validation(dependencies.requestId); if (bodyError) return bodyError;
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
   const result = await auth.client.rpc('retry_my_analysis_job', { p_job_id: jobId, p_idempotency_key: key });
-  if (result.error) return result.error; const job = rpcJob(result.data, dependencies.requestId);
-  return job ? { status: 202, headers: baseHeaders(dependencies.requestId), body: job } : failure(500, 'INTERNAL_ERROR', dependencies.requestId);
+  if (result.error) return result.error; return acceptedJob(result.data, dependencies);
 }
 export async function listGarmentDraftsResponse(req, dependencies) {
   const batchId = pathId(req, 'batchId'); if (!batchId) return validation(dependencies.requestId);

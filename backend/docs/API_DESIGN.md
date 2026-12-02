@@ -1,5 +1,17 @@
 # MAFICO(마피코) API 설계 v0.4
 
+### 2026-12-02 AI 서버 v1 분석 요청·콜백 (이슈 #3, 로컬 구현, 원격 미적용)
+
+결과: [분석콜백v1 RESULT](../worklogs/2026-12-02_분석콜백v1_RESULT.md). 결정(개발 제안): [DECISIONS](../records/decisions/DECISIONS.md) 맨 위 블록.
+
+- 서버 환경변수 `AI_SERVER_BASE_URL`·`AI_SERVER_SECRET`·`PUBLIC_API_BASE_URL`·`AI_CALLBACK_V1_SECRET`이 모두 있으면 `POST /garment-batches/{batchId}/analysis-jobs`와 `POST /analysis-jobs/{jobId}/retry`가 queued 작업을 바로 AI 서버 `POST /v1/analyze`로 보낸다. 하나라도 없으면 기존 동작(queued, pull worker)이다.
+- 보내기 전에 서버가 그 회차를 임대한다(900초). 응답 status는 running이다. 보내기가 실패하면 같은 202 응답에 status=failed, retryable=true가 담긴다(내부 코드 WORKER_TIMEOUT·MODEL_UNAVAILABLE·STORAGE_UNAVAILABLE). 500을 내지 않는다.
+- AI 요청 본문: `job_id`(회차마다 새 UUID), `image_url`(원본 signed URL, 900초), `callback_url`(`PUBLIC_API_BASE_URL` + `/api/internal/ai/analysis-result`), `items`(item-0~5, 누끼 PNG signed upload URL과 `path` = `<user>/<batch>/cutouts/item-N.png`). 사용자 지정 `category`는 보내지 않는다(배치에 그 입력이 없다).
+- `GET /analysis-jobs/{jobId}`: AI v1 회차의 임대가 끝났는데 결과가 오지 않았으면 조회 때 failed(retryable, 내부 WORKER_TIMEOUT)로 바꿔 돌려준다.
+- 새 내부 경로 `POST /api/internal/ai/analysis-result`(AI v1 콜백). 서명·필드 규칙은 OpenAPI `receiveAiAnalysisResultV1`에 있다. 저장은 기존 `apply_analysis_result`를 감싼 서버 전용 RPC 하나로 한다. 작업·초안·자산·배치·임베딩이 한 트랜잭션에서 바뀐다.
+- 초안 응답 모양은 같다. 사용자는 계속 category·subcategory를 검토·수정한다. AI의 소분류·숨은 속성·색·디테일·추구미 점수는 확정 때 옷으로 옮겨진다. 임베딩은 어떤 사용자 응답에도 나오지 않는다.
+- 기존 worker 경로(`/internal/analysis-jobs/{jobId}/result`, `claim_analysis_job`)는 바꾸지 않았다.
+
 ### 2026-12-02 추구미 7종·원피스·AI 추천 연동 (로컬 구현, 원격 미적용)
 
 사용자 결정은 [DECISIONS](../records/decisions/DECISIONS.md)의 2026-12-02 블록, 결과는 [추천연동 RESULT](../worklogs/2026-12-02_추천연동_RESULT.md)에 있다. 아래 내용이 이 문서의 이전 5종·6종 설명을 대체한다.
