@@ -52,6 +52,17 @@
 | 의류 단독컷 재구성 | [이슈 19](https://github.com/My-Fit-Core/My-fit-core-BE/issues/19) | 서버에 생성 작업을 등록한다. 가려진 부분을 복원한 결과를 원본과 비교한다. 색·로고·여밈·소매 오류와 채택당 비용을 기록한다. |
 | 코디 활용 | 팀 검토 후 | 원본 또는 적용한 대표 사진으로 구매 후보와 보유 옷을 조합한다. 3D 피팅은 별도 검토한다. |
 
+## 비공개 시험판 업데이트 기준
+
+0.2.2는 사용자가 고른 사진을 기기에서 처리한다. 이후 같은 확장에 서버 AI를 추가할 수 있다. 제출할 때는 그 버전에서 실제로 제공하는 기능과 사진 처리 방식을 설명한다. 배포 때마다 아래 기준과 Google의 최신 정책을 확인한다.
+
+| 바뀌는 내용 | 배포 전에 할 일 |
+|---|---|
+| 확장 화면, 코드, 권한 또는 포함 파일 | `manifest.json`의 `version`을 올린다. 기존 스토어 항목에 전체 ZIP을 올리고 다시 심사를 요청한다. 비공개 범위를 유지하면 기존 테스터가 같은 항목에서 업데이트를 받는다. [업데이트 절차](https://developer.chrome.com/docs/webstore/update) |
+| 선택한 사진을 서버로 처음 전송 | 어떤 사진을 어디로 보내는지, 처리 목적과 보관 기간을 확정한다. 스토어 설명, 개인정보 공개 항목, 처리방침을 실제 동작에 맞춘다. 기존 사용자에게 변경 내용을 알린다. MAFICO 화면에서는 첫 전송 전에 안내하고 사용자가 동의한 사진만 보낸다. [데이터 처리 고지](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) · [스토어 개인정보 항목](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) |
+| 서버 AI 연결 | 확장에 포함한 코드가 서버를 호출하고 결과 이미지나 데이터를 받도록 한다. 원격 JavaScript나 WASM을 받아 실행하지 않는다. 경고가 추가되는 필수 권한을 넣으면 기존 사용자가 권한을 승인해야 확장을 다시 쓸 수 있다. [Manifest V3 정책](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements) · [권한 경고](https://developer.chrome.com/docs/extensions/develop/concepts/permission-warnings) |
+| 서버 모델이나 추론 성능만 변경 | Google의 패키지 업데이트 기준을 적용하면, 확장 파일과 기능, 고지한 데이터 처리가 모두 같을 때 서버 배포만으로 새 ZIP을 올릴 필요는 없다. 제공업체, 전송 항목, 보관 기간 또는 이용 목적이 바뀌면 출시 전에 공개 내용과 사용자 안내를 다시 검토한다. [업데이트 절차](https://developer.chrome.com/docs/webstore/update) · [데이터 이용 제한](https://developer.chrome.com/docs/webstore/program-policies/limited-use) |
+
 ## 데이터와 오류 처리
 
 - 후보 키는 상품 페이지 주소와 이미지 주소의 해시다. 저장 키에는 보관 위치와 후보 ID를 사용한다. 같은 위치에 저장하면 같은 항목을 갱신한다.
