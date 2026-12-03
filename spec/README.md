@@ -1,6 +1,6 @@
 # MAFICO 팀 명세
 
-[웹 옷장 팀 검토안](web-closet.md) · [고도화 기능 검토표](web-closet.md#고도화-기능-검토표) · [등록 흐름과 사진 상태](diagrams/web-closet.md) · [웹 초안](web-closet.html)
+[웹 옷장 팀 검토안](web-closet.md) · [전체 필요 기능](web-closet.md#전체-필요-기능) · [등록 흐름과 사진 상태](diagrams/web-closet.md) · [웹 초안](web-closet.html)
 
 이 문서는 12월 2일 개발 계약을 다룬다. 개발 계약에는 사용자 API 65개와 내부 콜백 2개가 있다. 현재 구현과 비교할 때는 [main의 OpenAPI](../backend/docs/openapi.yaml)를 확인한다.
 

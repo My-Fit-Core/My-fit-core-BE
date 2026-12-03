@@ -38,6 +38,21 @@ Acloset은 2025년 9월 Beautify Pro에 Gemini 2.5 Flash Image를 도입했다�
 - 여러 옷장에 옷을 나누고 특정 옷장에서 추천을 받는다. 코디북과 옷장에는 미지정 필터가 있다. [옷장 관리](https://www.acloset.app/announcements/now-you-can-organize-your-clothes-by-closet-the-way-you-want-e17003/) · [필터 업데이트](https://www.acloset.app/announcements/6-38-0-1789625052486/)
 - Smart Detector Pro는 검출 영역 편집을 지원한다. 옷장 공유로 친구에게 스타일링을 요청할 수 있다. 위시리스트와 보유 옷은 일반 착용 통계를 구분한다. [6.9 업데이트](https://www.acloset.app/announcements/6-9-0-update-news-bb3ff9/)
 
+## 추가 확인한 공식 공지
+
+2026년 12월 4일에 공식 공지를 확인했다. 아래는 Acloset이 제품에 공개한 기능이다. MAFICO의 적용 위치와 구현 상태는 [전체 필요 기능](web-closet.md#전체-필요-기능)에서 확인한다.
+
+| 기능 | 확인한 범위와 근거 |
+|---|---|
+| 구매 판단 | 구매 후보 사진을 내 옷장과 비교한다. 비슷한 옷, 함께 입을 옷, 확인할 점, 날씨별 조합을 제시한다. [11월 17일 공지](https://www.acloset.app/ko/announcements/notice-1794883773028/) |
+| 실제 상품 사진 찾기 | 구매한 색상 옵션에 맞는 단독 사진을 찾는다. 쇼핑몰 불러오기에서 진행 상태와 실패 사유도 안내한다. [6.44 공지](https://www.acloset.app/ko/announcements/6-44-0-1793881479974/) |
+| 옷 분리와 보정 | 사진 속 옷을 자동 분리할지 선택한다. 뷰티파이는 안경, 벨트, 주얼리 등에도 적용한다. [6.25 공지](https://www.acloset.app/ko/announcements/6-25-0-1781577355481/) · [6.32 공지](https://www.acloset.app/ko/announcements/6-32-0-1789024972907/) |
+| 주문 메일 | 과거·신규 구매 메일을 확인한다. 자동 가져오기를 끌 수 있다. 전달한 메일은 전용 화면에서 확인한다. [12월 2일 6.47 공지](https://www.acloset.app/ko/announcements/6-47-0-1796174578222/) |
+| 옷장·코디북·캘린더 | 옷·코디의 정렬 방식과 격자 열 수를 바꾼다. 선택한 카테고리의 옷이 들어간 코디를 찾는다. 하루에 여러 착장을 기록한다. [6.35 공지](https://www.acloset.app/ko/announcements/6-35-0-1788338023609/) |
+| 코디 추천과 상담 기록 | 날짜별 날씨로 추천을 받는다. 컬러·핏·스타일 평가와 코디 추천 대화를 다시 연다. [6.34 공지](https://www.acloset.app/ko/announcements/6-34-0-1789025177704/) · [6.26 공지](https://www.acloset.app/ko/announcements/6-26-0-1782206588618/) |
+| 구매 전 피팅 | 구매 후보만 입혀 보거나 보유 옷과 함께 입혀 본다. [6.43 공지](https://www.acloset.app/ko/announcements/6-43-0-1793753598711/) |
+| 여행·커뮤니티·표시 설정 | 여행 준비물에는 옷장 밖의 물건도 넣는다. 챙긴 옷으로 코디를 추천받는다. 커뮤니티에는 주간 코디 챌린지가 있다. 앱은 다크 모드를 제공한다. [여행](https://www.acloset.app/ko/announcements/6-38-0-1789625052486/) · [챌린지](https://www.acloset.app/ko/announcements/notice-1793084296267/) · [화면 설정](https://www.acloset.app/ko/announcements/6-41-0-1791464991179/) |
+
 ## 다음 웹 초안의 화면별 수용 기준
 
 | 화면 | 입력과 동작 | 확인할 결과 |
