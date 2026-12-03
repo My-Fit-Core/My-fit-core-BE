@@ -1,5 +1,5 @@
 import { failure } from './errors.js';
-import { projectUrl, signedStorageUrl, storageObjectMissing } from './supabase-user.js';
+import { projectUrl, storageObjectMissing } from './supabase-user.js';
 
 function headers(env) {
   const secret = env.SUPABASE_SECRET_KEY;
@@ -38,86 +38,7 @@ export function createInternalClient({ env, request = fetch, requestId }) {
     if (message.startsWith('invalid_')) return { error: failure(422, 'VALIDATION_ERROR', requestId) };
     return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
   }
-  // AI 서버 v1 분석 경로(2026-12-02, migration 20261202090004). 서버 전용 RPC만 부른다.
-  async function analysisRpc(name, args) {
-    const url = new URL(`/rest/v1/rpc/${name}`, base);
-    const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
-    if (!response) return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-    let payload; try { payload = await response.json(); } catch { payload = null; }
-    if (response.status === 200) return payload && typeof payload === 'object' && !Array.isArray(payload) ? { data: payload }
-      : { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-    const message = typeof payload?.message === 'string' ? payload.message : '';
-    if (message === 'job_not_found') return { error: failure(404, 'ANALYSIS_JOB_NOT_FOUND', requestId) };
-    if (['callback_conflict', 'callback_in_progress', 'stale_lease', 'terminal_job', 'invalid_job_state', 'source_asset_not_ready',
-      'cutout_asset_not_verified'].includes(message)) return { error: failure(409, 'ANALYSIS_CONFLICT', requestId) };
-    if (message.startsWith('invalid_') || message.startsWith('duplicate_') || message === 'missing_storage_fence') {
-      return { error: failure(422, 'VALIDATION_ERROR', requestId) };
-    }
-    return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-  }
-  // 기존 worker 콜백의 결과 적용 RPC(apply_analysis_result, apply_analysis_overlap_result).
-  async function applyLegacyResult(name, args) {
-    const url = new URL(`/rest/v1/rpc/${name}`, base);
-    const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
-    if (!response) return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-    let payload; try { payload = await response.json(); } catch { payload = null; }
-    if (response.status === 200) return payload && typeof payload === 'object' ? { data: payload }
-      : { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-    const message = typeof payload?.message === 'string' ? payload.message : '';
-    if (message === 'job_not_found') return { error: failure(404, 'ANALYSIS_JOB_NOT_FOUND', requestId) };
-    if (['callback_conflict', 'stale_lease', 'terminal_job', 'invalid_job_state'].includes(message)) {
-      return { error: failure(409, 'ANALYSIS_CONFLICT', requestId) };
-    }
-    if (message.startsWith('invalid_')) return { error: failure(422, 'VALIDATION_ERROR', requestId) };
-    return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
-  }
-  function storagePath(path) {
-    return typeof path === 'string' && path.length >= 1 && path.length <= 1024 &&
-      path.split('/').every(segment => segment && segment !== '.' && segment !== '..');
-  }
   return {
-    beginAnalysisAiDispatch(jobId, leaseSeconds) {
-      return analysisRpc('begin_analysis_ai_dispatch', { p_job_id: jobId, p_lease_seconds: leaseSeconds });
-    },
-    finishAnalysisAiDispatch(aiJobId, accepted, errorCode = null) {
-      return analysisRpc('finish_analysis_ai_dispatch', { p_ai_job_id: aiJobId, p_accepted: accepted, p_error_code: errorCode });
-    },
-    expireAnalysisAiDispatch(jobId) { return analysisRpc('expire_analysis_ai_dispatch', { p_job_id: jobId }); },
-    getAnalysisAiDispatch(aiJobId) { return analysisRpc('get_analysis_ai_dispatch', { p_ai_job_id: aiJobId }); },
-    applyAnalysisAiResult(args) { return analysisRpc('apply_analysis_ai_result', args); },
-    // 원본 사진을 AI 서버가 내려받을 signed URL(closet-private만).
-    async signClosetObject(path, expiresIn) {
-      if (!storagePath(path) || !Number.isInteger(expiresIn) || expiresIn < 60 || expiresIn > 3600) {
-        return { error: failure(500, 'INTERNAL_ERROR', requestId) };
-      }
-      const encoded = ['closet-private', ...path.split('/')].map(encodeURIComponent).join('/');
-      const response = await call(new URL(`/storage/v1/object/sign/${encoded}`, base), { method: 'POST',
-        headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn }) });
-      if (!response || response.status !== 200) return { error: failure(503, 'STORAGE_UNAVAILABLE', requestId, true) };
-      let payload; try { payload = await response.json(); } catch { payload = null; }
-      const url = signedStorageUrl(payload?.signedURL ?? payload?.signedUrl, base, 'closet-private');
-      return url && url.pathname === `/storage/v1/object/sign/${encoded}` ? { data: { url: String(url) } }
-        : { error: failure(503, 'STORAGE_UNAVAILABLE', requestId, true) };
-    },
-    // 누끼 PNG를 AI 서버가 PUT할 signed upload URL. 이전 회차의 남은 파일을 덮어쓸 수 있게 x-upsert를 켠다.
-    async createClosetUploadUrl(path) {
-      if (!storagePath(path)) return { error: failure(500, 'INTERNAL_ERROR', requestId) };
-      const encoded = ['closet-private', ...path.split('/')].map(encodeURIComponent).join('/');
-      const expectedPath = `/storage/v1/object/upload/sign/${encoded}`;
-      const response = await call(new URL(expectedPath, base), { method: 'POST',
-        headers: { ...internalHeaders, 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: '{}' });
-      if (!response || response.status !== 200) return { error: failure(503, 'STORAGE_UNAVAILABLE', requestId, true) };
-      let payload; try { payload = await response.json(); } catch { payload = null; }
-      if (typeof payload?.url !== 'string') return { error: failure(503, 'STORAGE_UNAVAILABLE', requestId, true) };
-      let signed;
-      try { signed = payload.url.startsWith('/object/') ? new URL(`/storage/v1${payload.url}`, base) : new URL(payload.url, base); }
-      catch { return { error: failure(503, 'STORAGE_UNAVAILABLE', requestId, true) }; }
-      if (signed.protocol !== 'https:' || signed.hostname !== base.hostname || signed.port || signed.username || signed.password ||
-          signed.hash || signed.pathname !== expectedPath || [...signed.searchParams.keys()].length !== 1 || !signed.searchParams.get('token')) {
-        return { error: failure(503, 'STORAGE_UNAVAILABLE', requestId, true) };
-      }
-      return { data: { url: String(signed) } };
-    },
     findWeatherSnapshot(args) { return internalRpc('find_weather_snapshot', args); },
     upsertWeatherSnapshot(args) { return internalRpc('upsert_weather_snapshot', args); },
     getWeatherSnapshot(snapshotId) { return internalRpc('get_weather_snapshot', { p_snapshot_id: snapshotId }); },
@@ -254,10 +175,21 @@ export function createInternalClient({ env, request = fetch, requestId }) {
         contentRange: response.headers?.get?.('content-range') ?? null,
         contentLength: response.headers?.get?.('content-length') ?? null } };
     },
-    applyAnalysisResult(args) { return applyLegacyResult('apply_analysis_result', args); },
-    // 겹침 반려(2026-12-02 이슈 #11, migration 20261202090005). 오류 매핑은 apply_analysis_result와 같다.
-    applyAnalysisOverlapResult(args) { return applyLegacyResult('apply_analysis_overlap_result', args); },
-    applyAnalysisAiOverlapResult(args) { return analysisRpc('apply_analysis_ai_overlap_result', args); },
+    async applyAnalysisResult(args) {
+      const url = new URL('/rest/v1/rpc/apply_analysis_result', base);
+      const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+      if (!response) return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
+      let payload; try { payload = await response.json(); } catch { payload = null; }
+      if (response.status === 200) return payload && typeof payload === 'object' ? { data: payload }
+        : { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
+      const message = typeof payload?.message === 'string' ? payload.message : '';
+      if (message === 'job_not_found') return { error: failure(404, 'ANALYSIS_JOB_NOT_FOUND', requestId) };
+      if (['callback_conflict', 'stale_lease', 'terminal_job', 'invalid_job_state'].includes(message)) {
+        return { error: failure(409, 'ANALYSIS_CONFLICT', requestId) };
+      }
+      if (message.startsWith('invalid_')) return { error: failure(422, 'VALIDATION_ERROR', requestId) };
+      return { error: failure(503, 'SUPABASE_UNAVAILABLE', requestId, true) };
+    },
     async applyMimicResult(args) {
       const url = new URL('/rest/v1/rpc/apply_mimic_result', base);
       const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });

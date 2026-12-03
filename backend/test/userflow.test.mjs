@@ -29,7 +29,7 @@ function invoke(create, request, { method = 'POST', query = {}, body, headers = 
 const auth = url => String(url).includes('/auth/v1/user') ? response(200, { id: userId }) : null;
 const noNetwork = async () => assert.fail('network called');
 const profileRow = (overrides = {}) => ({ id: userId, display_name: null, timezone: 'Asia/Seoul', default_tpo: null,
-  onboarding_completed: true, ai_notice_accepted_at: null, training_consent: false, avatar_object_key: null, links: [], preferences: [], ...overrides });
+  onboarding_completed: true, ai_notice_accepted_at: null, training_consent: false, avatar_object_key: null, preferences: [], ...overrides });
 
 test('PUT /me/aesthetics requires exactly one main, at most two subs, and all-or-none weights with main >= sub', async () => {
   const invalid = [
@@ -94,7 +94,7 @@ test('PATCH /me attaches or clears the avatar upload and GET /me returns only a 
   assert.deepEqual(JSON.parse(calls[1].options.body), {
     p_set_display_name: false, p_display_name: null, p_set_timezone: false, p_timezone: null,
     p_set_avatar: true, p_avatar_upload_id: uploadId,
-    p_accept_ai_notice: false, p_set_training_consent: false, p_training_consent: null, p_sns_links: null
+    p_accept_ai_notice: false, p_set_training_consent: false, p_training_consent: null
   });
   assert.match(result.body.avatar.url, /^https:\/\/abcdefghijklmnopqrst\.supabase\.co\/storage\/v1\/object\/sign\/profile-media\//);
   assert.equal(result.body.avatar.expires_at, '2026-10-09T00:05:00.000Z');

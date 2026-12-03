@@ -7,7 +7,7 @@ import { projectUrl, signedStorageUrl } from './supabase-user.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY = /^[A-Za-z0-9._:-]{8,128}$/;
 const CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const BUCKETS = { avatar: 'profile-media', ootd_photo: 'ootd-private', folder_cover: 'profile-media' };
+const BUCKETS = { avatar: 'profile-media', ootd_photo: 'ootd-private' };
 const UPLOAD_SELECT = 'id,purpose,bucket_id,object_key,content_type,byte_size,verified_at,attached_at,deleted_at';
 
 const validation = (requestId, status = 422) => failure(status, status === 400 ? 'INVALID_REQUEST_BODY' : 'VALIDATION_ERROR', requestId);

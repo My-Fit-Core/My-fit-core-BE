@@ -33,7 +33,7 @@ function invoke(create, request, { method = 'GET', query = {}, body, headers = {
 const auth = url => String(url).includes('/auth/v1/user') ? response(200, { id: userId }) : null;
 const noNetwork = async () => assert.fail('network called');
 const ootdRow = (overrides = {}) => ({ id: ootdId, worn_on: '2026-10-09', saved_outfit_id: null, outfit_id: null, wear_status: 'worn',
-  note: null, rating: null, weather_snapshot_id: null, weather_tag: null, aesthetic_id: null, version: 1, created_at: '2026-10-09T03:00:00.123456+00:00', visibility: 'private',
+  note: null, rating: null, weather_snapshot_id: null, version: 1, created_at: '2026-10-09T03:00:00.123456+00:00', visibility: 'private',
   photo_object_key: null, item_snapshot: [{ garment_id: topId, category: 'top', unavailable: false }], ...overrides });
 const closetReads = value => {
   if (value.includes('/rest/v1/garment_assets')) return response(200, [{ id: topAssetId }]);
@@ -88,8 +88,8 @@ test('OOTD calendar returns per-day count and a signed representative photo only
     if (value.includes('/rpc/get_my_ootd_calendar')) {
       rpcBody = JSON.parse(options.body);
       return response(200, [
-        { date: '2026-10-09', count: 3, representative_ootd_id: ootdId, has_photo: true, weather_snapshot_id: null, weather_tag: null, aesthetic_id: null },
-        { date: '2026-10-02', count: 1, representative_ootd_id: otherOotdId, has_photo: false, weather_snapshot_id: null, weather_tag: null, aesthetic_id: null }]);
+        { date: '2026-10-09', count: 3, representative_ootd_id: ootdId, has_photo: true, weather_snapshot_id: null },
+        { date: '2026-10-02', count: 1, representative_ootd_id: otherOotdId, has_photo: false, weather_snapshot_id: null }]);
     }
     if (value.includes('/rest/v1/ootd_entries')) {
       assert.equal(new URL(value).searchParams.get('id'), `in.(${ootdId})`);
@@ -109,7 +109,7 @@ test('OOTD calendar returns per-day count and a signed representative photo only
     assert.equal(bad.statusCode, status);
   }
   const foreign = await invoke(ootdCalendar, async url => auth(url) ?? (String(url).includes('/rpc/')
-    ? response(200, [{ date: '2026-10-09', count: 1, representative_ootd_id: ootdId, has_photo: true, weather_snapshot_id: null, weather_tag: null, aesthetic_id: null }])
+    ? response(200, [{ date: '2026-10-09', count: 1, representative_ootd_id: ootdId, has_photo: true, weather_snapshot_id: null }])
     : response(200, [{ id: ootdId, photo_object_key: 'someone/ootd_photo/x.jpg' }])),
   { query: { from: '2026-10-01', to: '2026-10-31' } });
   assert.equal(foreign.statusCode, 500);
@@ -117,7 +117,7 @@ test('OOTD calendar returns per-day count and a signed representative photo only
 
 // ---------------------------------------------------------------- consent
 const profileRow = { id: userId, display_name: null, timezone: 'Asia/Seoul', default_tpo: null, onboarding_completed: true,
-  ai_notice_accepted_at: '2026-10-10T00:00:00+00:00', training_consent: true, avatar_object_key: null, links: [], preferences: [] };
+  ai_notice_accepted_at: '2026-10-10T00:00:00+00:00', training_consent: true, avatar_object_key: null, preferences: [] };
 
 test('PATCH /me accepts the AI notice and training consent through one settings RPC and returns them', async () => {
   let rpcBody;
@@ -127,7 +127,7 @@ test('PATCH /me accepts the AI notice and training consent through one settings 
   }, { method: 'PATCH', body: { ai_notice_accepted: true, training_consent: true } });
   assert.equal(result.statusCode, 200);
   assert.deepEqual(rpcBody, { p_set_display_name: false, p_display_name: null, p_set_timezone: false, p_timezone: null,
-    p_set_avatar: false, p_avatar_upload_id: null, p_accept_ai_notice: true, p_set_training_consent: true, p_training_consent: true, p_sns_links: null });
+    p_set_avatar: false, p_avatar_upload_id: null, p_accept_ai_notice: true, p_set_training_consent: true, p_training_consent: true });
   assert.equal(result.body.ai_notice_accepted_at, '2026-10-10T00:00:00+00:00'); assert.equal(result.body.training_consent, true);
   for (const body of [{ ai_notice_accepted: false }, { ai_notice_accepted: 'yes' }, { training_consent: null }, { training_consent: 1 }]) {
     const invalid = await invoke(meHandler, noNetwork, { method: 'PATCH', body });
@@ -192,34 +192,4 @@ test('DELETE /me fails closed without the Idempotency-Key or the server key', as
   assert.equal(calls.some(call => call.url.includes('purge_account_data')), false);
   const anonymous = await invoke(meHandler, noNetwork, { method: 'DELETE', headers: { 'idempotency-key': 'delete-me-5', authorization: '' }, runtimeEnv: secretEnv });
   assert.equal(anonymous.statusCode, 401);
-});
-
-
-test('v0.5 OOTD metadata create/read and patch omission versus null', async () => {
-  const calls = []; const aesthetic = otherOotdId;
-  const request = async (url, options = {}) => {
-    const a = auth(url); if (a) return a; const value = String(url);
-    if (value.includes('/rpc/create_my_ootd_with_photo') || value.includes('/rpc/update_my_ootd_with_photo')) {
-      calls.push(JSON.parse(options.body)); return response(200, { ootd_id: ootdId });
-    }
-    if (value.includes('/rest/v1/ootd_entries')) return response(200, [ootdRow({ weather_tag: 'humid', aesthetic_id: aesthetic })]);
-    return closetReads(value) ?? assert.fail(value);
-  };
-  const created = await invoke(ootdCollection, request, { method: 'POST', headers: { 'idempotency-key': 'ootd-tag-create' },
-    body: { worn_on: '2026-10-09', garment_ids: [topId], weather_tag: 'humid', aesthetic_id: aesthetic } });
-  assert.equal(created.statusCode, 201); assert.equal(created.body.weather_tag, 'humid'); assert.equal(created.body.aesthetic_id, aesthetic);
-  assert.equal(calls[0].p_weather_tag, 'humid'); assert.equal(calls[0].p_aesthetic_id, aesthetic);
-  for (const body of [{ expected_version: 1, note: 'keep' }, { expected_version: 1, weather_tag: null, aesthetic_id: null }]) {
-    const result = await invoke(ootdItem, request, { method: 'PATCH', query: { ootdId }, body }); assert.equal(result.statusCode, 200);
-  }
-  assert.equal(calls[1].p_has_weather_tag, false); assert.equal(calls[1].p_has_aesthetic_id, false);
-  assert.equal(calls[2].p_has_weather_tag, true); assert.equal(calls[2].p_weather_tag, null);
-  assert.equal(calls[2].p_has_aesthetic_id, true); assert.equal(calls[2].p_aesthetic_id, null);
-  for (const body of [{ expected_version: 1, weather_tag: 'wind' }, { expected_version: 1, aesthetic_id: 'bad' }]) {
-    const result = await invoke(ootdItem, noNetwork, { method: 'PATCH', query: { ootdId }, body }); assert.equal(result.statusCode, 422);
-  }
-  const calendar = await invoke(ootdCalendar, async url => auth(url) ?? response(200, [{ date: '2026-10-09', count: 2,
-    representative_ootd_id: ootdId, has_photo: false, weather_snapshot_id: null, weather_tag: 'cold', aesthetic_id: aesthetic }]),
-    { query: { from: '2026-10-01', to: '2026-10-31' } });
-  assert.equal(calendar.statusCode, 200); assert.equal(calendar.body.days[0].weather_tag, 'cold'); assert.equal(calendar.body.days[0].aesthetic_id, aesthetic);
 });

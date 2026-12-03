@@ -21,27 +21,17 @@ test('aesthetics uses anonymous projection, ignores Authorization and legacy rou
   const calls = [];
   const request = async (url, options) => {
     calls.push({ url: String(url), options });
-    return response(200, [{ id, code: 'fixture_style', label: 'Fixture', active: true, style_id: 4, definition: 'private' }]);
+    return response(200, [{ id, code: 'fixture_style', label: 'Fixture', active: true, definition: 'private' }]);
   };
-  const expected = { items: [{ id, code: 'fixture_style', display_name: 'Fixture', active: true, style_id: 4 }] };
+  const expected = { items: [{ id, code: 'fixture_style', display_name: 'Fixture', active: true }] };
   assert.deepEqual((await invoke(createAestheticsHandler, { request })).body, expected);
   assert.deepEqual((await invoke(createLegacyAestheticsHandler, { request })).body, expected);
   for (const call of calls) {
     assert.equal(call.options.headers.Authorization, undefined);
     assert.equal(call.options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
     const url = new URL(call.url);
-    assert.equal(url.searchParams.get('select'), 'id,code,label,active,style_id');
-    assert.equal(url.searchParams.get('order'), 'style_id.asc.nullslast,code.asc');
+    assert.equal(url.searchParams.get('select'), 'id,code,label,active');
     assert.equal(url.searchParams.get('active'), 'eq.true');
-  }
-});
-
-test('aesthetics style_id: null passes through, out-of-range fails closed', async () => {
-  const nullable = await invoke(createAestheticsHandler, { request: async () => response(200, [{ id, code: 'x', label: 'X', active: true, style_id: null }]) });
-  assert.equal(nullable.body.items[0].style_id, null);
-  for (const style_id of [0, 8, 1.5, '3']) {
-    const bad = await invoke(createAestheticsHandler, { request: async () => response(200, [{ id, code: 'x', label: 'X', active: true, style_id }]) });
-    assert.equal(bad.statusCode, 503);
   }
 });
 

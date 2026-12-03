@@ -6,9 +6,7 @@ export default function handler(req, res) {
     code: 'PRODUCT_BACKEND_NOT_READY',
     dependencies: {
       supabase: 'not_integrated',
-      // The BFF accepts Supabase user JWTs without depending on an email/provider.
-      // Provider configuration and a real OAuth round trip still need verification.
-      kakaoAuth: 'jwt_supported_oauth_unverified',
+      kakaoAuth: 'not_integrated',
       weather: 'not_integrated',
       aiWorker: 'not_integrated'
     }

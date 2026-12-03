@@ -1,4 +1,3 @@
-import { categorySet } from './taxonomy.js';
 import { baseHeaders, failure } from './errors.js';
 import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { authenticatedUser } from './profile.js';
@@ -7,13 +6,12 @@ import { signMediaReads } from './media.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
-// 2026-10-09 six categories; 2026-12-02 dress added (seven).
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+// 2026-10-09 user decision: the user flow's six categories (아우터·상의·하의·신발·가방·액세서리).
+const CATEGORIES = new Set(['outerwear', 'top', 'bottom', 'shoes', 'bag', 'accessory']);
 const SAVED_FIELDS = new Set(['title', 'note', 'garment_ids', 'source_recommendation_id']);
-const WEATHER_TAGS = new Set(['hot', 'rain', 'cloudy', 'clear', 'cold', 'humid', 'snow']);
-const OOTD_FIELDS = new Set(['worn_on', 'garment_ids', 'saved_outfit_id', 'outfit_id', 'wear_status', 'note', 'rating', 'weather_snapshot_id', 'photo_upload_id', 'weather_tag', 'aesthetic_id']);
-const SAVED_SELECT = 'id,title,note,source_recommendation_id,version,created_at,source_kind,source_post_id,source_mimic_job_id';
-const OOTD_SELECT = 'id,worn_on,saved_outfit_id,outfit_id,wear_status,note,rating,weather_snapshot_id,version,created_at,visibility,item_snapshot,photo_object_key,weather_tag,aesthetic_id';
+const OOTD_FIELDS = new Set(['worn_on', 'garment_ids', 'saved_outfit_id', 'outfit_id', 'wear_status', 'note', 'rating', 'weather_snapshot_id', 'photo_upload_id']);
+const SAVED_SELECT = 'id,title,note,source_recommendation_id,version,created_at';
+const OOTD_SELECT = 'id,worn_on,saved_outfit_id,outfit_id,wear_status,note,rating,weather_snapshot_id,version,created_at,visibility,item_snapshot,photo_object_key';
 
 const textLength = value => [...value].length;
 const scalar = value => typeof value === 'string' || typeof value === 'number' ? String(value) : null;
@@ -97,12 +95,6 @@ async function activeGarments(client, userId, ids, requestId) {
 async function projectSaved(client, userId, rows, requestId) {
   if (!Array.isArray(rows)) return { error: failure(500, 'INTERNAL_ERROR', requestId) };
   if (!rows.length) return { data: [] };
-  if (rows.some(row => !row ||
-      (row.source_kind !== undefined && !['manual', 'recommendation', 'mimic'].includes(row.source_kind)) ||
-      (row.source_post_id !== undefined && !okNullableUuid(row.source_post_id)) ||
-      (row.source_mimic_job_id !== undefined && !okNullableUuid(row.source_mimic_job_id)))) {
-    return { error: failure(500, 'INTERNAL_ERROR', requestId) };
-  }
   const ids = rows.map(row => row?.id).filter(id => typeof id === 'string' && UUID.test(id));
   if (ids.length !== rows.length) return { error: failure(500, 'INTERNAL_ERROR', requestId) };
   const items = await client.select('saved_outfit_items', [['select', 'saved_outfit_id,garment_id,position'], ['user_id', `eq.${userId}`],
@@ -116,14 +108,6 @@ async function projectSaved(client, userId, rows, requestId) {
   }
   const allIds = [...grouped.values()].flat(); const active = await activeGarments(client, userId, allIds, requestId);
   if (active.error) return active;
-  const sourceIds = [...new Set(rows.map(r => r.source_post_id).filter(Boolean))];
-  let visibleSources = new Set();
-  if (sourceIds.length) {
-    const visible = await client.select('feed_posts', [['select', 'id'], ['id', `in.(${sourceIds.join(',')})`], ['deleted_at', 'is.null']]);
-    if (visible.error) return visible;
-    if (!Array.isArray(visible.data)) return { error: failure(500, 'INTERNAL_ERROR', requestId) };
-    visibleSources = new Set(visible.data.map(r => r.id));
-  }
   const projected = [];
   for (const row of rows) {
     const garmentIds = grouped.get(row.id.toLowerCase()) ?? [];
@@ -132,7 +116,7 @@ async function projectSaved(client, userId, rows, requestId) {
       return { error: failure(500, 'INTERNAL_ERROR', requestId) };
     }
     projected.push({ id: row.id, title: row.title, note: row.note, garment_ids: garmentIds,
-      source_recommendation_id: row.source_recommendation_id, source: { type: row.source_kind ?? (row.source_recommendation_id ? 'recommendation' : 'manual'), post_id: visibleSources.has(row.source_post_id) ? row.source_post_id : null }, version: row.version, created_at: row.created_at,
+      source_recommendation_id: row.source_recommendation_id, version: row.version, created_at: row.created_at,
       unavailable_garment_ids: garmentIds.filter(id => !active.data.has(id.toLowerCase())) });
   }
   return { data: projected };
@@ -170,7 +154,6 @@ async function projectOotd(client, userId, rows, d) {
     if (!row || !UUID.test(row.id) || !okDate(row.worn_on) || !okNullableUuid(row.saved_outfit_id) || !okNullableUuid(row.outfit_id) ||
         !['unconfirmed', 'planned', 'worn'].includes(row.wear_status) || !okNullableText(row.note) ||
         !(row.rating === null || Number.isInteger(row.rating) && row.rating >= 1 && row.rating <= 5) || !okNullableUuid(row.weather_snapshot_id) ||
-        !(row.weather_tag === null || WEATHER_TAGS.has(row.weather_tag)) || !okNullableUuid(row.aesthetic_id) ||
         !Number.isInteger(row.version) || row.version < 1 || !okTimestamp(row.created_at) || row.visibility !== 'private' ||
         !Array.isArray(row.item_snapshot) || row.item_snapshot.length < 1 || row.item_snapshot.length > 10 ||
         !(row.photo_object_key === null || typeof row.photo_object_key === 'string' &&
@@ -190,13 +173,12 @@ async function projectOotd(client, userId, rows, d) {
   if (weather.error) return weather;
   return { data: rows.map((row, index) => ({ worn_on: row.worn_on, garment_ids: snapshots[index].map(item => item.garment_id),
     saved_outfit_id: row.saved_outfit_id, outfit_id: row.outfit_id, wear_status: row.wear_status, note: row.note, rating: row.rating,
-    weather_tag: row.weather_tag, aesthetic_id: row.aesthetic_id,
     weather_snapshot_id: row.weather_snapshot_id, weather: weatherOf(weather.data, row.weather_snapshot_id), photo: row.photo_object_key ? photos.data.get(row.photo_object_key) ?? null : null,
     id: row.id, version: row.version, created_at: row.created_at, visibility: 'private',
     item_snapshot: snapshots[index].map(item => ({ ...item, unavailable: !active.data.has(item.garment_id.toLowerCase()) })) })) };
 }
 
-export async function readSaved(client, userId, filters, requestId) {
+async function readSaved(client, userId, filters, requestId) {
   const result = await client.select('saved_outfits', [['select', SAVED_SELECT], ['user_id', `eq.${userId}`], ...filters]);
   return result.error ? result : projectSaved(client, userId, result.data, requestId);
 }
@@ -225,15 +207,13 @@ export async function getSavedOutfitResponse(req, d) {
 
 function savedBody(req, requestId, patch) {
   const parsed = readJsonObject(req); if (parsed.error) return { error: failure(400, parsed.error, requestId) }; const body = parsed.data;
-  const allowed = new Set([...SAVED_FIELDS, ...(patch ? ['expected_version'] : ['folder_ids', 'source_mimic_job_id'])]);
+  const allowed = new Set([...SAVED_FIELDS, ...(patch ? ['expected_version'] : [])]);
   if (!hasOnlyKeys(body, allowed) || (patch ? !Number.isInteger(body.expected_version) || body.expected_version < 1 || Object.keys(body).length < 2
     : !Object.hasOwn(body, 'title') || !Object.hasOwn(body, 'garment_ids'))) return { error: validation(requestId) };
   if (Object.hasOwn(body, 'title') && (typeof body.title !== 'string' || textLength(body.title.trim()) < 1 || textLength(body.title) > 100 || body.title.includes('\0'))) return { error: validation(requestId) };
   if (Object.hasOwn(body, 'note') && !okNullableText(body.note)) return { error: validation(requestId) };
   if (Object.hasOwn(body, 'garment_ids') && !okIds(body.garment_ids)) return { error: validation(requestId) };
   if (Object.hasOwn(body, 'source_recommendation_id') && !okNullableUuid(body.source_recommendation_id)) return { error: validation(requestId) };
-  if (!patch && (('folder_ids' in body && (!Array.isArray(body.folder_ids) || body.folder_ids.length > 10 || body.folder_ids.some(x => typeof x !== 'string' || !UUID.test(x)) || new Set(body.folder_ids.map(x => x.toLowerCase())).size !== body.folder_ids.length)) ||
-    ('source_mimic_job_id' in body && !okNullableUuid(body.source_mimic_job_id)) || (body.source_mimic_job_id != null && body.source_recommendation_id != null))) return { error: validation(requestId) };
   return { data: body };
 }
 
@@ -241,7 +221,6 @@ export async function createSavedOutfitResponse(req, d) {
   const parsed = savedBody(req, d.requestId, false); if (parsed.error) return parsed.error; const key = idempotencyKey(req); if (!key) return validation(d.requestId);
   const auth = await authenticatedUser(req, d); if (auth.error) return auth.error; const b = parsed.data;
   const write = await auth.client.rpc('create_my_saved_outfit', { p_title: b.title, p_note: b.note ?? null, p_garment_ids: b.garment_ids,
-    p_folder_ids: b.folder_ids?.map(x => x.toLowerCase()) ?? [], p_source_mimic_job_id: b.source_mimic_job_id ?? null,
     p_source_recommendation_id: b.source_recommendation_id ?? null, p_idempotency_key: key }); if (write.error) return write.error;
   const id = write.data?.saved_outfit_id; if (!UUID.test(id ?? '')) return failure(500, 'INTERNAL_ERROR', d.requestId);
   const rows = await readSaved(auth.client, auth.user.id, [['id', `eq.${id}`]], d.requestId); if (rows.error) return rows.error;
@@ -276,8 +255,6 @@ function ootdBody(req, requestId, patch) {
       Object.hasOwn(b, 'wear_status') && b.wear_status !== 'worn' || Object.hasOwn(b, 'note') && !okNullableText(b.note) ||
       Object.hasOwn(b, 'rating') && !(b.rating === null || Number.isInteger(b.rating) && b.rating >= 1 && b.rating <= 5) ||
       Object.hasOwn(b, 'weather_snapshot_id') && !okNullableUuid(b.weather_snapshot_id) ||
-      Object.hasOwn(b, 'weather_tag') && !(b.weather_tag === null || WEATHER_TAGS.has(b.weather_tag)) ||
-      Object.hasOwn(b, 'aesthetic_id') && !okNullableUuid(b.aesthetic_id) ||
       Object.hasOwn(b, 'photo_upload_id') && !okNullableUuid(b.photo_upload_id)) return { error: validation(requestId) };
   if (b.saved_outfit_id != null && b.outfit_id != null) return { error: validation(requestId) };
   return { data: b };
@@ -309,7 +286,6 @@ export async function createOotdResponse(req, d) {
   const write = await auth.client.rpc('create_my_ootd_with_photo', { p_worn_on: b.worn_on, p_garment_ids: b.garment_ids,
     p_saved_outfit_id: b.saved_outfit_id ?? null, p_outfit_id: b.outfit_id ?? null, p_wear_status: 'worn',
     p_note: b.note ?? null, p_rating: b.rating ?? null, p_weather_snapshot_id: b.weather_snapshot_id ?? null, p_idempotency_key: key,
-    p_weather_tag: b.weather_tag ?? null, p_aesthetic_id: b.aesthetic_id?.toLowerCase() ?? null,
     p_photo_upload_id: b.photo_upload_id?.toLowerCase() ?? null });
   if (write.error) return write.error; const id = write.data?.ootd_id; if (!UUID.test(id ?? '')) return failure(500, 'INTERNAL_ERROR', d.requestId);
   const rows = await readOotd(auth.client, auth.user.id, [['id', `eq.${id}`]], d); if (rows.error) return rows.error;
@@ -344,7 +320,7 @@ export async function ootdCalendarResponse(req, d) {
   const result = await auth.client.rpc('get_my_ootd_calendar', { p_from: from, p_to: to }); if (result.error) return result.error;
   if (!Array.isArray(result.data) || result.data.some(day => !day || !okDate(day.date) || day.date < from || day.date > to ||
       !Number.isInteger(day.count) || day.count < 1 || !UUID.test(day.representative_ootd_id ?? '') || !okNullableUuid(day.weather_snapshot_id) ||
-      !(day.weather_tag === null || WEATHER_TAGS.has(day.weather_tag)) || !okNullableUuid(day.aesthetic_id) || typeof day.has_photo !== 'boolean')) {
+      typeof day.has_photo !== 'boolean')) {
     return failure(500, 'INTERNAL_ERROR', d.requestId);
   }
   // The RPC never returns Storage keys. Read the representatives' keys under the user's RLS and
@@ -369,7 +345,7 @@ export async function ootdCalendarResponse(req, d) {
     const key = keys.get(day.representative_ootd_id.toLowerCase());
     return { date: day.date, count: day.count, representative_ootd_id: day.representative_ootd_id,
       photo: key ? photos.data.get(key) ?? null : null, weather_snapshot_id: day.weather_snapshot_id,
-      weather_tag: day.weather_tag, aesthetic_id: day.aesthetic_id, weather: weatherOf(weather.data, day.weather_snapshot_id) };
+      weather: weatherOf(weather.data, day.weather_snapshot_id) };
   }) } };
 }
 

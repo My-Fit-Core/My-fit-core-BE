@@ -1,18 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "builds": [
-    { "src": "deploy/dispatch.js", "use": "@vercel/node", "config": { "includeFiles": ["api/**/*.js", "lib/**/*.js", "package.json"], "helpers": false } },
-    { "src": "public/index.html", "use": "@vercel/static" }
-  ],
-  "routes": [
-    { "src": "/(.*)", "continue": true, "headers": {
-      "X-Content-Type-Options": "nosniff",
-      "X-Frame-Options": "DENY",
-      "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
-    } },
-    { "src": "^/api/(.+)$", "dest": "/deploy/dispatch.js?__mafico_path=$1" },
-    { "src": "^/(?:index\\.html)?$", "dest": "/public/index.html" },
-    { "src": "/(.*)", "status": 404 }
+  "framework": null,
+  "headers": [
+    { "source": "/(.*)", "headers": [
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "X-Frame-Options", "value": "DENY" },
+      { "key": "Referrer-Policy", "value": "no-referrer" },
+      { "key": "Content-Security-Policy", "value": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'" }
+    ] }
   ]
 }

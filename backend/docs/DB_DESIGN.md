@@ -1,65 +1,17 @@
-# 데이터와 접근 권한
-
-개발 DB의 구조는 마이그레이션에서 확인한다. [도메인별 ERD](../../deliverables/visuals/ERD.md)는 같은 파일을 일회용 DB에 적용해 생성한다. 아래 변경 내역은 날짜 순서로 읽는다.
-
-2026-12-02 이슈 #11 옷 겹침 반려: migration `20261202090005_analysis_overlap_reject.sql`을 추가했다. 전체 migration은 27개, public 테이블은 35개(변동 없음)다. 원격 적용은 하지 않았다.
-
-| 대상 | 내용 |
-|---|---|
-| `analysis_jobs.overlap_report` (서버 전용) | AI가 보낸 겹친 옷 원본(index·bbox·category·occluded_ratio·overlapped_by). 사용자 열 권한이 없다 |
-| `analysis_jobs.overlap_regions` (본인 읽기) | 사용자 projection(bbox·category·overlapped_by_count). `authenticated`에 이 열의 SELECT만 준다. RLS로 본인 행만 보인다 |
-| RPC (service_role만) | `apply_analysis_overlap_result`(기존 worker 콜백), `apply_analysis_ai_overlap_result`(AI v1 콜백). 기존 `apply_analysis_result`·`apply_analysis_ai_result`를 같은 트랜잭션에서 부르고, 처음 적용될 때만 두 열을 쓴다. 재전송은 열을 바꾸지 않는다. 검사 함수 `g14_overlap_regions`는 이 두 RPC 안에서만 쓴다 |
-| 재시도 | `GARMENTS_OVERLAP`은 `retry_my_analysis_job`의 재시도 허용 목록에 없다. 함수는 바꾸지 않았다 |
-
-2026-12-02 이슈 #3 AI v1 분석 경로: migration `20261202090004_analysis_ai_v1.sql`을 추가했다. 전체 migration은 26개, public 테이블은 35개다. 원격 적용은 하지 않았다.
-
-| 대상 | 내용 |
-|---|---|
-| `analysis_ai_dispatches` (서버 전용) | AI 작업 id(`ai_job_id`, 회차마다 새 값) ↔ `analysis_jobs` 회차. 서버가 만든 `event_id`·`attempt`·`lease_token`, 업로드 대상 6개(`items`), 상태(dispatching·accepted·dispatch_failed·expired·completed). `unique(job_id, attempt)` |
-| `garment_draft_embeddings` (서버 전용) | 초안 하나에 벡터 하나(`real[]`, 모델 id). 확정한 옷에만 트리거가 `garment_embeddings`로 복사하고, 초안이 confirmed·rejected가 되면 지운다 |
-| RPC (service_role만) | `begin_analysis_ai_dispatch`(queued 작업 임대·업로드 대상 생성), `finish_analysis_ai_dispatch`(보내기 결과, 실패면 재시도 가능한 failed), `expire_analysis_ai_dispatch`(임대 만료 → WORKER_TIMEOUT), `get_analysis_ai_dispatch`, `apply_analysis_ai_result`(style_id → aesthetic_scores 변환 후 기존 `apply_analysis_result` 호출, 처음 적용 때만 임베딩 저장) |
-
-2026-12-02 추천 AI 연동 로컬 구현: 아래 세 migration을 추가했다. 기존 migration은 수정하지 않았다. 원격 적용은 하지 않았다. 전체 migration은 25개, public 테이블은 33개(변동 없음)다.
-
-| migration | 변경 |
-|---|---|
-| `20261202090001_aesthetics_seven.sql` | `aesthetics.style_id smallint`(1~7, unique, null 허용). 7종(minimal·casual·feminine·street·y2k_vintage·office_classic·bohemian) 행과 한국어 표시명. `y2k` 행은 UUID를 유지하고 `y2k_vintage`가 된다. `vintage_layered`는 `g12_merge_aesthetic(from,to)`로 참조를 모두 옮기고 비활성으로 남긴다. 7종 밖 활성 행이 있으면 migration이 멈춘다 |
-| `20261202090002_garment_taxonomy_dress.sql` | `garments`·`feed_post_items`·`mimic_source_items` 카테고리 CHECK에 `dress` 추가. 소분류 목록 함수 `g12_subcategories`, 숨은 속성 검사 `g12_hidden_attribute_valid`. 쓰기 가드(`r7_accessory_guard`, 이름 유지)를 모든 대분류로 넓힘. 예전 값 정리 `g12_normalize_garment_taxonomy`. `update_my_garment`·`update_my_garment_draft`에 warmth 인자 추가, `list_my_garment_drafts`가 warmth 반환, `apply_analysis_result`·`confirm_my_garment_batch`는 dress만 추가 |
-| `20261202090003_recommendation_engine_source.sql` | `store_recommendation`에 선택 인자 `p_engine_version`·`p_rules_version` 추가. 확정 때 실제 엔진(AI·규칙·대체)을 기록한다. 생략하면 예약 값을 유지한다 |
-
-- **추구미 이관 규칙**: 같은 사용자가 두 추구미를 모두 가졌으면 한 행으로 합친다. 둘 중 하나가 main이면 main이고 weight는 큰 값이다. 메인 1 + 보조 0~2 불변조건과 보조 weight ≤ 메인 weight를 지킨다. 옷 점수(`garment_aesthetic_scores`)는 같은 옷에 둘 다 있으면 큰 점수를 남긴다. `feed_posts`·`ootd_entries`·`recommendation_requests.selected_aesthetic_id`는 남는 UUID로 옮긴다. `feed_post_items.aesthetic_scores`의 키와 미확정 초안 `raw_prediction.aesthetic_scores`의 id도 옮긴다. 저장된 추천의 `preference_snapshot`은 당시 기록이라 그대로 둔다. `feed_posts` 갱신으로 해당 행의 `updated_at`이 바뀐다.
-- **소분류**: top 9·bottom 6·dress 2·outerwear 5·shoes 6·bag 4·accessory 8(디자인 7 + scarf). 목록은 SQL `g12_subcategories`와 `backend/lib/taxonomy.js`에 있다. 둘을 같이 고친다. 예전 자유 입력 소분류는 null로 바꾸고 원래 값은 `attributes.legacy_subcategory`에 남긴다.
-- **숨은 속성**(`garments.attributes` jsonb 키, 앱 응답에 없음): `sleeve` short·long, `fit` oversized·regular·slim, `off_shoulder` boolean, `material` 영문 소문자 키, `user_warmth` thin·normal·warm(사용자 선택, API 이름 `warmth`). AI 분석 callback의 `attributes.warmth`(0~1 숫자)와 다른 키다. 초안 INSERT는 잘못된 값을 지우고, 의류 쓰기는 `invalid_garment_attribute`로 거절한다. 옷별 추구미 점수는 기존 `garment_aesthetic_scores`를 쓰고 AI에는 `aesthetics.style_id`로 바꿔 보낸다.
-
-2026-11-17 R7 로컬 구현: 아래 두 migration을 추가했다. 기존 migration은 수정하지 않았고 원격 적용은 하지 않았다. 전체 migration은 21개, public 테이블은 33개다.
-
-| migration | 변경 |
-|---|---|
-| `20261117074630_folders_saves.sql` | outfit_folders·outfit_folder_entries·feed_post_saves, 기본 폴더 생성/기존 회원 채우기, 원자적 폴더·저장 RPC, 비공개 자리 표시, 삭제 게시물 정리, folder_cover 업로드 |
-| `20261117074636_settings_accessories_sources.sql` | notification_settings·profile_links, SNS/알림 RPC, saved_outfits의 따라입기 출처·초기 폴더 지정, 액세서리 7종 검증·인덱스, vintage_layered 이름 변경, 탈퇴 삭제 순서 보완 |
-
-새 테이블은 본인 SELECT만 허용하고 인증 사용자 직접 쓰기는 차단한다. security definer RPC는 auth.uid()를 확인하고 사용자 프로필 잠금으로 폴더/저장 변경을 직렬화한다. 폴더 항목은 저장 코디와 게시물 중 정확히 하나만 참조하며, 복합 FK로 폴더·코디의 소유자를 묶는다. 게시물 항목은 해당 사용자의 저장 행에도 FK로 연결하므로 저장 해제가 모든 폴더에서 제거된다. 폴더 삭제는 대상 코디·저장을 지우지 않는다.
-
-비공개 게시물의 상세 데이터는 RLS를 우회해 반환하지 않는다. 아카이브 RPC는 본인 참조의 상태만 반환하며, available 상세는 기존 서비스 전용 projection·미디어 서명·재검증을 거친다. deleted_at 변경 시 저장·좋아요를 제거하고 폴더 게시물 항목은 cascade로 정리한다.
-
-saved_outfits의 source_kind는 manual/recommendation/mimic이며 source_mimic_job_id와 source_post_id는 원본 삭제 시 SET NULL이다. mimic 유형은 남긴다. 새 코디의 folder_ids와 본인 succeeded 작업 출처는 같은 트랜잭션에서 검증·저장한다. SNS는 프로필 수정과 같은 트랜잭션, 알림은 expected_version으로 갱신한다. 기존 accessory의 잘못된 하위 값은 null로 정규화하고 이후 의류·초안 쓰기에 검증 trigger를 적용한다. aesthetics는 기존 grunge 행의 UUID·정의를 유지하고 code/label만 vintage_layered/빈티지 레이어드로 변경한다.
-
-2026-11-16 OOTD·피드 부분 반영: 새 migration `20261116043506_ootd_feed_tags.sql`에 OOTD `weather_tag text null`·`aesthetic_id uuid null`(aesthetics FK), 피드 `weather_tag text null`과 공개 피드 태그 페이지 인덱스를 추가했다. 태그 7종은 CHECK로 제한한다. 기존 피드 clear/cloudy/rain/snow는 같은 태그로 이관하고 wind/unknown은 null로 둔다. 기존 weather_code 값은 변경하지 않는다.
-
-사용자 직접 쓰기 금지·RLS·RPC의 auth.uid() 소유권 확인을 유지한다. OOTD 생성·수정 RPC에 메타데이터를 같은 트랜잭션으로 저장하고 PATCH의 presence flag로 생략/null을 구분한다. 피드 생성은 멱등 키를 잠근 후 본인 OOTD를 읽어 생략값을 복사하며, 재시도는 원본을 다시 평가하지 않는다. 캘린더 및 서비스 전용 피드 projection도 새 값을 반환한다. 기존 RPC 호출의 기본 인자는 호환되며 HTTP 요청에서 구 날씨 필드는 거절한다. 로컬 SQL 검증 완료이며 원격 적용은 하지 않았다.
+# 마피코 DB 설계 v0.4
 
 기준: 2026-09-28 최신 기능 표 및 회의. **SQL 스키마 작성 및 로컬 검증 완료, 제품 API/원격 Supabase 적용 완료를 뜻하지 않는다.**
 
 ## 적용 경로
 
-로컬 검토판은 `backend/supabase/migrations/`의 27개 파일을 이름순으로 적용한다. 마지막 파일은 `20261202090005_analysis_overlap_reject.sql`이다. 11월 23일에는 원격 이력 22개가 로컬과 일치했다. 12월 2일에는 DB 연결 실패로 현재 이력을 조회하지 못했다. 이후 로컬 파일 5개는 대조 후 적용 여부를 결정한다. [원격 이력과 예행 점검](../worklogs/2026-11-17_R8_R9_점검.md) · [적용 이슈 #5](https://github.com/My-Fit-Core/My-fit-core-BE/issues/5)
+워크스페이스 기준 `backend/supabase/migrations/202609270001_core.sql`부터 파일명 순서대로 `202610100003_reco_weather_stats.sql`까지 17개를 적용한다. 독립 backend 저장소에서는 `supabase/migrations/`이다. public 테이블은 28개다(2026-10-10에 `feed_post_items`·`garment_embeddings`·`storage_cleanup_queue` 추가). 원격 DB에는 아직 push하지 않았다. 기존 migration은 수정하지 않고 G1~G8 변경, 날씨 최신행 동률 회귀 보정, 2026-10-09 유저플로우 정렬(G9)·옷 카테고리 6종 정리, 2026-10-10 결정 반영(G10: [`202610100001_feed_links_mimic.sql`](../supabase/migrations/202610100001_feed_links_mimic.sql), [`202610100002_ootd_multi_account.sql`](../supabase/migrations/202610100002_ootd_multi_account.sql), [`202610100003_reco_weather_stats.sql`](../supabase/migrations/202610100003_reco_weather_stats.sql))을 additive migration으로 추가했다.
 
 ## 도메인 데이터 사전
 
 | 테이블 | 목적·주요 필드 | 접근 |
 |---|---|---|
 | profiles | auth.users와 1:1, display_name, timezone, knows_aesthetic, tutorial_seen, onboarding_completed, avatar_object_key?(profile-media 경로), ai_notice_accepted_at?(외부 AI 전송 고지 동의 시각), training_consent(기본 false)·training_consent_updated_at? | 본인(쓰기는 RPC) |
-| aesthetics | 7종 카탈로그(code·표시명·정의·버전·style_id 1~7, 2026-12-02). 활성 7종 + 비활성 vintage_layered(y2k_vintage로 합침), UUID 보존 | 활성 카탈로그 공개 |
+| aesthetics | 5종 카탈로그(code·표시명·정의·버전). 현 seed(feminine/y2k/minimal/grunge/casual)는 이전 임시값이며 최종 명칭 확정 후 별도 migration | 활성 카탈로그 공개 |
 | user_aesthetic_preferences | 유저별 추구미 role(main/sub, 정본) + weight(합 1, main ≥ sub). main 정확히 1·sub 0~2 | 본인 |
 | tpo_presets | 이전 TPO 카탈로그, 삭제하지 않음 | 활성 카탈로그 공개 |
 | garment_batches | 업로드·분석·검토 단위 | 본인 |
@@ -82,12 +34,12 @@ saved_outfits의 source_kind는 manual/recommendation/mimic이며 source_mimic_j
 | mimic_requests | post_id, queued/running/succeeded/no_match/failed, result, model_version | 본인 상태만; raw result/모델 버전 서버 전용 |
 | mimic_source_items | job별 source snapshot. 2026-10-10부터 `post_item_id`·`category`를 추가했고 media 컬럼은 nullable(구 이미지 기반 결과 호환) | 서버 전용 |
 | mimic_candidate_items | job별 본인 garment·cutout·Storage version snapshot | 서버 전용 |
-| garment_embeddings | 옷당 1벡터·model_version. AI v1 결과에 임베딩이 있으면 초안에 보관한다. 옷을 확정할 때 해당 임베딩을 연결한다. 계정 삭제 시 CASCADE | 서버 전용 |
+| garment_embeddings | 옷당 1벡터·model_version. 따라입기 매칭 점수에 혼합하며 채우는 worker는 아직 없음. 계정 삭제 시 CASCADE | 서버 전용 |
 | storage_cleanup_queue | 삭제 후 지울 Storage 객체 경로 대기열(user_id 없음). 소비 worker 미구현 | 서버 전용 |
 | media_uploads | 프로필 이미지·OOTD 사진 업로드: purpose(avatar/ootd_photo), bucket, object_key, MIME·크기, verified_at, attached_at, deleted_at | 본인 조회, 쓰기는 RPC |
 | idempotency_keys | 중복 요청·응답 기록·만료 | 서버 |
 
-개발 DB는 대분류 7종과 대분류별 소분류 목록을 사용한다. `dress`에는 `mini_dress`와 `long_dress`를 쓸 수 있다. `accessory`에는 `hat`과 `scarf`가 있다. 분류 변경 이력은 [10월 9일 마이그레이션](../supabase/migrations/202610090002_garment_categories_six.sql)과 [12월 2일 마이그레이션](../supabase/migrations/20261202090002_garment_taxonomy_dress.sql)에서 확인한다.
+옷 카테고리는 유저플로우 6종 `outerwear`(아우터)·`top`(상의)·`bottom`(하의)·`shoes`(신발)·`bag`(가방)·`accessory`(액세서리)다(2026-10-09 사용자 결정, `202610090002`). `dress`·`other`는 제거했고 다른 값으로 옮기는 규칙은 정하지 않았다: 확정 옷이나 OOTD 스냅샷에 dress/other가 있으면 migration이 실패하고, 미확정 draft는 category를 비우고 AI 라벨을 `raw_prediction.ai_category`로만 남긴다. AI가 6종 밖 라벨을 주면 draft category는 null이고 사용자가 6종 중 하나를 고르기 전까지 확정(`invalid_category`)되지 않는다. 모자는 accessory 하위 세부분류로 처리할 수 있으나 하위 코드 목록은 팀 합의 전 고정하지 않는다. 기존 내부 색상/추구미 데이터는 유지하되 최신 CLO-005 화면 DTO에서는 제외한다.
 
 ## 코디 / 착장 / 게시물 분리
 
@@ -115,7 +67,7 @@ saved_outfits의 source_kind는 manual/recommendation/mimic이며 source_mimic_j
 
 세 RPC는 내부 열 노출을 피하려고 `void`를 반환한다. BFF는 RPC 성공 후 같은 사용자 JWT/RLS로 허용 필드만 다시 조회해 API 응답을 만든다. profile row lock의 단일 DB transaction 직렬화는 로컬 검증했지만, 실제 hosted PostgREST의 병렬 요청 순서와 재조회 실패 동작은 통합 테스트 전이다.
 
-G2 의류 수정·삭제도 `update_my_garment`, `delete_my_garment` RPC로 제한한다. 수정은 version row lock과 category/subcategory/memo/name presence flag를 사용한다. 검수에서 입력한 이름은 `garment_drafts.user_overrides.name`에 저장한다. 확정 시 `garments.attributes.name`에 보존한다. 기존 행의 이름 기본값은 API에서 null이다. 삭제는 `deleteGarment` scope의 idempotency replay를 garment 존재 확인보다 먼저 처리하고 batch row lock 뒤 garment를 soft-delete한다. cutout은 더 이상 참조되지 않을 때, source는 batch의 활성 garment가 없을 때 asset cleanup marker를 남긴다. DB 행은 이력 FK 때문에 물리 삭제하지 않으며 실제 Storage 객체 cleanup은 후속 worker가 필요하다.
+G2 의류 수정·삭제도 `update_my_garment`, `delete_my_garment` RPC로 제한한다. 수정은 version row lock과 category/subcategory/memo presence flag를 사용한다. 삭제는 `deleteGarment` scope의 idempotency replay를 garment 존재 확인보다 먼저 처리하고 batch row lock 뒤 garment를 soft-delete한다. cutout은 더 이상 참조되지 않을 때, source는 batch의 활성 garment가 없을 때 asset cleanup marker를 남긴다. DB 행은 이력 FK 때문에 물리 삭제하지 않으며 실제 Storage 객체 cleanup은 후속 worker가 필요하다.
 
 G3 등록은 `create_my_garment_batch`, `complete_my_garment_upload` RPC를 authenticated에만 허용한다. 생성 RPC는 canonical request hash와 idempotency row lock, 사용자별 awaiting_upload 상한을 적용하고 서버가 object key를 만든다. Storage INSERT/검증 SELECT 정책은 본인·source·미검증·미삭제·awaiting_upload·정확한 object key를 모두 만족해야 한다. 완료 RPC는 batch/asset row lock과 `storage.objects` owner·metadata를 재검증하여 `awaiting_upload→uploaded` 또는 invalid object의 `failed` 전이를 원자 처리한다. UPDATE·DELETE Storage 정책과 upsert는 허용하지 않는다.
 
@@ -139,7 +91,7 @@ G10(2026-10-10): ① `feed_post_items`로 포스트에 옷 1~10개를 연결하�
 
 ## 검증과 남은 작업
 
-`npm run test:schema`는 일회용 PGlite에 마이그레이션 27개를 적용한다. SQL 시험 파일 23개에서 소유권, 중복 요청, 작업 임대, 콜백 재전송, 비공개 데이터 접근을 확인한다. 인증과 파일 저장은 시험 대역을 사용한다.
+`npm run test:schema`가 migration 17개와 account/closet/ingestion/analysis/recommendation/outfit/feed/mimic/security/userflow_alignment·feed_links_mimic·ootd_multi_account·reco_weather_stats SQL assertions를 PGlite에서 실행한다. owner/RLS, 멱등성, Storage fence, queue lease, callback replay, visibility, safe projection을 로컬 검증한다.
 
 `fixtures/dev-seed.fixture.json`은 최종 taxonomy나 실제 사용자가 아닌 disposable-local 전용 metadata 계약이다. `npm run seed:validate`가 `fixture-*` 표시, 5개 placeholder, preference 합, 이미지 사용 허용 metadata, 자격증명 형태 부재를 검사하며 SQL·DB·네트워크를 사용하지 않는다. 실제 개발 Supabase Auth 사용자와 최종 taxonomy는 사용자·팀 승인 후 별도로 준비한다.
 

@@ -68,7 +68,7 @@ test('listGarments applies keyset pagination and returns only the safe signed pr
   assert.equal(typeof result.body.next_cursor, 'string');
   assert.deepEqual(result.body.items[0], {
     id: garmentId,
-    attributes: { category: 'top', subcategory: 'tee', name: null, note: 'fixture note', warmth: null },
+    attributes: { category: 'top', subcategory: 'tee', note: 'fixture note' },
     image: { url: `https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/sign/closet-private/${userId}/cutout.png?token=fixture`, expires_at: '2026-09-30T03:05:00.000Z' },
     version: 2, created_at: createdAt, updated_at: updatedAt,
     original_image: { url: `https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/sign/closet-private/${userId}/source.jpg?token=fixture`, expires_at: '2026-09-30T03:05:00.000Z' }
@@ -90,8 +90,7 @@ test('listGarments applies keyset pagination and returns only the safe signed pr
 
 test('list query and cursor validation fail before authentication', async () => {
   for (const query of [
-    { unknown: 'x' }, { limit: '0' }, { limit: '101' }, { limit: '1.5' }, { category: 'not-real' }, { category: 'onepiece' }, { category: 'other' },
-    { subcategory: 'tshirt' }, { category: 'top', subcategory: 'jeans' }, { category: 'dress', subcategory: 'tee' },
+    { unknown: 'x' }, { limit: '0' }, { limit: '101' }, { limit: '1.5' }, { category: 'not-real' }, { category: 'dress' }, { category: 'other' },
     { cursor: 'not-json' }, { category: ['top'] }
   ]) {
     const result = await invoke(createListHandler, { query, request: async () => assert.fail('network called') });
@@ -114,29 +113,25 @@ test('PATCH sends exact presence flags and rereads the safe DTO', async () => {
     calls.push({ url: String(url), options });
     if (String(url).includes('/auth/')) return response(200, { id: userId });
     if (String(url).includes('/rpc/update_my_garment')) return response(204);
-    return successFetch([], [garment(undefined, { category: 'bag', attributes: { subcategory: null, name: '재킷' }, memo: null, version: 3 })])(url, options);
+    return successFetch([], [garment(undefined, { category: 'bag', attributes: { subcategory: null }, memo: null, version: 3 })])(url, options);
   };
   const result = await invoke(createDetailHandler, { method: 'PATCH', query: { garmentId },
-    body: { expected_version: 2, attributes: { category: 'bag', subcategory: null, name: '재킷', note: null } }, request });
+    body: { expected_version: 2, attributes: { category: 'bag', subcategory: null, note: null } }, request });
   assert.equal(result.statusCode, 200);
   const rpc = calls.find(call => call.url.includes('/rpc/update_my_garment'));
   assert.deepEqual(JSON.parse(rpc.options.body), {
     p_garment_id: garmentId, p_expected_version: 2,
     p_set_category: true, p_category: 'bag', p_set_subcategory: true, p_subcategory: null,
-    p_set_name: true, p_name: '재킷', p_set_memo: true, p_memo: null, p_set_warmth: false, p_warmth: null
+    p_set_memo: true, p_memo: null
   });
   assert.equal(result.body.attributes.category, 'bag');
   assert.equal(result.body.attributes.note, null);
-  assert.equal(result.body.attributes.name, '재킷');
 });
 
 test('PATCH validates exact body and maps known RPC conflicts safely', async () => {
   for (const body of [
-    {}, { expected_version: 1, attributes: {} }, { expected_version: 1, attributes: { category: 'bad' } }, { expected_version: 1, attributes: { category: 'onepiece' } }, { expected_version: 1, attributes: { category: 'other' } },
-    { expected_version: 1, attributes: { subcategory: 'tee' } }, { expected_version: 1, attributes: { category: 'dress', subcategory: 'jeans' } },
-    { expected_version: 1, attributes: { warmth: 'hot' } }, { expected_version: 1, attributes: { warmth: 0.5 } },
+    {}, { expected_version: 1, attributes: {} }, { expected_version: 1, attributes: { category: 'bad' } }, { expected_version: 1, attributes: { category: 'dress' } }, { expected_version: 1, attributes: { category: 'other' } },
     { expected_version: 1, attributes: { note: 'x\u0000y' } },
-    { expected_version: 1, attributes: { name: '🧥'.repeat(41) } },
     { expected_version: 1, attributes: { subcategory: 'x'.repeat(81) } }
   ]) {
     const result = await invoke(createDetailHandler, { method: 'PATCH', query: { garmentId }, body,
@@ -185,47 +180,4 @@ test('asset item failures become null while whole Storage failures return a safe
   assert.equal(wholeFailure.statusCode, 503);
   assert.equal(wholeFailure.body.error.code, 'STORAGE_UNAVAILABLE');
   assert.equal(JSON.stringify(wholeFailure).includes('private'), false);
-});
-
-
-test('accessory subcategory filter binds pagination and rejects other categories', async () => {
- const calls=[];
- const request=successFetch(calls,[garment(garmentId,{category:'accessory',attributes:{subcategory:'hat'}}),garment(secondGarmentId,{category:'accessory',attributes:{subcategory:'hat'}})]);
- const first=await invoke(createListHandler,{request,query:{category:'accessory',subcategory:'hat',limit:'1'}});
- assert.equal(first.statusCode,200);assert.ok(first.body.next_cursor);
- const url=new URL(calls.find(c=>c.url.includes('/rest/v1/garments')).url);
- assert.equal(url.searchParams.get('attributes->>subcategory'),'eq.hat');
- const next=await invoke(createListHandler,{request,query:{category:'accessory',subcategory:'hat',limit:'1',cursor:first.body.next_cursor}});assert.equal(next.statusCode,200);
- for(const query of [{subcategory:'hat'},{category:'top',subcategory:'hat'},{category:'accessory',subcategory:'unknown'},{category:'accessory',subcategory:'belt',cursor:first.body.next_cursor}]) {
-  const r=await invoke(createListHandler,{request:()=>assert.fail('network'),query});assert.equal(r.statusCode,422);
- }
-});
-
-// 2026-12-02: dress 대분류, 모든 대분류의 소분류 필터, 사용자 따뜻함(warmth).
-test('dress garments, per-category subcategory filters and warmth round-trip', async () => {
-  const calls = [];
-  const rows = [garment(garmentId, { category: 'dress', attributes: { subcategory: 'mini_dress', user_warmth: 'thin', sleeve: 'short', warmth: 0.2 } })];
-  const listed = await invoke(createListHandler, { request: successFetch(calls, rows), query: { category: 'dress', subcategory: 'mini_dress' } });
-  assert.equal(listed.statusCode, 200);
-  assert.deepEqual(listed.body.items[0].attributes, { category: 'dress', subcategory: 'mini_dress', name: null, note: 'fixture note', warmth: 'thin' });
-  assert.equal(JSON.stringify(listed.body).includes('sleeve'), false, 'hidden AI attributes stay private');
-  const url = new URL(calls.find(call => call.url.includes('/rest/v1/garments')).url);
-  assert.equal(url.searchParams.get('attributes->>subcategory'), 'eq.mini_dress');
-  assert.equal(url.searchParams.get('category'), 'eq.dress');
-  const patchCalls = [];
-  const request = async (url, options) => {
-    patchCalls.push({ url: String(url), options });
-    if (String(url).includes('/auth/')) return response(200, { id: userId });
-    if (String(url).includes('/rpc/update_my_garment')) return response(204);
-    return successFetch([], [garment(undefined, { category: 'dress', attributes: { subcategory: 'long_dress', user_warmth: 'warm' }, version: 3 })])(url, options);
-  };
-  const patched = await invoke(createDetailHandler, { method: 'PATCH', query: { garmentId },
-    body: { expected_version: 2, attributes: { category: 'dress', subcategory: 'long_dress', warmth: 'warm' } }, request });
-  assert.equal(patched.statusCode, 200);
-  assert.equal(patched.body.attributes.warmth, 'warm');
-  const rpc = JSON.parse(patchCalls.find(call => call.url.includes('/rpc/update_my_garment')).options.body);
-  assert.equal(rpc.p_set_warmth, true); assert.equal(rpc.p_warmth, 'warm'); assert.equal(rpc.p_category, 'dress');
-  const cleared = await invoke(createDetailHandler, { method: 'PATCH', query: { garmentId },
-    body: { expected_version: 3, attributes: { warmth: null } }, request });
-  assert.equal(cleared.statusCode, 200);
 });

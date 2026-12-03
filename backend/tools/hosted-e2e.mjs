@@ -335,7 +335,7 @@ async function registerGarments(label, labels, { expectNoticeBlock = false, aest
         const size = Number((await sql(`select metadata->>'size' s from storage.objects where bucket_id='closet-private' and name=$1`, [item.mask_object_key]))[0]?.s);
         const asset = await sql(`insert into public.garment_assets(user_id,batch_id,kind,object_key,content_type,byte_size,verified_at)
           values($1,$2,'cutout',$3,'image/png',$4,now()) returning id`, [u.id, out.batchId, item.mask_object_key, size]);
-        const six = ['outerwear', 'top', 'bottom', 'dress', 'shoes', 'bag', 'accessory'].includes(item.attributes.category)
+        const six = ['outerwear', 'top', 'bottom', 'shoes', 'bag', 'accessory'].includes(item.attributes.category)
           ? item.attributes : { ...item.attributes, category: null, ai_category: item.attributes.category };
         const attrs = { ...six, client_item_key: item.client_item_key, bbox: item.bbox, confidence: item.confidence };
         await sql(`insert into public.garment_drafts(user_id,batch_id,job_id,item_index,asset_id,raw_prediction,model_version) values($1,$2,$3,$4,$5,$6::jsonb,'hosted-e2e-fake')`,

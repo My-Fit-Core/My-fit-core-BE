@@ -23,7 +23,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mafico-seed-'));
 const USERS = {
   new: { email: 'new@mafico.dev' },
   demo: { email: 'demo@mafico.dev', name: '데모 사용자', main: 'minimal', sub: ['casual'] },
-  friend: { email: 'friend@mafico.dev', name: '패션친구', main: 'casual', sub: ['y2k_vintage', 'street'] }
+  friend: { email: 'friend@mafico.dev', name: '패션친구', main: 'casual', sub: ['y2k', 'grunge'] }
 };
 
 async function ensureUser(email) {
@@ -129,7 +129,7 @@ const id = code => aesthetics.find(a => a.code === code).id;
     const byCat = Object.fromEntries(garments.map(g => [g.attributes.category, g.id]));
     const posts = [
       { look: ['#f2f2f2', '#2f4f7f', '#dfe8f0'], items: ['top', 'bottom', 'shoes'], caption: '가을 첫 출근룩, 청바지에 흰 티', aesthetic: 'casual', weather: 'clear', temp: 19, offset: -1 },
-      { look: ['#556b2f', '#222222', '#e8e0d0'], items: ['outerwear', 'bottom', 'bag', 'accessory'], caption: '바람 부는 날 카키 재킷', aesthetic: 'y2k_vintage', weather: 'wind', temp: 14, offset: 0 }
+      { look: ['#556b2f', '#222222', '#e8e0d0'], items: ['outerwear', 'bottom', 'bag', 'accessory'], caption: '바람 부는 날 카키 재킷', aesthetic: 'grunge', weather: 'wind', temp: 14, offset: 0 }
     ];
     for (const p of posts) {
       const photo = await ootdPhoto(call, p.look);

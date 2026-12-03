@@ -10,13 +10,13 @@ export const TPO_DESCRIPTIONS = Object.freeze({
   outdoor_active: '야외와 활동 상황'
 });
 
-async function readCatalog(table, select, env, request, requestId, order = 'code.asc') {
+async function readCatalog(table, select, env, request, requestId) {
   const base = projectUrl(env);
   if (!base) return { error: failure(503, 'SUPABASE_NOT_CONFIGURED', requestId) };
   const url = new URL(`/rest/v1/${table}`, base);
   url.searchParams.set('select', select);
   url.searchParams.set('active', 'eq.true');
-  url.searchParams.set('order', order);
+  url.searchParams.set('order', 'code.asc');
   let response;
   try {
     response = await request(url, {
@@ -41,17 +41,15 @@ async function readCatalog(table, select, env, request, requestId, order = 'code
 }
 
 export async function listAestheticsResponse(_req, { env, request = fetch, requestId }) {
-  // 2026-12-02: 7종. style_id(1~7)는 AI 추천 계약의 안정 번호다. 번호 순으로 보낸다(번호 없는 행은 뒤, 코드 순).
-  const result = await readCatalog('aesthetics', 'id,code,label,active,style_id', env, request, requestId, 'style_id.asc.nullslast,code.asc');
+  const result = await readCatalog('aesthetics', 'id,code,label,active', env, request, requestId);
   if (result.error) return result.error;
   const items = [];
   for (const row of result.data) {
     if (!row || !UUID.test(row.id) || typeof row.code !== 'string' || !row.code ||
-        typeof row.label !== 'string' || !row.label || row.active !== true ||
-        !(row.style_id === null || row.style_id === undefined || (Number.isInteger(row.style_id) && row.style_id >= 1 && row.style_id <= 7))) {
+        typeof row.label !== 'string' || !row.label || row.active !== true) {
       return failure(503, 'SUPABASE_UNAVAILABLE', requestId, true);
     }
-    items.push({ id: row.id, code: row.code, display_name: row.label, active: true, style_id: row.style_id ?? null });
+    items.push({ id: row.id, code: row.code, display_name: row.label, active: true });
   }
   return { status: 200, headers: baseHeaders(requestId), body: { items } };
 }

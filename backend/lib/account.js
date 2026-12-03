@@ -1,11 +1,10 @@
-import { validLinks } from './settings.js';
 import { baseHeaders, failure } from './errors.js';
 import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { authenticatedUser, readProfile } from './profile.js';
 import { createInternalClient } from './supabase-internal.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PROFILE_PATCH_FIELDS = new Set(['display_name', 'timezone', 'avatar_upload_id', 'ai_notice_accepted', 'training_consent', 'sns_links']);
+const PROFILE_PATCH_FIELDS = new Set(['display_name', 'timezone', 'avatar_upload_id', 'ai_notice_accepted', 'training_consent']);
 
 function validation(requestId, code = 'VALIDATION_ERROR') {
   return failure(422, code, requestId);
@@ -25,7 +24,6 @@ export async function updateProfileResponse(req, dependencies) {
   if (!hasOnlyKeys(body, PROFILE_PATCH_FIELDS) || Object.keys(body).length === 0) {
     return validation(dependencies.requestId);
   }
-  if (Object.hasOwn(body, 'sns_links') && !validLinks(body.sns_links)) return validation(dependencies.requestId);
   const setDisplayName = Object.hasOwn(body, 'display_name');
   const setTimezone = Object.hasOwn(body, 'timezone');
   const setAvatar = Object.hasOwn(body, 'avatar_upload_id');
@@ -47,7 +45,6 @@ export async function updateProfileResponse(req, dependencies) {
   const auth = await authenticatedUser(req, dependencies);
   if (auth.error) return auth.error;
   const write = await auth.client.rpc('update_my_profile_settings', {
-    p_sns_links: body.sns_links ?? null,
     p_set_display_name: setDisplayName,
     p_display_name: setDisplayName ? body.display_name : null,
     p_set_timezone: setTimezone,

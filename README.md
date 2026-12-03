@@ -1,12 +1,10 @@
 # MAFICO(MyFit:Core) · 마피코
 
-[앱에서 흐름 보기](https://mafico-demo.vercel.app/) · [기능별 API 명세](spec/API.md) · [도면 19개](deliverables/visuals/share/README.md) · [팀 명세](spec/README.md)
+[팀 명세](spec/README.md) · [기능별 API](spec/API.md) · [도면 19개](spec/diagrams/README.md) · [데모 열기](https://mafico-demo.vercel.app/)
 
-[![데모의 기능 지도. 옷 등록에서 사진 업로드, 분석 작업 조회, 검수와 저장으로 이어진다.](spec/assets/demo-feature-map.png)](https://mafico-demo.vercel.app/)
+[![옷 등록, 분석 작업 조회, 검수와 저장으로 이어지는 팀 데모의 기능 지도](spec/assets/demo-feature-map.png)](https://mafico-demo.vercel.app/)
 
-팀 데모의 **기능 흐름** 화면이다. 그림을 누르면 앱이 열린다. 앱에서 기능을 선택하면 화면에 대응하는 호출을 볼 수 있다. 구매 상품을 브라우저 옷장에 저장하는 흐름은 데모 실험이다.
-
-> **작성 규칙.** 문서, 답변, 정리, 이슈, PR, 커밋 메시지는 모두 한국어로 쓴다. ASD-STE100의 작성 원칙을 적용한다. 짧은 능동문을 쓴다. 한 문장에 한 가지 내용을 담는다. 같은 개념에는 같은 용어를 쓴다. 규칙의 정본은 [CLAUDE.md](CLAUDE.md)다.
+**12월 2일 개발 계약**에는 사용자 API 65개와 내부 콜백 2개가 있다. 기능별 API 표와 도면은 이 계약을 설명한다. 이 브랜치에서 구현한 경로는 [main의 OpenAPI](backend/docs/openapi.yaml)에서 확인한다.
 
 실제 보유한 옷을 간편하게 등록하고, 날씨와 취향에 맞는 코디 추천·착용 기록·소셜 영감을 연결하는 AI 패션 서비스입니다.
 
@@ -21,7 +19,7 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 
 ## 핵심 사용자 흐름
 
-1. 카카오 로그인 후 추구미(메인 1 + 보조 0~2)를 직접 고릅니다. 사진 진단은 이미지와 산식을 준비 중입니다.
+1. 카카오 로그인 후 추구미(메인 1 + 보조 0~2)를 직접 고르거나 무드보드 탐색으로 찾습니다.
 2. 여러 의류를 한 번에 촬영·업로드하고 AI 분할·분류 결과를 확인합니다.
 3. 날씨와 추구미를 반영한 보유 의류 코디를 추천받습니다.
 4. 코디를 보관하거나 오늘의 착장으로 기록합니다.
@@ -31,20 +29,20 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 
 | 영역 | 기능 |
 |---|---|
-| 계정·온보딩 | 카카오 로그인, 개발 카탈로그 7종 중 메인 1개와 보조 0~2개 선택, 사진 진단은 이미지·산식 대기, 원샷 등록 안내 |
+| 계정·온보딩 | 카카오 로그인, 추구미 5종(페미닌·Y2K·미니멀·그런지·캐주얼) 중 메인 1 + 보조 0~2, 무드보드 탐색, 원샷 등록 안내 |
 | 옷장 | 다중 의류 업로드, 분할·누끼·카테고리 확인, 수정·삭제 |
 | 추천 | 위치 기반 날씨와 추구미를 반영한 보유 의류 코디 |
-| 코디·OOTD | 폴더로 묶는 코디 보관(스타일믹스), 오늘 입기, 월별 착용 기록(캘린더)과 통계 |
-| 피드 | 코디 게시, 이미지 검증, 날씨 7종·추구미 필터, 좋아요·폴더 저장, 내 게시물·좋아요 모아보기 |
+| 코디·OOTD | 날짜 없는 코디 보관, 오늘 입기, 월별 착용 기록과 통계 |
+| 피드 | 코디 게시, 이미지 검증, 좋아요, 내 게시물·좋아요 모아보기 |
 | Styling Mimic | 타인의 공개 코디를 내 보유 의류와 매칭 |
 
 ## 시스템 구성
 
 | 파트 | 책임 | 현재 상태 |
 |---|---|---|
-| Product/Design | 기능명세, 유저플로우, 화면·정책 결정 | 디자인팀 Figma 최종본(2026-11-11 확인), 일부 화면 디자인팀 확인 대기 |
-| Frontend | 모바일 앱, Supabase 로그인, API 연동과 사용자 경험 | 제품은 [React 저장소](https://github.com/My-Fit-Core/My-Fit-Core-Front)에서 개발한다. Flutter 데모는 웹과 Android APK로 시험한다. |
-| Backend | API, DB/RLS, Storage, 작업 상태와 외부 연동 경계 | 이 개발판의 사용자 API 65개와 내부 콜백 2개를 로컬에서 검증했다. |
+| Product/Design | 기능명세, 유저플로우, 화면·정책 결정 | Canva 유저플로우 확정(2026-10-09), 일부 정책 미결 |
+| Frontend | 모바일 앱, Supabase 로그인, API 연동과 사용자 경험 | 제품 프론트엔드 구조는 팀이 추가 예정 |
+| Backend | API, DB/RLS, Storage, 작업 상태와 외부 연동 경계 | 제품 API 53개 모두 로컬 구현 |
 | AI | 의류 분할·분류, 추천 보조, Styling Mimic worker | 인터페이스 설계, 실제 worker·모델 통합 미검증 |
 | Infrastructure | Supabase, Vercel, 날씨 provider | 로컬 계약 검증 완료, hosted E2E 미검증 |
 
@@ -58,32 +56,27 @@ MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 �
 
 | 주제 | 정본 |
 |---|---|
-| 개발 계약과 검증 범위 | [팀 명세 개정 결과](backend/worklogs/2026-12-02_팀명세_개정_PLAN.md) |
+| 최신 현황 | [시각자료·백엔드 현황 리포트 (2026-10-09)](deliverables/visuals/REPORT_2026-10-09.md) |
 | 세션 인계 | [SESSION_HANDOFF](backend/worklogs/SESSION_HANDOFF.md) |
-| API 명세와 도면 | [GitHub용 API 표](spec/API.md) · [기능별 도면](deliverables/visuals/share/README.md) |
 | 제품 요구사항 | [PRD](backend/docs/product/PRD.md) |
 | 통합 로드맵 | [ROADMAP](backend/docs/product/ROADMAP.md) |
-| 유저플로우 | [USER_FLOWS](backend/docs/design/USER_FLOWS.md) — 디자인팀 Figma 최종본(디자인 ~11/5, 와이어프레임 ~11/18) 텍스트 정리, 2026-11-13 |
-| 화면 명세·화면 ID | [SCREENS](backend/docs/design/SCREENS.md) — 화면별 Figma 노드·기능·API·출처(와이어프레임/디자인/추가) |
-| 디자인 시스템 | [DESIGN_REFERENCE](backend/docs/design/DESIGN_REFERENCE.md) — Figma 디자인 시스템(색·글자·컴포넌트·아이콘)과 데모 코드 대응, 2026-11-23 |
+| 유저플로우 | [USER_FLOWS](backend/docs/design/USER_FLOWS.md) — [Canva 원본](https://www.canva.com/design/DAHW1gVlGD4/2IqavaVEc6wZIxsb_uNvGA/view) 텍스트 정리 |
 | 전체 아키텍처 | [ARCHITECTURE](deliverables/visuals/ARCHITECTURE.md) |
 | 기능맵 | [FEATURE_MAP](deliverables/visuals/FEATURE_MAP.md) |
 | ERD | [ERD](deliverables/visuals/ERD.md) — migration에서 자동 생성 |
 | API 설계 | [API_DESIGN](backend/docs/API_DESIGN.md) |
 | API 계약 | [OpenAPI](backend/docs/openapi.yaml) |
 | DB 설계 | [DB_DESIGN](backend/docs/DB_DESIGN.md) |
-| DB 스키마 | [`backend/supabase/migrations/`](backend/supabase/migrations/) — 이 개발판의 마이그레이션 27개, public 테이블 35개 |
+| DB 스키마 | [`backend/supabase/migrations/`](backend/supabase/migrations/) — migration 17개, public 테이블 28개 |
 | AI 아키텍처 | [AI_ARCHITECTURE](backend/docs/AI_ARCHITECTURE.md) |
-| 모바일 등록 시험 | [GPU 없이 검수와 저장 확인](https://github.com/My-Fit-Core/My-fit-core-BE/issues/6) |
-| 인프라(AWS·학과 서버·AI 서빙 위치) | [INFRASTRUCTURE](backend/docs/INFRASTRUCTURE.md) |
 | 백엔드 개발·배포 | [백엔드 README](backend/README.md) |
 | 작업 규칙(사람·AI 공통) | [CLAUDE.md](CLAUDE.md) |
 
-유저플로우와 화면은 디자인팀 Figma 최종본이 기준이며 `backend/docs/design/USER_FLOWS.md`와 `SCREENS.md`가 그 텍스트 정리입니다(2026-11-13). 이전 Canva 판 등 구판은 `backend/docs/design/old/`에 있습니다. 아키텍처·기능맵·ERD는 실제 migration과 OpenAPI를 기준으로 다시 그린 `deliverables/visuals/` 판이 최신이며, `backend/docs/`의 같은 이름 문서는 이전 설계 근거로 남아 있습니다.
+유저플로우는 PM 겸 프론트가 작성한 Canva가 정본이며 `backend/docs/design/USER_FLOWS.md`가 그 텍스트 정리입니다. 구판은 같은 위치의 `old/` 폴더에 있습니다. 아키텍처·기능맵·ERD는 실제 migration과 OpenAPI를 기준으로 다시 그린 `deliverables/visuals/` 판이 최신이며, `backend/docs/`의 같은 이름 문서는 이전 설계 근거로 남아 있습니다.
 
 ## 아직 결정이 필요한 항목
 
-2026-10-10 설계 보드 결정 중 **(PM 협의)** 표시 항목(하루 OOTD 여러 건, 따라입기 등급, 홈 Chip 0~2, TPO 제외, 지역 직접 선택, 당시 원피스 분류 등)과 플로우에 추가를 요청할 화면은 [PM 협의 안건](backend/worklogs/2026-10-10_PM_협의안건.md) 한 곳에 모아 두었습니다. 12월 2일 개발판은 원피스를 지원합니다. 현재 미결 항목은 [개정 결과](backend/worklogs/2026-12-02_팀명세_개정_PLAN.md)에 있습니다. 결정 원문은 [의사결정 기록](backend/records/decisions/DECISIONS.md)에 있습니다.
+2026-10-10 설계 보드 결정 중 **(PM 협의)** 표시 항목(하루 OOTD 여러 건, 따라입기 등급, 홈 Chip 0~2, TPO 제외, 지역 직접 선택, 원피스 등)과 플로우에 추가를 요청할 화면은 [PM 협의 안건](backend/worklogs/2026-10-10_PM_협의안건.md) 한 곳에 모아 두었습니다. 그 외 미결은 실제 AI worker와 모델 평가·배포 방식입니다. 결정 원문은 [의사결정 기록](backend/records/decisions/DECISIONS.md)에 있습니다.
 
 2026-10-09·10-10에 결정된 항목: 옷 카테고리는 유저플로우 6종, FCM 푸시는 MVP 제외, 앱스토어 없이 웹페이지에서 설치 파일 배포, 신고·차단은 스토어 등록 시점에 추가, 회원 탈퇴 시 전부 삭제, 외부 AI 전송 고지(필수)와 사진 학습 동의(선택, 기본 꺼짐).
 

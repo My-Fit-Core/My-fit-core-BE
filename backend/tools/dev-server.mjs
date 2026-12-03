@@ -11,12 +11,11 @@ const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filt
   .map(part => part.trim().split(/\s+/)).map(([k, v]) => [k, v ?? 'true']));
 const port = Number(args.port ?? 3000);
 const origins = (args.origin ?? 'http://localhost:5173').split(',');
-const local = Object.hasOwn(args, 'local');
-let weatherMode = args.weather ?? (local ? 'fake' : 'kma');
+let weatherMode = args.weather ?? 'kma';
 
 const apiRoot = fileURLToPath(new URL('../api/', import.meta.url));
 const workerModeFile = fileURLToPath(new URL('.fake-worker-mode', import.meta.url));
-const demo = await loadDemoEnv({ local });
+const demo = await loadDemoEnv();
 // 날씨: kma(기본) = 백엔드 lib의 내장 KMA(WEATHER_PROVIDER=kma, 10-11 수정분).
 // fake/down = 이 서버의 가상 어댑터로 고정 날씨·장애를 재현한다(시연용). /__demo/weather?mode= 로 실행 중 전환.
 const WEATHER_ADAPTER = 'https://weather-adapter.demo.invalid/current';
@@ -96,12 +95,11 @@ const server = http.createServer(async (req, res) => {
   res.status = code => { res.statusCode = code; return res; };
   res.json = body => { if (!res.getHeader('content-type')) res.setHeader('content-type', 'application/json; charset=utf-8'); res.end(JSON.stringify(body)); return res; };
   // 데모 제어: 날씨 장애 재현 등(로컬 전용)
-  // 가짜 AI worker 모드(success|partial|fail|overlap [items] [labels]) — fake-ai-worker가 이 파일을 매 job마다 읽는다.
-  // overlap = 겹침 반려(GARMENTS_OVERLAP, 이슈 #11). 예: /__demo/worker-mode?mode=overlap
+  // 가짜 AI worker 모드(success|partial|fail [items] [labels]) — fake-ai-worker가 이 파일을 매 job마다 읽는다.
   if (url.pathname === '/__demo/worker-mode') {
     res.setHeader('Access-Control-Allow-Origin', origins[0]);
     const mode = url.searchParams.get('mode');
-    if (mode && /^(success|partial|fail|overlap)( [1-6])?( [a-z,]+)?$/.test(mode)) fs.writeFileSync(workerModeFile, mode);
+    if (mode && /^(success|partial|fail)( [1-6])?( [a-z,]+)?$/.test(mode)) fs.writeFileSync(workerModeFile, mode);
     let current = 'success 3'; try { current = fs.readFileSync(workerModeFile, 'utf8').trim(); } catch { /* 기본값 */ }
     return res.status(200).json({ mode: current });
   }
@@ -127,4 +125,4 @@ const server = http.createServer(async (req, res) => {
     console.log(`${req.method} ${url.pathname} → ${res.statusCode} (${Date.now() - started}ms)`);
   }
 });
-server.listen(port, local ? '127.0.0.1' : undefined, () => console.log(`MAFICO dev server http://localhost:${port}  routes=${routes.length}  origin=${origins.join(',')}  weather=${weatherMode}`));
+server.listen(port, () => console.log(`MAFICO dev server http://localhost:${port}  routes=${routes.length}  origin=${origins.join(',')}  weather=${weatherMode}`));

@@ -17,7 +17,7 @@ const bottomAssetId = '99999999-9999-4999-8999-999999999999';
 const env = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'publishable-test' };
 const savedRow = { id: savedId, title: 'Office', note: null, source_recommendation_id: null, version: 1, created_at: '2026-10-01T01:00:00.000Z' };
 const ootdRow = { id: ootdId, worn_on: '2026-10-01', saved_outfit_id: savedId, outfit_id: null, wear_status: 'worn', note: null,
-  rating: 5, weather_snapshot_id: null, weather_tag: null, aesthetic_id: null, version: 1, created_at: '2026-10-01T02:00:00.000Z', visibility: 'private', photo_object_key: null,
+  rating: 5, weather_snapshot_id: null, version: 1, created_at: '2026-10-01T02:00:00.000Z', visibility: 'private', photo_object_key: null,
   item_snapshot: [{ garment_id: topId, category: 'top', unavailable: false }, { garment_id: bottomId, category: 'bottom', unavailable: false }] };
 
 function response(status, body, headers = {}) { return { status, headers: { get: name => headers[name.toLowerCase()] ?? null }, async json() { return body; } }; }

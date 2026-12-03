@@ -2,7 +2,7 @@
 
 > 스키마에서 추출한 최신·정확한 판은 [`deliverables/visuals/ERD.md`](../../deliverables/visuals/ERD.md)입니다.
 
-아래 도식은 G8 당시 관계를 설명한다. 현재 테이블과 외래 키는 위 자동 생성 ERD에서 확인한다.
+실제 SQL의 핵심 관계. auth.users/storage 객체는 외부 플랫폼 영역이며 총 public 테이블 24개다. G8의 immutable source/candidate snapshot 관계를 포함한다.
 
 ```mermaid
 erDiagram

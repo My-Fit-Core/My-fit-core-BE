@@ -12,26 +12,6 @@ const plan = [
   { name: 'me', path: '/api/v1/me', auth: true, expected: 200 }
 ];
 
-// The R7 profile is optional so an older preview can still run the original checks.
-const checkR7 = args.includes('--r7');
-if (checkR7) {
-  plan.push(
-    { name: 'folders', path: '/api/v1/outfit-folders', auth: true, expected: 200 },
-    { name: 'notification-settings', path: '/api/v1/me/notification-settings', auth: true, expected: 200 }
-  );
-}
-
-async function validR7Body(name, response) {
-  if (!['me', 'folders', 'notification-settings'].includes(name)) return true;
-  const body = await response.json();
-  if (name === 'me') return typeof body?.onboarding_completed === 'boolean';
-  if (name === 'folders') return Array.isArray(body?.items) &&
-    body.items.every(folder => typeof folder?.id === 'string' && typeof folder.name === 'string');
-  return Number.isInteger(body?.version) && body.version >= 1 &&
-    typeof body.outfit_reminder?.enabled === 'boolean' &&
-    /^([01]\d|2[0-3]):(00|15|30|45)$/.test(body.outfit_reminder.time);
-}
-
 if (!execute) {
   console.log(JSON.stringify({
     mode: 'dry-run',
@@ -73,14 +53,7 @@ for (const check of plan) {
     failed = true;
     continue;
   }
-  let ok = response.status === check.expected;
-  if (ok && checkR7) {
-    try {
-      ok = await validR7Body(check.name, response);
-    } catch {
-      ok = false;
-    }
-  }
+  const ok = response.status === check.expected;
   console.log(JSON.stringify({ check: check.name, ok, status: response.status, request_id_present: response.headers.has('x-request-id') }));
   if (!ok) failed = true;
 }

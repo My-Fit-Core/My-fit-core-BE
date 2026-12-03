@@ -21,7 +21,7 @@ const linkId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const env = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'publishable-test',
   SUPABASE_SECRET_KEY: 'service-role-secret-key-for-tests' };
 const rawPost = { id: postId, author: { id: authorId, display_name: 'A' }, caption: 'look', aesthetic_id: aestheticId,
-  weather_code: 'unknown', weather_tag: null, temperature_c: null, visibility: 'public', saved_by_me: false, liked_by_me: false, like_count: 2,
+  weather_code: 'unknown', temperature_c: null, visibility: 'public', liked_by_me: false, like_count: 2,
   created_at: '2026-10-01T03:00:00.000Z', media: [{ bucket_id: 'feed-private', object_key: objectKey, position: 0 }],
   linked_items: [{ id: linkId, position: 0, category: 'top' }] };
 const privatePost = { ...rawPost, author: { id: userId, display_name: null }, visibility: 'private', media: [] };
@@ -51,10 +51,10 @@ test('public feed uses bound keyset pagination and never exposes raw feed paths'
   const request = async url => auth(url) ?? projection(url) ?? sign(url) ??
     (String(url).includes('/rest/v1/feed_posts') ? response(200, [{ id: postId, created_at: rawPost.created_at },
       { id: second, created_at: '2026-10-01T02:00:00.000Z' }]) : assert.fail(`unexpected ${url}`));
-  const page = await invoke(feedCollection, request, { query: { limit: '1', weather_tag: 'hot' } });
+  const page = await invoke(feedCollection, request, { query: { limit: '1', weather_code: 'unknown' } });
   assert.equal(page.statusCode, 200); assert.equal(page.body.items.length, 1); assert.equal(typeof page.body.next_cursor, 'string');
   assert.equal(JSON.stringify(page.body).includes('object_key'), false); assert.match(page.body.items[0].media[0].url, /token=read-token/);
-  const rebound = await invoke(feedCollection, async () => assert.fail('network'), { query: { limit: '1', weather_tag: 'rain', cursor: page.body.next_cursor } });
+  const rebound = await invoke(feedCollection, async () => assert.fail('network'), { query: { limit: '1', weather_code: 'rain', cursor: page.body.next_cursor } });
   assert.equal(rebound.statusCode, 400);
 });
 
@@ -120,8 +120,7 @@ test('invalid uploaded bytes persist completion outcome and return 422 without p
 test('like and unlike are bodyless 204 and archive/list projections stay visibility-gated', async () => {
   const request = async (url) => { const value = String(url); const a = auth(url); if (a) return a;
     if (value.includes('/rpc/like_my_feed_post') || value.includes('/rpc/unlike_my_feed_post')) return response(204, null);
-    if (value.includes('/rpc/get_my_post_states')) return response(200, [{ post_id: postId, status: 'available' }]);
-    if (value.includes('/rpc/get_my_archive')) return response(200, [{ post_id: postId, created_at: rawPost.created_at }]);
+    if (value.includes('/rpc/project_my_visible_likes')) return response(200, [{ post_id: postId, created_at: rawPost.created_at }]);
     if (value.includes('/rest/v1/feed_posts')) return response(200, [{ id: postId, created_at: rawPost.created_at }]);
     return projection(url) ?? sign(url) ?? assert.fail(`unexpected ${value}`); };
   for (const method of ['PUT', 'DELETE']) {
@@ -130,8 +129,26 @@ test('like and unlike are bodyless 204 and archive/list projections stay visibil
   }
   const liked = await invoke(likedPosts, request); const mine = await invoke(myPosts, request);
   assert.equal(liked.statusCode, 200); assert.equal(mine.statusCode, 200); assert.equal(liked.body.items[0].id, postId);
-  assert.equal(liked.body.items[0].post_id, postId); assert.equal(liked.body.items[0].status, 'available');
-  assert.equal(liked.body.items[0].saved_by_me, false); assert.equal('post' in liked.body.items[0], false);
+});
+
+test('feed weather accepts wind for create, filter and projection; unknown codes fail before network', async () => {
+  const windPost = { ...privatePost, weather_code: 'wind' };
+  const calls = [];
+  const request = async (url, options = {}) => { const value = String(url); const a = auth(url); if (a) return a;
+    if (value.includes('/rpc/project_feed_posts')) return response(200, [windPost]);
+    if (value.includes('/rpc/create_my_feed_post')) { calls.push(JSON.parse(options.body)); return response(200, { post_id: postId }); }
+    if (value.includes('/rest/v1/feed_posts')) { calls.push(new URL(value).searchParams.getAll('weather_code')); return response(200, [{ id: postId, created_at: rawPost.created_at }]); }
+    assert.fail(`unexpected ${value}`); };
+  const created = await invoke(feedCollection, request, { method: 'POST', headers: { 'idempotency-key': 'feed-wind-one' },
+    body: { caption: 'windy', aesthetic_id: aestheticId, weather_code: 'wind', temperature_c: 12, visibility: 'private', garment_ids: [garmentId] } });
+  assert.equal(created.statusCode, 201); assert.equal(calls[0].p_weather_code, 'wind'); assert.equal(created.body.weather_code, 'wind');
+  const page = await invoke(feedCollection, request, { query: { weather_code: 'wind' } });
+  assert.equal(page.statusCode, 200); assert.deepEqual(calls[1], ['eq.wind']);
+  for (const options of [{ method: 'POST', headers: { 'idempotency-key': 'feed-storm-one' }, body: { caption: 'x', aesthetic_id: aestheticId, weather_code: 'storm', visibility: 'private', garment_ids: [garmentId] } },
+    { query: { weather_code: 'storm' } }]) {
+    const rejected = await invoke(feedCollection, async () => assert.fail('network'), options);
+    assert.ok([400, 422].includes(rejected.statusCode));
+  }
 });
 
 test('linked items: >=1 own item required, OOTD import may omit them, edits never empty, projection hides closet ids', async () => {
@@ -163,63 +180,9 @@ test('linked items: >=1 own item required, OOTD import may omit them, edits neve
       headers: { 'idempotency-key': 'feed-link-err' }, body: { ...base, garment_ids: [garmentId] } });
     assert.equal(result.statusCode, status); assert.equal(result.body.error.code, code);
   }
-  for (const linked_items of [undefined, [{ id: linkId, position: 0, category: 'other' }], [{ id: linkId, position: 10, category: 'top' }]]) {
+  for (const linked_items of [undefined, [{ id: linkId, position: 0, category: 'dress' }], [{ id: linkId, position: 10, category: 'top' }]]) {
     const bad = { ...privatePost, linked_items }; if (linked_items === undefined) delete bad.linked_items;
     const result = await invoke(feedItem, async url => auth(url) ?? (String(url).includes('/rest/v1/feed_posts') ? response(200, [{ id: postId }]) : response(200, [bad])), { query: { postId } });
     assert.equal(result.statusCode, 500);
   }
-});
-
-
-test('v0.5 feed tags accept seven labels, bind filters, preserve legacy response and reject old requests', async () => {
-  for (const tag of ['hot', 'rain', 'cloudy', 'clear', 'cold', 'humid', 'snow']) {
-    let args; let filter;
-    const request = async (url, options = {}) => auth(url) ??
-      (String(url).includes('/rpc/create_my_feed_post') ? (args = JSON.parse(options.body), response(200, { post_id: postId })) :
-       String(url).includes('/rpc/project_feed_posts') ? response(200, [{ ...privatePost, weather_tag: tag, weather_code: 'wind' }]) :
-       String(url).includes('/rest/v1/feed_posts') ? (filter = new URL(url).searchParams.get('weather_tag'), response(200, [{ id: postId, created_at: rawPost.created_at }])) : assert.fail(String(url)));
-    const created = await invoke(feedCollection, request, { method: 'POST', headers: { 'idempotency-key': 'tag-create-test' },
-      body: { caption: 'x', aesthetic_id: aestheticId, visibility: 'private', garment_ids: [garmentId], weather_tag: tag } });
-    assert.equal(created.statusCode, 201); assert.equal(args.p_weather_tag, tag); assert.equal(args.p_has_weather_tag, true);
-    assert.equal(created.body.weather_tag, tag); assert.equal(created.body.weather_code, 'wind');
-    const page = await invoke(feedCollection, request, { query: { weather_tag: tag } });
-    assert.equal(page.statusCode, 200); assert.equal(filter, `eq.${tag}`);
-  }
-  for (const query of [{ weather_code: 'clear' }, { temperature_min: '1' }, { temperature_max: '30' }]) {
-    const result = await invoke(feedCollection, async () => assert.fail('network'), { query });
-    assert.equal(result.statusCode, 422); assert.equal(result.body.error.code, 'UNSUPPORTED_FIELD');
-  }
-  for (const method of ['POST', 'PATCH']) {
-    const result = await invoke(method === 'POST' ? feedCollection : feedItem, async () => assert.fail('network'),
-      { method, query: { postId }, body: { weather_code: 'wind' } });
-    assert.equal(result.statusCode, 422); assert.equal(result.body.error.code, 'UNSUPPORTED_FIELD');
-  }
-  for (const weather_tag of ['wind', 'unknown', [], 1]) {
-    const result = await invoke(feedItem, async () => assert.fail('network'), { method: 'PATCH', query: { postId }, body: { weather_tag } });
-    assert.equal(result.statusCode, 422);
-  }
-});
-
-test('v0.5 feed source copy passes presence flags and refuses explicit null aesthetic', async () => {
-  const calls = [];
-  const request = async (url, options = {}) => auth(url) ??
-    (String(url).includes('/rpc/create_my_feed_post') || String(url).includes('/rpc/update_my_feed_post')
-      ? (calls.push(JSON.parse(options.body)), response(200, { post_id: postId })) : projection(url, privatePost));
-  const base = { source_ootd_id: mediaId, caption: 'source', visibility: 'private' };
-  for (const extra of [{}, { weather_tag: null }, { weather_tag: 'hot', aesthetic_id: aestheticId }]) {
-    const result = await invoke(feedCollection, request, { method: 'POST', headers: { 'idempotency-key': 'source-copy-test' }, body: { ...base, ...extra } });
-    assert.equal(result.statusCode, 201);
-  }
-  assert.equal(calls[0].p_has_weather_tag, false); assert.equal(calls[0].p_has_aesthetic_id, false);
-  assert.equal(calls[1].p_has_weather_tag, true); assert.equal(calls[1].p_weather_tag, null);
-  assert.equal(calls[2].p_has_aesthetic_id, true); assert.equal(calls[2].p_aesthetic_id, aestheticId);
-  const cleared = await invoke(feedItem, request, { method: 'PATCH', query: { postId }, body: { weather_tag: null } });
-  assert.equal(cleared.statusCode, 200); assert.equal(calls[3].p_has_weather_tag, true); assert.equal(calls[3].p_weather_tag, null);
-  for (const body of [{ ...base, aesthetic_id: null }, { source_ootd_id: mediaId }, { ...base, visibility: 'public' }]) {
-    const result = await invoke(feedCollection, async () => assert.fail('network'), { method: 'POST', body, headers: { 'idempotency-key': 'source-bad-test' } });
-    assert.equal(result.statusCode, 422);
-  }
-  const missingSourceAesthetic = await invoke(feedCollection, async url => auth(url) ?? response(400, { code: '22023', message: 'invalid_feed_post' }),
-    { method: 'POST', body: base, headers: { 'idempotency-key': 'source-null-test' } });
-  assert.equal(missingSourceAesthetic.statusCode, 422);
 });

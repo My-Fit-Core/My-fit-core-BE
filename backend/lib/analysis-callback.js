@@ -1,32 +1,29 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { baseHeaders, failure } from './errors.js';
 import { callbackSecret, createInternalClient } from './supabase-internal.js';
-import { categorySet } from './taxonomy.js';
-import { isOverlapRejection, parseOverlaps } from './analysis-overlaps.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEYS = new Set(['event_id', 'attempt', 'status', 'model_versions', 'items', 'errors', 'job_id', 'lease_token']);
-// 선택 키: overlaps(겹침 반려, 2026-12-02 이슈 #11). 다른 키는 그대로 정확히 8개여야 한다.
-const OPTIONAL_KEYS = new Set([...KEYS, 'overlaps']);
 const ITEM_KEYS = new Set(['client_item_key', 'bbox', 'mask_object_key', 'attributes', 'confidence', 'item_index']);
 const ATTRIBUTE_KEYS = new Set(['category', 'color_hex', 'pattern', 'formality', 'activity', 'warmth', 'aesthetic_scores']);
 const ERROR_KEYS = new Set(['code', 'message', 'client_item_key']);
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+// 2026-10-09 user decision: the user flow's six categories (아우터·상의·하의·신발·가방·액세서리).
+const CATEGORIES = new Set(['outerwear', 'top', 'bottom', 'shoes', 'bag', 'accessory']);
 const CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BODY = 262144;
 
 function only(value, keys) { return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => keys.has(key)); }
-export async function rawBody(req, supplied, maxBody = MAX_BODY) {
+async function rawBody(req, supplied) {
   if (supplied !== undefined) return Buffer.isBuffer(supplied) ? supplied : Buffer.from(supplied);
   const chunks = []; let length = 0;
   for await (const chunk of req) {
     const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk); length += value.length;
-    if (length > maxBody) return null; chunks.push(value);
+    if (length > MAX_BODY) return null; chunks.push(value);
   }
   return Buffer.concat(chunks);
 }
 function validAttributes(value) {
-  // Any AI label is accepted here; labels outside the seven are moved aside by sixCategoryAttributes.
+  // Any AI label is accepted here; labels outside the six are moved aside by sixCategoryAttributes.
   if (!only(value, ATTRIBUTE_KEYS) || typeof value.category !== 'string' ||
       [...value.category].length < 1 || [...value.category].length > 40 || /[\u0000-\u001f\u007f]/.test(value.category)) return false;
   if (value.color_hex !== undefined && value.color_hex !== null && (typeof value.color_hex !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(value.color_hex))) return false;
@@ -38,14 +35,14 @@ function validAttributes(value) {
       typeof score.score !== 'number' || !Number.isFinite(score.score) || score.score < 0 || score.score > 1))) return false;
   return true;
 }
-// A label outside the seven (e.g. other) is never stored as a category: the draft gets
+// A label outside the six (e.g. dress/other) is never stored as a category: the draft gets
 // category=null and keeps the label as ai_category, so the user must choose before confirming.
 function sixCategoryAttributes(attributes) {
   if (CATEGORIES.has(attributes.category)) return attributes;
   return { ...attributes, category: null, ai_category: attributes.category };
 }
 function validatePayload(value, pathJobId) {
-  if (!only(value, OPTIONAL_KEYS) || Object.keys(value).length !== KEYS.size + (Object.hasOwn(value, 'overlaps') ? 1 : 0) || !UUID.test(value.event_id) ||
+  if (!only(value, KEYS) || Object.keys(value).length !== KEYS.size || !UUID.test(value.event_id) ||
       !UUID.test(value.job_id) || value.job_id.toLowerCase() !== pathJobId || !UUID.test(value.lease_token) ||
       !Number.isInteger(value.attempt) || value.attempt < 1 || !['succeeded', 'partial_failed', 'failed'].includes(value.status) ||
       !only(value.model_versions, new Set(Object.keys(value.model_versions ?? {}))) || Object.keys(value.model_versions).length < 1 ||
@@ -67,12 +64,9 @@ function validatePayload(value, pathJobId) {
   for (const error of value.errors) if (!only(error, ERROR_KEYS) || Object.keys(error).length !== ERROR_KEYS.size ||
       typeof error.code !== 'string' || error.code.length < 1 || error.code.length > 100 || typeof error.message !== 'string' || error.message.length > 1000 ||
       (error.client_item_key !== null && (typeof error.client_item_key !== 'string' || error.client_item_key.length > 80))) return null;
-  // overlaps는 있으면 엄격히 검사한다. 반려 결과(failed + errors[0].code=GARMENTS_OVERLAP)일 때만 저장한다.
-  const overlaps = parseOverlaps(value.overlaps);
-  if (!overlaps) return null;
-  return { ...value, overlaps };
+  return value;
 }
-export function imageMetadata(download) {
+function imageMetadata(download) {
   const type = download.contentType?.split(';', 1)[0]?.trim().toLowerCase(); if (!CONTENT_TYPES.has(type)) return null;
   let size = null;
   if (download.status === 206) {
@@ -156,12 +150,10 @@ export function createAnalysisCallbackHandler(dependencies = {}) {
                       }
                       if (storageError) result = storageError;
                       else {
-                        const common = { p_event_id: body.event_id, p_job_id: jobId, p_attempt: body.attempt, p_lease_token: body.lease_token,
-                          p_payload_hash: payloadHash, p_model_versions: body.model_versions, p_errors: body.errors };
-                        // 겹친 영역이 있는 반려 결과는 영역을 같은 트랜잭션에서 저장하는 RPC로 보낸다.
-                        const applied = isOverlapRejection(body.status, body.errors) && body.overlaps.length
-                          ? await client.applyAnalysisOverlapResult({ ...common, p_overlaps: body.overlaps })
-                          : await client.applyAnalysisResult({ ...common, p_status: body.status, p_items: items });
+                        const applied = await client.applyAnalysisResult({ p_event_id: body.event_id, p_job_id: jobId,
+                          p_attempt: body.attempt, p_lease_token: body.lease_token,
+                          p_payload_hash: payloadHash, p_status: body.status,
+                          p_model_versions: body.model_versions, p_items: items, p_errors: body.errors });
                         if (applied.error) result = applied.error;
                         else if (typeof applied.data.applied !== 'boolean') result = failure(500, 'INTERNAL_ERROR', requestId);
                         else result = { status: 200, headers: baseHeaders(requestId), body: { job_id: jobId,

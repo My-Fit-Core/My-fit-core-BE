@@ -67,7 +67,7 @@ test('malformed inputs fail before auth and unknown or unsafe projection fields 
   assert.equal(invalid.statusCode, 422);
   for (const row of [projected('succeeded', { lease_token: 'secret' }), projected('succeeded', { coverage: 2 }),
     projected('succeeded', { matches: [{ source_item_key: `item:${itemId}`, post_item_id: itemId, category: 'top', garment_id: garmentId, grade: 'great', reason: 'x' }] }),
-    projected('succeeded', { matches: [{ source_item_key: `item:${itemId}`, post_item_id: itemId, category: 'other', garment_id: garmentId, grade: 'medium', reason: 'x' }] }),
+    projected('succeeded', { matches: [{ source_item_key: `item:${itemId}`, post_item_id: itemId, category: 'dress', garment_id: garmentId, grade: 'medium', reason: 'x' }] }),
     projected('succeeded', { matches: [{ source_item_key: `item:${itemId}`, garment_id: garmentId, grade: 'medium', reason: 'x' }] }),
     projected('succeeded', { matches: [{ source_item_key: `item:${itemId}`, post_item_id: itemId, category: 'top', garment_id: garmentId, grade: 'high', similarity: 0.9, reason: 'x' }] }),
     projected('succeeded', { grade: null }), projected('no_match', { grade: 'low' })]) {
