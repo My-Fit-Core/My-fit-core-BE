@@ -60,7 +60,8 @@ flowchart LR
   Panel -->|적용 후 저장| Store
   Panel -. 재구성 요청 .-> Gateway[후속 · 인증된 API]
   Gateway -. 비동기 작업 .-> Gen[후속 · 이미지 편집 모델]
-  Gen -. 결과 검수 .-> Panel
+  Gen -. 작업 결과 .-> Gateway
+  Gateway -. 상태와 결과 조회 .-> Panel
 ```
 
 ## 의류 추출 순서
@@ -85,4 +86,35 @@ sequenceDiagram
   U->>P: 저장 위치 선택 후 담기
   P->>S: 원본과 대표 사진 기록
   P->>S: 저장한 후보 제거
+```
+
+## 서버 단독컷 생성과 적용(제안)
+
+서버 AI 도입 후의 호출 순서다. 패널은 사용자에게 결과를 보여 준다. 대표 사진은 사용자가 적용할 때 바꾼다.
+
+```mermaid
+sequenceDiagram
+  actor U as 사용자
+  participant P as 확장 패널
+  participant S as MAFICO 서버
+  participant A as 이미지 생성 서비스
+  U->>P: 후보에서 대상 한 벌 선택
+  P-->>U: 첫 전송 전 처리 방식 안내
+  alt 서버 전송 선택
+    U->>P: 단독컷 생성 요청
+    P->>S: 인증 정보, 요청 키, 선택 사진과 영역
+    S-->>P: 작업 ID 반환
+    S->>A: 새 작업이면 생성 요청
+    A-->>S: 결과 또는 실패
+    P->>S: 작업 ID로 상태 조회
+    S-->>P: 소유자 확인 후 상태와 결과 반환
+    alt 후보와 원본이 같고 생성 성공
+      P-->>U: 원본과 결과 비교
+      U->>P: 결과 적용 후 옷장에 저장
+    else 실패 또는 후보 변경
+      P-->>U: 직전 대표 사진 유지
+    end
+  else 기기에서 계속
+    U->>P: 원본이나 기기 내 추출 결과 저장
+  end
 ```
