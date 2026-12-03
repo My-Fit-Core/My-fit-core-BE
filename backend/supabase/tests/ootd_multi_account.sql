@@ -57,6 +57,11 @@ do $$ declare o1 uuid; o2 uuid; o3 uuid; r jsonb; stats jsonb; cal jsonb; a1 jso
  then raise exception 'FAIL two worn OOTD records on the same day'; end if;
  r:=public.create_my_ootd(current_date-1,array['a1500000-0000-4000-8000-000000000001'::uuid],null,null,null,'second look',null,null,'multi-day-two');
  if r->>'replayed'<>'true' or r->>'ootd_id'<>o2::text then raise exception 'FAIL same key replays instead of adding'; end if;
+ -- 같은 날 직접 만든 두 기록 중 지정한 기록의 메모와 버전만 바뀐다.
+ perform public.update_my_ootd(o2,1,false,null,false,null,false,null,false,null,false,null,true,'updated look',false,null,false,null);
+ if not exists(select 1 from public.ootd_entries where id=o2 and note='updated look' and version=2)
+ or not exists(select 1 from public.ootd_entries where id=o1 and note is null and version=1)
+ then raise exception 'FAIL same-day note edit isolation'; end if;
  begin perform public.create_my_ootd(current_date-1,array['a1500000-0000-4000-8000-000000000002'::uuid],null,null,'planned',null,null,null,'multi-planned');
   raise exception 'FAIL planned still creatable'; exception when invalid_parameter_value then if sqlerrm<>'invalid_ootd' then raise; end if; end;
  -- Moving a record onto a day that already has records is allowed.
