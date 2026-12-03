@@ -1,16 +1,14 @@
-﻿<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>웹 옷장</title><link rel="stylesheet" href="panel.css"></head>
-<body><header><strong>mafico.</strong><span>웹 옷장</span></header>
-<nav aria-label="메뉴"><button data-view="pick" aria-pressed="true">옷 추가</button><button data-view="owned">옷장</button><button data-view="wish">위시리스트</button></nav>
-<main><section id="pick"><h1>이 페이지에서 이미지를 선택해 주세요</h1>
-<button id="start" class="primary">＋ 이미지 선택 시작하기</button><div id="emptyHint"><b>아직 선택한 이미지가 없어요</b><p>선택을 시작한 뒤 상품 사진을 누르세요.</p></div>
-<label id="queue" hidden>등록 후보<select id="drafts"></select></label>
-<div id="preview" hidden><img id="photo" alt="선택한 옷"><button id="extract" class="magic">✦ 의상 추출</button>
-<button id="revert" hidden>원본으로 복원</button>
-<small id="sourceNote"></small>
-<section id="review" hidden><h2>추출 결과</h2><label>대상 의류<select id="pieces"></select></label><img id="result" alt="추출한 의류"><button id="use">이 의류 적용</button><button id="dismiss">취소</button></section>
-<label>분류<input id="category" maxlength="40"></label><label>대표 색<input id="color" type="color" value="#808080"></label>
-<label>옷 이름<input id="name" maxlength="100"></label><label>저장 위치<select id="destination"><option value="owned">옷장</option><option value="wish" selected>위시리스트</option></select></label><button class="primary" id="save">담기</button><button id="discard">후보 삭제</button></div></section>
-<section id="collection" hidden><h1 id="heading"></h1><div id="items"></div></section>
-<p role="status" id="status"></p></main><footer>팀 시연용 · 이 브라우저에 저장</footer>
-<script src="panel.js"></script></body></html>
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>마피코 웹 옷장</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <main class="closet" aria-label="마피코 웹 옷장"></main>
+  <script src="panel-view.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

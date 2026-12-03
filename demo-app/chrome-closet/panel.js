@@ -13,6 +13,7 @@ function show(item){
   el('emptyHint').hidden=Boolean(item);
   if(!item)return;
   el('photo').src=item.applied||item.src;
+  el('compareOriginal').src=item.src;
   el('name').value=item.name;
   el('category').value=item.category||'';
   el('color').value=item.color||'#808080';
@@ -45,7 +46,12 @@ async function renderCollection() {
   const list = el('items');
   list.replaceChildren();
   el('heading').textContent = labels[view] + ' · ' + items.length;
-  if (!items.length) list.textContent = '아직 담은 옷이 없어요.';
+  if (!items.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-list';
+    empty.textContent = '아직 담은 옷이 없어요.';
+    list.append(empty);
+  }
   for (const item of items) {
     const card = document.createElement('article');
     const img = new Image();
@@ -124,7 +130,8 @@ el('extract').onclick=()=>{
     choices=data.choices;
     if(!choices.length){status('의류를 찾지 못했습니다. 다른 사진을 고르거나 원본을 저장하세요.');return;}
     el('pieces').replaceChildren(...choices.map((v,i)=>new Option(v.label,String(i))));
-    el('result').src=choices[0].src;el('review').hidden=false;status('대상을 고른 뒤 적용하세요.');
+    el('result').src=choices[0].src;el('review').hidden=false;
+    el('pieces').focus();status('대상을 고른 뒤 적용하세요.');
   };
   processor.postMessage({id:request,src:preview.src});
 };

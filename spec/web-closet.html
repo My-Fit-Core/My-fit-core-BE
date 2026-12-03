@@ -1,72 +1,24 @@
-﻿<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>웹 옷장 · 확장 패널 시연</title>
-<style>
-*{box-sizing:border-box}body{margin:0;color:#171719;font:15px/1.55 system-ui,sans-serif}button,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}button:focus-visible,select:focus-visible{outline:3px solid #2395ff;outline-offset:2px}[hidden]{display:none!important}
-.workspace{display:grid;grid-template-columns:minmax(0,1fr) 376px;height:100vh;height:100dvh}.shop{overflow:auto;background:#faf9f6}.shop-head{padding:18px 5%;display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid #ddd}.shop-head strong{font:italic 30px Georgia,serif}.shop-head small{color:#6e6b62}.product{padding:26px 5%;max-width:1100px;margin:auto}.crumb{font-size:13px;color:#676862;margin:0 0 15px}.gallery{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(150px,1fr);align-items:start;gap:24px}.product-shot{background:#e4e3df;width:100%;padding:0;border-radius:2px;overflow:hidden;cursor:default}.product-shot img{width:100%;height:auto;display:block}.picking .product-shot{outline:3px solid #168bff;cursor:crosshair}.product h1{font-size:clamp(22px,2.3vw,35px);margin:4px 0 12px;letter-spacing:-.06em}.product hr{border:0;border-top:1px solid #ddd;margin:20px 0}.swatch{width:14px;height:14px;background:#e8b026;border:1px solid #bc9225;display:inline-block;vertical-align:middle;border-radius:50%}.info{margin:0}.info small{color:#71716a}
-aside{background:#35373e;padding:0 8px 8px;display:flex;flex-direction:column;min-width:0;position:relative}.rail{height:38px;display:flex;align-items:center;gap:8px;color:#efeff2;font-size:13px}.rail b{background:white;color:#171719;font:italic bold 12px Georgia;padding:0 4px}.panel{background:white;border-radius:10px;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;position:relative}.brand{padding:12px 18px 7px;font:bold italic 32px Georgia;letter-spacing:-1.5px}.tabs{display:flex;border-bottom:1px solid #e8e8ee}.tabs button{flex:1;height:47px;color:#697384}.tabs [aria-pressed=true]{color:#111;font-weight:700;box-shadow:inset 0 -3px #111}.screen{padding:22px 17px;overflow:auto;flex:1}.screen h2{font-size:17px;letter-spacing:-.04em;margin:12px 0 30px}.start,.solid,.light{border-radius:7px;min-height:44px;width:100%;font-weight:650}.start{min-height:54px;background:white;color:#087edc;border:1.5px solid #087eff}.plus{display:inline-grid;place-items:center;background:#098ded;color:white;border-radius:50%;width:25px;height:25px;margin-right:8px}.empty{margin-top:28px;border:1px solid #e4e6ec;border-radius:10px;text-align:center;padding:32px 12px;color:#616b7a}.empty svg{width:76px;height:60px;display:block;margin:0 auto 12px}.empty p{margin:4px 0;font-size:14px}.muted,small{color:#646d7c}.row{display:flex;align-items:center;gap:10px;padding:14px 0;border-bottom:1px solid #eee}.thumb{position:relative;flex:none}.thumb img{width:76px;height:82px;object-fit:contain;background:#f8f8fa;border-radius:6px;display:block}.wand{background:#7758fb;color:white;border-radius:20px;padding:5px 10px}.thumb .wand{position:absolute;bottom:0;right:0}.details{text-align:left;flex:1}.details strong,.details small{display:block}.category{font-size:12px;background:#f0f1f4;border-radius:12px;padding:2px 8px}.detail-img{height:160px;width:100%;object-fit:contain}.fields{margin:14px 0}.fields div,.dest{display:flex;justify-content:space-between;border-top:1px solid #eee;padding:10px 0}.fields dd{color:#346ddf}.bar{margin-top:auto;padding:12px 16px;border-top:1px solid #eee}.solid{background:#111;color:white}.light{border:1px solid #28282d;background:white}.back{margin-bottom:10px;color:#365880}.overlay{position:absolute;inset:0;background:#0006;display:flex;align-items:end}.sheet{width:100%;background:white;padding:22px 12px 14px;text-align:center;border-radius:12px 12px 0 0}.sheet h3,.sheet p{margin:0 0 8px}.sheet p{font-size:13px;color:#667080}.sheet img{display:block;width:150px;height:160px;object-fit:contain;background:#f7f8fb;border:1px solid #ececf1;border-radius:8px;margin:16px auto}.actions{display:flex;gap:8px}.note{font-size:12px;color:#656e7b;text-align:center;padding:6px 10px;margin:0}.note:empty{display:none}
-@media(max-width:870px){.gallery{grid-template-columns:1fr}.product-shot{max-width:480px}.info{margin-top:0}}@media(max-width:650px){.workspace{display:block}.shop{height:100%}aside{position:fixed;inset:0 0 0 auto;width:min(360px,90vw);box-shadow:-3px 0 15px #0003}.picking aside{inset:auto 0 0;width:100%;height:130px}.picking .brand,.picking .tabs,.picking .empty,.picking .screen h2{display:none}.picking .screen{padding:5px 12px}.product{padding-bottom:150px}}
-</style></head><body><main class="workspace">
-<section class="shop" aria-label="쇼핑 페이지 예시"><header class="shop-head"><strong>Atelier</strong><small>쇼핑 페이지 예시</small></header><article class="product"><p class="crumb">의류　/　아우터　/　패딩</p><div class="gallery"><button class="product-shot" id="product" aria-label="노랑 패딩 착용 사진 선택"><img src="web-closet-assets/original.jpg" alt="노랑 패딩을 입은 모델"></button><div class="info"><small>아우터</small><h1>후드 퀼팅 패딩</h1><hr><span class="swatch"></span>　머스터드 옐로</div></div></article></section>
-<aside aria-label="웹 옷장 확장 패널"><div class="rail"><b>M</b> 마피코<a style="margin-left:auto;color:inherit" href="https://mafico-web-closet-review-a9d3f3e.vercel.app/web-closet-0.2.0.zip" download>실제 확장 받기</a></div><div class="panel">
-<div id="content" style="display:contents"><header class="brand">mafico.</header><nav class="tabs" aria-label="메뉴"><button data-tab="pick">옷 추가</button><button data-tab="owned">옷장</button><button data-tab="wish">위시리스트</button></nav>
-<div class="screen"><section id="intro"><h2>이 페이지에서 이미지를 선택해 주세요</h2><button class="start" id="start"><span class="plus">＋</span><span id="startText">이미지 선택 시작하기</span></button><div class="empty"><svg viewBox="0 0 76 60" aria-hidden="true" fill="none" stroke="#c7d2e3" stroke-width="2"><rect x="10" y="7" width="52" height="44" rx="5" transform="rotate(-7 36 30)"/><rect x="18" y="6" width="49" height="44" rx="5" fill="#fff"/><path d="m33 19 7-3q3 5 6 0l8 3 5 7-6 3-3-4v15H36V25l-3 4-6-3z"/></svg><b>아직 선택한 이미지가 없어요</b><p>선택을 시작한 뒤 상품 사진을 누르세요.</p></div></section>
-<section id="candidate" hidden><h2>옷 추가</h2><div class="row"><div class="thumb"><img id="thumb" alt="등록 후보"><button class="wand" id="wand" aria-label="사진 정리">✦</button></div><button class="details" id="details"><span class="category">아우터</span><strong>노랑 패딩　›</strong><small>겨울</small></button></div><label class="dest">저장 위치<select id="group"><option value="owned">옷장</option><option value="wish">위시리스트</option></select></label></section>
-<section id="detail" hidden><button class="back" id="back">‹ 목록으로 돌아가기</button><img class="detail-img" id="large" alt="후보 대표 사진"><button class="wand" id="detailWand">✦ 사진 정리</button><button id="restore">원본으로 복원</button><dl class="fields"><div><dt>계절</dt><dd>겨울</dd></div><div><dt>카테고리</dt><dd>패딩</dd></div><div><dt>색상</dt><dd>노랑</dd></div></dl></section>
-<section id="collection" hidden><h2 id="listTitle"></h2><p id="nothing"></p><div class="row" id="savedRow"><div class="thumb"><img id="savedPic" alt="저장한 대표 사진"></div><div><span class="category">아우터</span><strong style="display:block">노랑 패딩</strong></div></div></section></div>
-<p class="note" role="status" id="message"></p><footer class="bar" id="bar" hidden><button class="solid" id="save">옷장에 추가</button></footer></div>
-<div class="overlay" id="overlay" hidden><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><h3 id="sheetTitle"></h3><p id="sheetHint"></p><img id="result" alt="사진 정리 미리보기"><div class="actions"><button class="light" id="cancel">취소</button><button class="solid" id="apply"></button></div></section></div></div></aside></main>
-<script>
-const el=id=>document.getElementById(id);
-const labels={owned:'옷장',wish:'위시리스트'};
-const src=type=>'web-closet-assets/'+type+'.jpg';
-const key='mafico.web-closet.side.v1';
-let stored={};
-try{
-  const data=JSON.parse(localStorage.getItem(key));
-  if(data && typeof data==='object') stored=data;
-  else if(['clean','original'].includes(localStorage.getItem('mafico.web-closet.review.v1'))) stored.owned=localStorage.getItem('mafico.web-closet.review.v1');
-}catch{}
-let tab='pick',view='intro',draft='original',picking=false,sheetStep='',trigger;
-function render(message=''){
-  document.body.classList.toggle('picking',picking);
-  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
-  for(const id of ['intro','candidate','detail','collection']) el(id).hidden=id!==(tab==='pick'?view:'collection');
-  el('bar').hidden=tab!=='pick'||view!=='candidate';
-  el('startText').textContent=picking?'선택 취소':'이미지 선택 시작하기';
-  el('thumb').src=el('large').src=src(draft);
-  el('restore').hidden=draft==='original';
-  el('save').textContent=labels[el('group').value]+'에 추가';
-  if(tab!=='pick'){
-    el('listTitle').textContent=labels[tab];el('savedRow').hidden=!stored[tab];
-    el('nothing').textContent=stored[tab]?'':'아직 저장한 옷이 없어요.';
-    if(stored[tab])el('savedPic').src=src(stored[tab]);
-  }
-  el('message').textContent=message;
-}
-el('start').onclick=()=>{picking=!picking;render(picking?'쇼핑 페이지에서 패딩 사진을 누르세요.':'');if(picking)el('product').focus();};
-el('product').onclick=()=>{if(!picking){render('패널에서 이미지 선택을 시작하세요.');return;}picking=false;view='candidate';render();el('wand').focus();};
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;picking=false;render();});
-el('details').onclick=()=>{view='detail';render();};el('back').onclick=()=>{view='candidate';render();};
-el('group').onchange=()=>render();
-function sheet(step){
-  sheetStep=step;el('overlay').hidden=false;el('content').inert=true;document.querySelector('.shop').inert=true;
-  const ready=step==='ready';
-  el('sheetTitle').textContent=ready?'사진 정리 완료':'아이템 사진 정리';
-  el('sheetHint').textContent=ready?'적용을 누르면 대표 사진을 바꿉니다.':'팀 시연용으로 준비한 정리 사진을 확인합니다.';
-  el('result').src=src(ready?'clean':draft);el('apply').textContent=ready?'적용':'✦ 사진 정리';el('apply').focus();
-}
-function dismiss(){el('overlay').hidden=true;el('content').inert=false;document.querySelector('.shop').inert=false;sheetStep='';trigger?.focus();}
-for(const id of ['wand','detailWand'])el(id).onclick=()=>{trigger=el(id);sheet('request');};
-el('cancel').onclick=dismiss;
-el('apply').onclick=()=>{if(sheetStep==='request'){sheet('ready');return;}draft='clean';dismiss();render('정리 사진을 적용했습니다.');};
-el('restore').onclick=()=>{draft='original';render('원본을 복원했습니다.');};
-el('save').onclick=()=>{
-  const group=el('group').value;
-  const next={...stored,[group]:draft};
-  try{localStorage.setItem(key,JSON.stringify(next));}catch{render('저장하지 못했습니다. 다시 시도하세요.');return;}
-  stored=next;tab=group;render('대표 사진을 저장했습니다.');
-};
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sheetStep)dismiss();else if(picking){picking=false;render();el('start').focus();}}});
-render();
-</script></body></html>
+<!doctype html>
+<html lang="ko"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>마피코 웹 옷장 · 상품 사진 시연</title>
+  <link rel="stylesheet" href="../demo-app/chrome-closet/panel.css">
+  <link rel="stylesheet" href="web-closet-assets/shop.css">
+</head><body>
+  <div class="workspace">
+    <main class="shop" aria-label="쇼핑 페이지 예시">
+      <header class="store-head"><strong>Atelier</strong><span>쇼핑 페이지 예시</span></header>
+      <article class="product-page">
+        <p class="crumb">의류　 /　 아우터</p>
+        <div class="gallery-layout">
+          <button id="product" aria-label="후드 퀼팅 패딩 사진 선택"><img src="web-closet-assets/original.jpg" alt="노랑 패딩을 입은 모델"></button>
+          <div class="product-info"><h1>후드 퀼팅 패딩</h1><p><i></i>머스터드 옐로</p></div>
+        </div>
+      </article>
+      <footer><a href="https://mafico-web-closet-review-a9d3f3e.vercel.app/web-closet-0.2.1.zip" download>Chrome 확장 다운로드</a></footer>
+    </main>
+    <aside class="closet" aria-label="마피코 웹 옷장"></aside>
+  </div>
+  <script src="../demo-app/chrome-closet/panel-view.js"></script>
+  <script src="web-closet-assets/demo.js"></script>
+</body></html>
