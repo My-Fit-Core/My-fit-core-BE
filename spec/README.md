@@ -4,8 +4,6 @@
 
 [기능별 API 명세](API.md) · [도면 19개](diagrams/README.md) · [실행 중인 데모](https://mafico-demo.vercel.app/)
 
-브라우저에서 개발 계약을 검색하려면 [Swagger UI 실행 방법](../backend/docs/swagger-ui/README.md)을 따른다.
-
 제품 목표를 확인할 때는 PRD부터 읽는다. 기능을 검토할 때는 기능 지도에서 시작한다. 구현 여부는 검증 기록에서 확인한다.
 
 | 검토 대상 | 기준 문서 | 확인할 내용 |
@@ -14,7 +12,7 @@
 | 기능 명세 | [기능 지도](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/deliverables/visuals/FEATURE_MAP.md) · [제품 요구사항 검토표](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/worklogs/2026-11-23_%EC%A0%9C%ED%92%88%EC%9A%94%EA%B5%AC%EC%82%AC%ED%95%AD_%EB%AF%B8%EA%B2%B0%EB%B0%8F%EA%B5%AC%ED%98%84%EC%B0%A8%EC%9D%B4.md) | 영역별 기능, 요구사항, 미결 질문 |
 | 화면과 흐름 | [사용자 흐름](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/docs/design/USER_FLOWS.md) · [화면 목록](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/docs/design/SCREENS.md) · [제품 디자인](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/docs/design/DESIGN_REFERENCE.md) | 화면 ID, 사용자의 행동, 화면 전환 |
 | 시스템과 데이터 | [시스템 구성과 시퀀스](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/deliverables/visuals/ARCHITECTURE.md) · [ERD](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/deliverables/visuals/ERD.md) | 서비스 책임, 호출 순서, 데이터 관계 |
-| API와 AI | [검색용 API 명세](contracts/api-reference.html) · [OpenAPI](contracts/openapi.yaml) · [AI 설계안](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/docs/AI_ARCHITECTURE.md) | 현재 API와 AI 팀 제안의 차이 |
+| API와 AI | [Swagger UI](https://mafico-demo-fss92wzwx-iscream.vercel.app/spec/contracts/swagger.html) (Vercel 팀 로그인) · [로컬 실행 방법](../backend/docs/swagger-ui/README.md) · [검색용 API 명세](contracts/api-reference.html) · [OpenAPI](contracts/openapi.yaml) · [AI 설계안](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/docs/AI_ARCHITECTURE.md) | 개발 API의 요청과 응답, AI 연동 설계 |
 | 제품 프론트 연동 | [프론트 개발자용 HTML](frontend-integration.html) · [개발 AI 입력용 Markdown](frontend-integration.md) | 같은 버전의 API, 환경 설정, 로그인, 사진 등록, 오류 처리와 시험 기준 |
 | 결정과 시험 | [결정 기록](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/records/decisions/DECISIONS.md) · [플로우 검증 계획](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/worklogs/2026-11-17_%EC%97%B0%EB%8F%99%EC%A0%95%ED%95%A9%EC%84%B1_%ED%94%8C%EB%A1%9C%EC%9A%B0%EA%B2%80%EC%A6%9D_PLAN.md) | 결정 근거, 시험 환경, 미검증 항목 |
 
