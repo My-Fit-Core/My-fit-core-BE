@@ -1,6 +1,10 @@
 # 제품 프론트 연동 시험 환경
 
-2026-12-03 확인. 제품 React의 구현 기준은 [개발 OpenAPI `d42ad4d`](https://github.com/My-Fit-Core/My-fit-core-BE/blob/d42ad4d192a24ff16fc4eb33c27bb30081b9aef4/backend/docs/openapi.yaml)로 잡는다. 이 커밋은 PR #2의 옷 분류, PR #8의 AI 콜백, PR #12의 겹침 반려를 포함한다. 이 계약 전체를 시험하려면 같은 커밋의 백엔드와 DB를 로컬에서 실행한다.
+| 프론트 질문 | 2026-12-03 확인 결과 |
+|---|---|
+| 1. 어느 서버와 명세를 사용하나요? | 로컬 API 주소는 `http://127.0.0.1:3000/api/v1`이다. 개발 커밋 `d42ad4d`에는 PR #2, #8, #12의 변경이 있다. 이 계약 전체는 같은 커밋의 로컬 서버와 DB에서 시험한다. [기준 OpenAPI](https://github.com/My-Fit-Core/My-fit-core-BE/blob/d42ad4d192a24ff16fc4eb33c27bb30081b9aef4/backend/docs/openapi.yaml) |
+| 2. 카카오 인증과 DB는 준비됐나요? | 시험 프로젝트에서 `external.kakao=true`를 확인했다. Supabase URL과 Publishable Key는 백엔드 담당자가 팀 전용 채널로 전달한다. 원격 DB에는 22개를 적용했다. 마지막 파일은 `20261123061512_garment_name.sql`이다. 12월 2일자 5개는 미적용이다. [조회 이미지 2장](#supabase-조회-근거) |
+| 3. 시험용 워커를 사용해도 되나요? | 로컬 워커에서 정상 `success 3`, 일부 실패 `partial 3`, 실패 `fail`, 겹침 반려 `overlap`을 시험한다. 검출 0건 화면은 프론트 PR #34의 `/closet/add?mock=empty`에서 확인한다. 현재 워커는 0건을 별도 결과로 반환하지 않는다. [워커 실행법](#gpu-없이-사진-등록을-시험하는-방법) |
 
 ## 어느 서버를 사용하는가?
 
@@ -19,6 +23,18 @@ Vercel이 기록한 기준 커밋은 [`65efb2a1bcfdd6f0216cb0d0c0de4876c8904d76`
 | 프론트 설정값 | 백엔드가 같은 프로젝트의 `VITE_SUPABASE_URL`과 `VITE_SUPABASE_PUBLISHABLE_KEY`를 팀 전용 채널로 전달한다. 프론트는 두 값을 로컬 환경 파일에 설정한다. 서버용 키와 DB 비밀번호는 백엔드에서 보관한다. |
 | 원격 DB | 읽기 전용 migration 목록에서 22개를 확인했다. 마지막은 `20261123061512_garment_name.sql`이다. 개발 커밋의 `20261202090001`~`20261202090005` 다섯 개는 원격에 없다. 추구미 7종, 원피스 분류, 추천 엔진 출처, AI 콜백 v1, 겹침 반려가 해당된다. [원격 적용 이슈 #5](https://github.com/My-Fit-Core/My-fit-core-BE/issues/5) |
 | 복귀 주소와 CORS | 프론트는 환경별 OAuth 복귀 URL과 웹 origin을 백엔드에 전달한다. 인증 담당자는 복귀 URL을 Supabase에 등록한다. API 담당자는 origin을 CORS에 등록한다. Preview 배포 보호는 별도 접근 조건이다. |
+
+### Supabase 조회 근거
+
+아래 이미지는 2026-12-03 23:52 KST에 시험 프로젝트에서 읽은 CLI·API 응답과 DB 외래 키 조회 결과를 담는다.
+
+**카카오 인증 설정과 회원 연결.** 인증 설정이 HTTP 200과 `external.kakao=true`를 반환했다. 제품 React에서 로그인 후 `GET /me`까지 성공하는지는 별도로 시험해야 한다.
+
+![카카오 공급자 활성화 응답과 회원·프로필·옷장의 외래 키](assets/supabase-2026-12-03/account.png)
+
+**원격 DB 적용 이력.** `Remote` 열에서 원격 적용 버전을 확인한다. 마지막 다섯 줄은 이 열이 비어 있다.
+
+![Supabase CLI 조회 결과. 원격 DB에 22개 적용, 개발판에만 5개 존재](assets/supabase-2026-12-03/migrations.png)
 
 ## GPU 없이 사진 등록을 시험하는 방법
 
