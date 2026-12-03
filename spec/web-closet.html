@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웹 옷장 · 사진 검수</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f3ed;color:#24382d;font:16px/1.55 system-ui,sans-serif}header,main{max-width:960px;margin:auto;padding:18px 24px}header{display:flex;gap:14px;align-items:baseline;border-bottom:1px solid #c9cfc4}header b{font:italic bold 32px Georgia;letter-spacing:-2px}header span{font-size:14px}main{padding-top:32px}nav{display:flex;gap:8px;margin-bottom:20px}button{cursor:pointer;color:inherit;background:#fff;border:1px solid #aeb9af;border-radius:8px;font:inherit;padding:9px 15px}button[aria-pressed=true],.primary{background:#253e30;color:white}button:disabled{opacity:.5;cursor:default}.layout{display:grid;grid-template-columns:1.1fr 1fr;border-radius:16px;overflow:hidden;background:#fffefa;border:1px solid #d6dccf}.stage{background:radial-gradient(ellipse at 45% 40%,#faf6e9,#e5dfcf);min-height:290px;display:grid;place-items:center}.stage svg{width:min(85%,350px);height:310px}.details{align-self:center;padding:28px}h1{font-size:26px;letter-spacing:-.06em;margin:4px 0}p{margin:8px 0 16px}small,.muted{color:#536657}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.tag{font-size:13px;color:#546650}#notice{min-height:24px}dialog{width:min(520px,95vw);border:1px solid #bfc9bc;border-radius:16px;padding:24px;color:inherit}dialog::backdrop{background:#17251c66}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair figure{margin:0;text-align:center}.pair svg{width:100%;height:155px;background:#f3f0e7;border-radius:8px}dialog h2{margin:0 0 12px}.defs{position:absolute;width:0;height:0}.hidden,[hidden]{display:none!important}@media(max-width:600px){.layout{grid-template-columns:1fr}main,header{padding:16px}.stage{min-height:220px}.stage svg{height:230px}.details{padding:20px}}
+</style>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<linearGradient id="yellow"><stop stop-color="#dea01e"/><stop offset=".45" stop-color="#ffd05a"/><stop offset="1" stop-color="#e9ab23"/></linearGradient>
+<g id="coat"><path fill="url(#yellow)" stroke="#92641b" stroke-width="1.3" d="M85 60Q97 31 120 33Q144 30 155 60L176 70Q185 75 193 104L212 186L188 192L164 130L162 210Q121 220 78 210L76 130L52 192L28 186L48 100Q54 76 65 70Z"/><path d="M85 60Q104 48 120 52Q136 48 155 60L130 80H110Z" fill="#c58c21"/><g fill="none" stroke="#a97b27" stroke-width="1.4"><path d="M120 74V211M75 98Q119 111 166 98M77 124Q121 136 164 124M78 152Q121 164 163 152M78 180Q121 191 162 180M48 102L66 110M42 127L59 136M36 153L52 163M192 102L175 110M198 127L181 136M204 153L188 163M90 184L100 165M149 184L140 165"/></g></g>
+<symbol id="clean" viewBox="0 0 240 250"><use href="#coat"/></symbol>
+<symbol id="original" viewBox="0 0 240 250"><path fill="#75796d" d="M81 186H157L162 250H132L120 221L110 250H76Z"/><use href="#coat"/><ellipse cx="120" cy="42" rx="21" ry="27" fill="#bd9680"/><path fill="#3b423a" d="M97 40Q93 10 118 10Q139 8 144 33L126 29L106 37Z"/><path d="M75 69L143 172" stroke="#38433d" stroke-width="9"/><rect x="118" y="149" width="56" height="46" rx="10" fill="#536259" transform="rotate(-12 145 172)"/></symbol>
+</defs></svg>
+<header><b>mafico.</b><span>웹 옷장</span></header>
+<main><nav aria-label="화면"><button id="candidate" aria-pressed="true">등록 후보</button><button id="closet" aria-pressed="false">내 옷장</button></nav>
+<section class="layout" id="card"><div class="stage"><svg viewBox="0 0 240 250" role="img" aria-label="노랑 패딩 예시"><use id="hero" href="#original"/></svg></div>
+<div class="details"><small id="kind"></small><h1>노랑 패딩</h1><span class="tag">아우터　·　노랑　·　겨울</span><p id="description"></p><div class="actions" id="actions"></div></div></section>
+<section id="empty" hidden><h1>아직 저장한 옷이 없습니다.</h1><p>등록 후보에서 사진을 확인하고 저장하세요.</p></section>
+<p role="status" id="notice"></p><small>팀 검토용 예시 그림입니다. 사진 정리 결과를 미리 준비했습니다.</small></main>
+<dialog id="review"><h2>사진 정리 결과</h2><div class="pair"><figure><svg viewBox="0 0 240 250" aria-label="착용 사진"><use href="#original"/></svg><figcaption>원본</figcaption></figure><figure><svg viewBox="0 0 240 250" aria-label="단독컷"><use href="#clean"/></svg><figcaption>정리 사진</figcaption></figure></div><div class="actions"><button id="cancel">취소</button><button class="primary" id="apply">정리 사진 적용</button></div></dialog>
+<script>
+const key='mafico.web-closet.review.v1';
+const get=id=>document.getElementById(id);
+let saved=null;
+try {const value=localStorage.getItem(key);if(['clean','original'].includes(value))saved=value;} catch {}
+let draft=saved||'original',inCloset=false;
+function button(title,action,primary=false){
+  const b=document.createElement('button');b.textContent=title;b.onclick=action;
+  if(primary)b.className='primary';get('actions').append(b);
+}
+function render(message=''){
+  const photo=inCloset?saved:draft;
+  get('candidate').setAttribute('aria-pressed',String(!inCloset));
+  get('closet').setAttribute('aria-pressed',String(inCloset));
+  get('card').hidden=!photo;get('empty').hidden=!!photo;
+  get('hero').setAttribute('href','#'+(photo||'original'));
+  get('kind').textContent=inCloset?'저장한 옷':'등록 후보';
+  get('description').textContent=photo==='clean'?'대표 사진으로 정리 사진을 사용합니다.':'대표 사진으로 원본을 사용합니다.';
+  get('actions').replaceChildren();
+  if(inCloset){
+    button('등록 후보 다시 보기',()=>{inCloset=false;render();});
+  }else{
+    button('사진 정리',()=>get('review').showModal());
+    if(draft==='clean')button('원본으로 복원',()=>{draft='original';render('후보의 대표 사진을 복원했습니다.');});
+    button('옷장에 저장',()=>{
+      try {localStorage.setItem(key,draft);} catch {render('저장하지 못했습니다. 브라우저 저장 권한을 확인하세요.');return;}
+      saved=draft;inCloset=true;render('선택한 대표 사진을 저장했습니다.');
+    },true);
+  }
+  get('notice').textContent=message;
+}
+get('candidate').onclick=()=>{inCloset=false;render();};
+get('closet').onclick=()=>{inCloset=true;render();};
+get('apply').onclick=()=>{draft='clean';get('review').close();render('후보에 적용했습니다. 옷장에 저장하세요.');};
+get('cancel').onclick=()=>{get('review').close();render('이전 대표 사진을 유지합니다.');};
+render();
+</script></html>

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "마피코 · 웹 옷장",
+  "description": "쇼핑 페이지에서 이미지를 골라 내 옷장과 구매 후보에 담습니다.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "sidePanel", "scripting", "storage"],
+  "action": { "default_title": "웹 옷장 열기" },
+  "background": { "service_worker": "worker.js" },
+  "side_panel": { "default_path": "panel.html" }
+}

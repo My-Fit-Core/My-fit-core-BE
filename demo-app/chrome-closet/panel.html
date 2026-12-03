@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>웹 옷장</title><link rel="stylesheet" href="panel.css"></head>
+<body><header><strong>mafico.</strong><span>웹 옷장</span></header>
+<nav aria-label="메뉴"><button data-view="pick" aria-pressed="true">옷 담기</button><button data-view="owned">내 옷장</button><button data-view="wish">구매 후보</button></nav>
+<main><section id="pick"><h1>쇼핑 중 발견한 옷</h1><p>현재 페이지에서 담고 싶은 사진을 골라 주세요.</p>
+<button id="start" class="primary">이미지 선택 시작</button>
+<div id="preview" hidden><img id="photo" alt="선택한 옷"><label>옷 이름<input id="name" maxlength="100"></label><label>저장 위치<select id="destination"><option value="owned">내 옷장</option><option value="wish" selected>구매 후보</option></select></label><button class="primary" id="save">담기</button></div></section>
+<section id="collection" hidden><h1 id="heading"></h1><div id="items"></div></section>
+<p role="status" id="status"></p></main><footer>팀 시연용 · 이 브라우저에 저장</footer>
+<script src="panel.js"></script></body></html>
