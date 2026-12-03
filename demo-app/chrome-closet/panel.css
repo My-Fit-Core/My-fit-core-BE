@@ -4,3 +4,6 @@
 #pick h1{font-size:17px}
 #emptyHint{margin-top:28px;border:1px solid #e4e6ec;border-radius:10px;padding:38px 10px;text-align:center;color:#606c7c}
 #emptyHint p{margin:6px 0}
+.magic,#use{border-radius:7px;color:white;background:#7051dc;padding:9px 12px;margin:8px 0}
+#review{border:1px solid #ddd;border-radius:8px;padding:12px}#review h2{font-size:16px;margin:0}
+#sourceNote{display:block;color:#526058}#color{height:38px}#discard{margin-top:12px}

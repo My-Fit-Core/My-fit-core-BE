@@ -43,3 +43,46 @@ stateDiagram-v2
   Original --> SavedOriginal: 옷장에 저장
   Clean --> SavedClean: 옷장에 저장
 ```
+
+## 실제 확장 구성
+
+실선은 시험판의 호출이다. 점선은 후속 생성 요청이다.
+
+```mermaid
+flowchart LR
+  Page[쇼핑몰 상품 페이지] -->|사용자 클릭| Picker[콘텐츠 스크립트]
+  Picker -->|이미지 사본 또는 보이는 범위| SW[확장 서비스 워커]
+  SW -->|후보 기록| Store[/Chrome 로컬 저장소/]
+  SW -->|선택 알림| Panel[오른쪽 패널]
+  Panel -->|후보 원본과 작업 ID| AI[의류 분할 웹 워커]
+  Weights[고정 버전 모델 저장소] -->|첫 실행 모델 파일| AI
+  AI -->|영역별 사진과 분류 및 색| Panel
+  Panel -->|적용 후 저장| Store
+  Panel -. 재구성 요청 .-> Gateway[후속 · 인증된 API]
+  Gateway -. 비동기 작업 .-> Gen[후속 · 이미지 편집 모델]
+  Gen -. 결과 검수 .-> Panel
+```
+
+## 의류 추출 순서
+
+```mermaid
+sequenceDiagram
+  actor U as 사용자
+  participant P as 패널
+  participant W as 분할 워커
+  participant S as 로컬 저장소
+  U->>P: 후보 선택 후 의상 추출
+  P->>W: 원본 사본과 작업 ID
+  W->>W: 512px 정규화, 분할, 마스크 적용
+  alt 의류 검출
+    W-->>P: 대상별 투명 사진, 분류, 대표 색
+    U->>P: 대상 선택 후 적용
+    P->>S: 후보에 결과 기록
+  else 처리 실패 또는 검출 없음
+    W-->>P: 결과 없음 또는 오류
+    P-->>U: 재시도 또는 원본 저장
+  end
+  U->>P: 저장 위치 선택 후 담기
+  P->>S: 원본과 대표 사진 기록
+  P->>S: 저장한 후보 제거
+```

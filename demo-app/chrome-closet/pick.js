@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   globalThis.stopClosetPicker?.();
   const hint = document.createElement('div');
   hint.textContent = '웹 옷장　·　옷 이미지를 클릭하세요　　Esc 취소';
@@ -27,7 +27,7 @@
     Object.assign(frame.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
   },options);
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {stop();chrome.runtime.sendMessage({type:'selection',item:null});}
+    if (e.key === 'Escape') {stop();}
   },options);
   window.addEventListener('click', async e => {
     e.preventDefault();
@@ -37,7 +37,7 @@
     let src = image.currentSrc || image.src;
     // 같은 출처이거나 CORS를 허용한 이미지는 작은 사본을 저장한다.
     try {
-      const scale = Math.min(1,480/Math.max(image.naturalWidth,image.naturalHeight));
+      const scale = Math.min(1,900/Math.max(image.naturalWidth,image.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1,Math.round(image.naturalWidth*scale));
       canvas.height = Math.max(1,Math.round(image.naturalHeight*scale));
@@ -48,8 +48,11 @@
       src = canvas.toDataURL('image/jpeg',0.8);
     } catch { /* 다른 출처의 상품 사진은 원본 이미지 주소로 표시한다. */ }
     if (!/^(https?:\/\/|data:image\/jpeg;base64,)/i.test(src)) {hint.textContent='이 이미지를 저장할 수 없어요. 다른 사진을 골라 주세요.';return;}
-    const item = {src, name:(image.alt.trim()||document.title||'선택한 옷').slice(0,100), url:location.href};
+    const bounds=image.getBoundingClientRect();
+    const crop={left:Math.max(0,bounds.left),top:Math.max(0,bounds.top),right:Math.min(innerWidth,bounds.right),bottom:Math.min(innerHeight,bounds.bottom),width:innerWidth,height:innerHeight};
+    const item = {src, imageUrl:image.currentSrc || image.src, name:(image.alt.trim()||document.title||'선택한 옷').slice(0,100), url:location.href};
     stop();
-    await chrome.runtime.sendMessage({type:'selection',item});
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    await chrome.runtime.sendMessage({type:'selection',item,crop});
   },options);
 })();
