@@ -2,9 +2,9 @@
   globalThis.stopClosetPicker?.();
   const hint = document.createElement('div');
   hint.textContent = '웹 옷장　·　옷 이미지를 클릭하세요　　Esc 취소';
-  hint.style.cssText = 'all:initial;position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#183c31;color:white;padding:12px 16px;border-radius:24px;font:14px system-ui;pointer-events:none';
+  hint.style.cssText = 'all:initial;position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#252528;color:white;padding:12px 16px;border-radius:24px;font:14px system-ui;pointer-events:none';
   const frame = document.createElement('div');
-  frame.style.cssText = 'all:initial;position:fixed;display:none;z-index:2147483646;border:3px solid #609477;box-sizing:border-box;pointer-events:none';
+  frame.style.cssText = 'all:initial;position:fixed;display:none;z-index:2147483646;border:3px solid #0066c7;box-sizing:border-box;pointer-events:none';
   document.documentElement.append(frame,hint);
   const controller = new AbortController();
   const options = { capture:true, signal:controller.signal };

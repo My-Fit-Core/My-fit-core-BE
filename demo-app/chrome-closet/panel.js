@@ -28,7 +28,7 @@ async function refresh(id=preview?.id){
   if(token!==revision)return;
   const drafts=Object.entries(all).filter(([key])=>key.startsWith('draft-')).map(([,v])=>v).sort((a,b)=>b.created-a.created);
   el('drafts').replaceChildren(...drafts.map(v=>new Option(v.name,v.id)));
-  el('queue').hidden=!drafts.length;
+  el('queue').hidden=drafts.length < 2;
   const item=drafts.find(v=>v.id===id)||drafts[0];
   if(item)el('drafts').value=item.id;
   show(item);

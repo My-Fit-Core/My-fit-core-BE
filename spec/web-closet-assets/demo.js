@@ -128,3 +128,8 @@ el('save').onclick = () => {
   message('대표 사진을 저장했습니다.');
 };
 navigate('pick');
+
+if (new URLSearchParams(location.search).get('view') === 'edit') {
+  draft = sample();
+  showDraft();
+}
