@@ -1,5 +1,11 @@
 # MAFICO(MyFit:Core) · 마피코
 
+[팀 명세](spec/README.md) · [기능별 API](spec/API.md) · [도면 19개](spec/diagrams/README.md) · [데모 열기](https://mafico-demo.vercel.app/)
+
+[![옷 등록, 분석 작업 조회, 검수와 저장으로 이어지는 팀 데모의 기능 지도](spec/assets/demo-feature-map.png)](https://mafico-demo.vercel.app/)
+
+**12월 2일 개발 계약**에는 사용자 API 65개와 내부 콜백 2개가 있다. 기능별 API 표와 도면은 이 계약을 설명한다. 이 브랜치에서 구현한 경로는 [main의 OpenAPI](backend/docs/openapi.yaml)에서 확인한다.
+
 실제 보유한 옷을 간편하게 등록하고, 날씨와 취향에 맞는 코디 추천·착용 기록·소셜 영감을 연결하는 AI 패션 서비스입니다.
 
 MAFICO는 정식 이름이며 MyFit:Core의 약칭이고, 마피코는 한글 이름입니다. 플랫폼은 모바일 앱으로 확정했습니다(2026-10-09).
