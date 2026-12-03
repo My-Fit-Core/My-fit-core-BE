@@ -1,6 +1,21 @@
 # MAFICO Backend API Docs
 
-백엔드 OpenAPI 계약을 검색하고 요청·응답 schema를 확인하는 정적 Swagger UI입니다.
+Swagger UI에서 기능을 선택하면 요청과 응답을 확인할 수 있습니다. 작업할 계약을 먼저 선택하세요.
+
+| 목적 | 로컬 주소 | 명세 파일 |
+|---|---|---|
+| 팀 개발 계약을 읽는다 | `http://127.0.0.1:4174/contracts/swagger.html` | [팀 OpenAPI](../../../spec/contracts/openapi.yaml) |
+| 현재 브랜치의 백엔드 계약을 확인한다 | `http://127.0.0.1:4173` | [백엔드 OpenAPI](../openapi.yaml) |
+
+## 팀 개발 계약 열기
+
+저장소 루트에서 다음 명령을 실행하세요.
+
+```powershell
+python -m http.server 4174 --bind 127.0.0.1 --directory spec
+```
+
+표의 첫 주소를 여세요. 이 화면은 읽기 전용입니다. 인터넷 연결이 끊기면 같은 화면의 **검색용 API 표**를 여세요.
 
 ## 정본과 동기화
 
@@ -15,7 +30,7 @@ npm run sync
 npm run sync:check
 ```
 
-## 로컬 실행
+## 현재 브랜치의 백엔드 계약 열기
 
 ```powershell
 cd backend/docs/swagger-ui
