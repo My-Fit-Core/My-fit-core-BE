@@ -1,5 +1,5 @@
-const el = id => document.getElementById(id);
-const labels = {owned:'내 옷장',wish:'구매 후보'};
+﻿const el = id => document.getElementById(id);
+const labels = {owned:'옷장',wish:'위시리스트'};
 let view = 'pick';
 let tabId;
 let preview = null;
@@ -9,6 +9,7 @@ const status = text => { el('status').textContent = text; };
 function showPreview(item) {
   preview = item;
   el('preview').hidden = !item;
+  el('emptyHint').hidden = Boolean(item);
   if (item) {
     el('photo').src = item.src;
     el('name').value = item.name;
