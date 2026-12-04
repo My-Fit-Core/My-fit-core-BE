@@ -3,8 +3,13 @@ import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { failure } from './errors.js';
 import { invalid, broken, reply } from './r7-common.js';
 export function validLinks(links) {
- if (!links || typeof links !== 'object' || Array.isArray(links) || !hasOnlyKeys(links,new Set(['instagram','blog','youtube']))) return false;
+ if (!links || typeof links !== 'object' || Array.isArray(links) || !hasOnlyKeys(links,new Set(['instagram','blog','blogs','youtube']))) return false;
+ if (Object.hasOwn(links,'blog') && Object.hasOwn(links,'blogs')) return false;
  for (const [key,value] of Object.entries(links)) {
+  if (key === 'blogs') {
+   if (!Array.isArray(value) || !value.every(url => typeof url === 'string' && validLinks({blog:url}))) return false;
+   continue;
+  }
   if (value === null) continue;
   if (typeof value !== 'string' || value.length > 300 || /[\s\\]/.test(value)) return false;
   let url;try { url = new URL(value); } catch { return false; }
