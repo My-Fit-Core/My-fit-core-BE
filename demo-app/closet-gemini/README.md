@@ -1,0 +1,19 @@
+# 웹 옷장 Gemini 시험 서버
+
+확장 0.3.0 개발판이 사용자가 선택한 의류 사진을 보낸다. 이 서버는 개발 PC의 루프백 주소에서 실행한다. 확장의 출처를 확인한 뒤 Gemini를 호출한다. 서버는 요청 사진이나 결과를 파일로 쓰지 않는다. Google의 데이터 이용·보관 조건은 사용할 계정과 계약에 따라 확인한다.
+
+## 실행
+
+1. Chrome에서 `demo-app/chrome-closet` 폴더를 압축해제된 확장으로 연다. 확장 관리 화면에서 ID를 확인한다.
+2. 서버 프로세스에 `CLOSET_EXTENSION_ID`와 `GEMINI_API_KEY`를 설정한다. 키는 확장이나 웹페이지에 넣지 않는다.
+3. 저장소 루트에서 `node demo-app/closet-gemini/server.mjs`를 실행한다. 서버 주소는 `http://127.0.0.1:4179`다.
+4. 쇼핑몰 사진을 선택한다. 분할 결과에서 대상 한 벌을 고른다. 전송에 동의한 뒤 **속성 제안받기** 또는 **단독컷 만들기**를 누른다.
+
+| 작업 | 모델 설정 | 전송과 결과 |
+|---|---|---|
+| `POST /attributes` | `GEMINI_ATTRIBUTE_MODEL` (기본 `gemini-2.5-flash`) | 선택한 의류만 전송한다. 서버는 대분류와 시각적 속성을 JSON 스키마로 요청한다. 목록에 없는 값은 걸러 낸다. 패널은 사용자가 입력한 값을 유지한다. |
+| `POST /portrait` | `GEMINI_IMAGE_MODEL` (기본 `gemini-2.5-flash-image`) | 같은 의류의 가려진 부분을 복원한 이미지 한 장을 요청한다. 사용자가 적용하면 대표 사진을 바꾼다. |
+
+프로젝트에서 접근 가능한 모델 ID로 바꿀 수 있다. 속성 모델은 이미지 입력과 구조화 출력을 지원해야 한다. 이미지 편집 모델은 이미지 출력을 지원해야 한다. [이미지 이해](https://ai.google.dev/gemini-api/docs/image-understanding) · [구조화 출력](https://ai.google.dev/gemini-api/docs/structured-output) · [이미지 생성·편집](https://ai.google.dev/gemini-api/docs/image-generation)
+
+`node --test demo-app/closet-gemini/server.test.mjs`는 Google 호출을 대체한 응답으로 전송 형식과 오류 처리를 확인한다. 팀 배포 전에는 계정 인증, 중복 과금 방지, 작업 재조회, 보관 기간과 비용 한도를 확정한다. [웹 옷장 기능 명세](../../spec/web-closet.md)

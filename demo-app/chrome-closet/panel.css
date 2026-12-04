@@ -79,3 +79,21 @@ body { margin: 0; }
 .closet:has(#pick:not([hidden]) #preview:not([hidden])) .save-bar { display:flex; }
 #discard { background:transparent; color:var(--muted); font-weight:400; }
 #save { min-width:46%; }
+.garment-details h3 { margin:22px 0 5px; color:var(--muted); font-size:12px; font-weight:600; }
+.garment-details details { border-bottom:1px solid var(--line); }
+.garment-details summary { display:flex; align-items:center; gap:8px; padding:12px 0; cursor:pointer; font-size:13px; }
+.garment-details summary span { margin-left:auto; max-width:65%; color:var(--muted); text-align:right; }
+.garment-details summary::after { content:'⌄'; color:var(--muted); }
+.garment-details details[open] summary::after { transform:rotate(180deg); }
+.attribute-options { display:flex; flex-wrap:wrap; gap:5px; padding:0 0 12px; }
+.attribute-options button { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); padding:4px 9px; min-height:30px; font-size:12px; background:#fff; }
+.attribute-options button[aria-pressed=true] { background:#26354b; border-color:#26354b; color:#fff; }
+.attribute-options i { width:12px; height:12px; border-radius:50%; border:1px solid #8886; }
+.attribute-options input { text-align:left; border-color:var(--line); }
+.ai-studio { border-top:1px solid var(--line); padding-top:14px; margin-top:16px; }
+.ai-studio p { color:var(--muted); font-size:12px; }
+.closet #consentRow { display:flex; min-height:30px; }
+#aiConsent { width:16px; height:16px; }
+#generated { margin-top:12px; }
+#items article:has(.saved-details[open]) { grid-column:1/-1; }
+.saved-details > summary { cursor:pointer; padding:8px 0; }

@@ -26,18 +26,31 @@ document.querySelector('.closet').innerHTML = `
           <section id="review" hidden>
             <h2>사진 비교</h2>
             <label>대상 의류<select id="pieces"></select></label>
+            <small id="localFinding"></small>
             <div class="compare">
               <figure><img id="compareOriginal" alt="선택한 원본"><figcaption>원본</figcaption></figure>
               <figure><img id="result" alt="추출한 의류"><figcaption>추출 결과</figcaption></figure>
             </div>
             <div class="tools"><button id="use" class="primary">이 의류 적용</button><button id="dismiss">취소</button></div>
           </section>
+          <section id="aiStudio" class="ai-studio" hidden>
+            <h2>선택한 한 벌</h2>
+            <p id="aiNotice">선택한 옷의 추출 사진을 Google Gemini로 보냅니다. 결과는 저장 전에 확인할 수 있습니다.</p>
+            <label id="consentRow"><input type="checkbox" id="aiConsent">이 사진 전송에 동의</label>
+            <div class="tools"><button id="analyze">속성 제안받기</button><button id="portrait">단독컷 만들기</button></div>
+            <section id="generated" hidden><div class="compare">
+              <figure><img id="aiBefore" alt="선택한 옷"><figcaption>선택한 옷</figcaption></figure>
+              <figure><img id="aiAfter" alt="단독컷 결과"><figcaption>단독컷</figcaption></figure>
+            </div><div class="tools"><button id="applyPortrait" class="primary">대표 사진으로 적용</button><button id="cancelPortrait">취소</button></div></section>
+          </section>
         </section>
         <section class="inspector"><h2>옷 정보</h2>
           <label>이름<input id="name" maxlength="100"></label>
-          <label>분류<input id="category" maxlength="40"></label>
+          <label>대분류<input id="category" maxlength="40" list="categories"><datalist id="categories"><option>상의</option><option>하의</option><option>아우터</option><option>가방</option><option>신발</option><option>액세서리</option></datalist></label>
           <label>대표 색<input id="color" type="color" value="#808080"></label>
           <label>저장 위치<select id="destination"><option value="owned">옷장</option><option value="wish" selected>위시리스트</option></select></label>
+          <div id="garmentDetails" class="garment-details"></div>
+          <datalist id="closetNames"></datalist>
         </section>
       </div>
     </section>
