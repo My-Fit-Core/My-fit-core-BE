@@ -9144,7 +9144,8 @@
         "required": [
           "instagram",
           "blog",
-          "youtube"
+          "youtube",
+          "blogs"
         ],
         "properties": {
           "instagram": {
@@ -9169,7 +9170,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "기존 앱이 사용하는 첫 블로그 주소."
           },
           "youtube": {
             "anyOf": [
@@ -9182,6 +9184,16 @@
                 "type": "null"
               }
             ]
+          },
+          "blogs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://",
+              "maxLength": 300
+            },
+            "description": "블로그 HTTPS 주소 목록. 입력 순서를 유지한다."
           }
         }
       },
@@ -9212,7 +9224,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "기존 앱이 사용하는 첫 블로그 주소."
           },
           "youtube": {
             "anyOf": [
@@ -9225,9 +9238,25 @@
                 "type": "null"
               }
             ]
+          },
+          "blogs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://",
+              "maxLength": 300
+            },
+            "description": "블로그 HTTPS 주소 목록. 입력 순서를 유지한다."
           }
         },
-        "description": "Partial HTTPS links; omitted service retained, null removes. Instagram: instagram.com/www. YouTube: youtube.com/www/m or youtu.be. Blog: any valid HTTPS URL. Credentials and whitespace prohibited."
+        "description": "blogs를 보내면 블로그 목록을 교체한다. 빈 배열은 전체 삭제다. 생략하면 유지한다. 기존 blog 문자열은 첫 주소만 수정하고 blog=null은 블로그 전체를 지운다. blog와 blogs를 함께 보내면 422다. 각 서비스는 HTTPS 주소를 사용한다.",
+        "not": {
+          "required": [
+            "blogs",
+            "blog"
+          ]
+        }
       },
       "AccessorySubcategory": {
         "type": "string",

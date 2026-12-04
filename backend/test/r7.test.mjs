@@ -90,7 +90,26 @@ test('SNS URLs reject spoofed hosts and profile PATCH sends only supplied keys, 
  assert.equal(validLinks({instagram:'https://www.instagram.com/x',youtube:'https://youtu.be/a',blog:'https://example.com/a'}),true);
  let args;
  const request=async(url,opts)=>auth(url)??(String(url).includes('/rpc/')?(args=JSON.parse(opts.body),response(null,204)):response([{id:userId,display_name:null,timezone:'Asia/Seoul',default_tpo:null,onboarding_completed:false,avatar_object_key:null,ai_notice_accepted_at:null,training_consent:false,preferences:[],links:[{service:'blog',url:'https://example.com/a'}]}]));
- const r=await invoke(me,request,{method:'PATCH',body:{sns_links:{instagram:null,blog:'https://example.com/a'}}});assert.equal(r.statusCode,200);assert.deepEqual(args.p_sns_links,{instagram:null,blog:'https://example.com/a'});assert.deepEqual(r.body.sns_links,{instagram:null,youtube:null,blog:'https://example.com/a'});
+ const r=await invoke(me,request,{method:'PATCH',body:{sns_links:{instagram:null,blog:'https://example.com/a'}}});assert.equal(r.statusCode,200);assert.deepEqual(args.p_sns_links,{instagram:null,blog:'https://example.com/a'});assert.deepEqual(r.body.sns_links,{instagram:null,youtube:null,blog:'https://example.com/a',blogs:['https://example.com/a']});
+});
+test('블로그 두 개를 순서대로 반환하고 잘못된 배열은 저장 전에 거절한다',async()=>{
+ const blogs=['https://b.example','https://a.example'];
+ const request=async(url,opts)=>{
+  if(auth(url)) return auth(url);
+  if(String(url).includes('/rpc/')){
+   assert.deepEqual(JSON.parse(opts.body).p_sns_links,{blogs});
+   return response(null,204);
+  }
+  return response([{id:userId,display_name:null,timezone:'Asia/Seoul',default_tpo:null,onboarding_completed:false,
+   avatar_object_key:null,ai_notice_accepted_at:null,training_consent:false,preferences:[],
+   links:[{service:'blog',url:blogs[0],extra_urls:[blogs[1]]}]}]);
+ };
+ const result=await invoke(me,request,{method:'PATCH',body:{sns_links:{blogs}}});
+ assert.equal(result.statusCode,200);
+ assert.deepEqual(result.body.sns_links,{instagram:null,youtube:null,blog:blogs[0],blogs});
+ for(const links of [{blog:null,blogs:[]},{blogs:null},{blogs:[null]},{blogs:[blogs[0],'http://a.example']}]){
+  assert.equal((await invoke(me,()=>assert.fail('network'),{method:'PATCH',body:{sns_links:links}})).statusCode,422);
+ }
 });
 test('saved outfit create forwards atomic folder/mimic source; private or deleted source yields null post link',async()=>{
  let args;

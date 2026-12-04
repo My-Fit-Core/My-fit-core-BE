@@ -48,7 +48,7 @@ test('PATCH /me sends all presence arguments, accepts void 204 and re-reads the 
   const result = await invoke(createMeHandler, { method: 'PATCH', body: { display_name: null, timezone: 'UTC' }, request });
   assert.equal(result.statusCode, 200);
   const { avatar_object_key: _avatarKey, links: _links, ...expected } = profile();
-  assert.deepEqual(result.body, { ...expected, avatar: null, sns_links: { instagram: null, blog: null, youtube: null } });
+  assert.deepEqual(result.body, { ...expected, avatar: null, sns_links: { instagram: null, blog: null, blogs: [], youtube: null } });
   assert.equal(calls.length, 3);
   assert.equal(calls[1].options.method, 'POST');
   assert.deepEqual(JSON.parse(calls[1].options.body), {
