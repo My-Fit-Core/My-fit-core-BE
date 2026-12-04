@@ -86,16 +86,20 @@ def run_registered(sha, photo, cancel):
     return infer_release(config, photo, cancel)
 
 
-def register(repo, python, photo):
+def register(repo, python, photo, pr=0):
     repo, python = repo.resolve(strict=True), python.resolve(strict=True)
     sha = checkout_sha(repo)
     config = dict(repo=str(repo), python=str(python), sha=sha)
     result = infer_release(config, photo)
     if result["errors"]:
         raise ValueError("팀 모델 시험 실패 · " + " / ".join(result["errors"]))
+    config["model"] = result["model"]
+    if pr:
+        config["pr"] = pr
     STORE.mkdir(parents=True, exist_ok=True)
     atomic_write(STORE / f"{sha}.json", json.dumps(config, ensure_ascii=False))
-    atomic_write(STORE / "active", sha)
+    if not pr:
+        atomic_write(STORE / "active", sha)
     print(f"팀 모델 등록 완료 · {sha} · {result['device']} · {len(result['items'])}벌")
 
 
@@ -159,6 +163,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     setup = commands.add_parser("register")
+    setup.add_argument("--pr", type=int, default=0)
     for name in ("repo", "python", "photo"):
         setup.add_argument(name, type=Path)
     runner = commands.add_parser("infer")
@@ -166,6 +171,6 @@ if __name__ == "__main__":
         runner.add_argument(name, type=Path)
     args = parser.parse_args()
     if args.command == "register":
-        register(args.repo, args.python, args.photo)
+        register(args.repo, args.python, args.photo, args.pr)
     else:
         infer(args.photo, args.out)

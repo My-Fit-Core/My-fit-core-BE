@@ -37,10 +37,13 @@
               ><small>JPG · PNG · WebP</small></label
             >
             <div class="controls">
-              <label for="model">시험할 모델</label
+              <label for="model">기준 조합</label
               ><select id="model">
                 <option value="">준비된 버전을 확인하세요</option></select
-              ><label for="memo">시험 메모 <small>선택</small></label
+              ><label for="compare">비교 조합 <small>선택</small></label>
+              <select id="compare"><option value="">한 조합만 실행</option></select>
+              <details><summary>AI 팀 조합 등록 방법</summary><p>AI 저장소에서 <code>model-test/</code>로 시작하는 브랜치의 PR을 열거나 PR에 <code>model-test</code> 라벨을 붙이세요. 4060이 기준 사진을 분석한 뒤 조합 이름과 커밋을 표시합니다.</p></details>
+              <label for="memo">시험 메모 <small>선택</small></label
               ><input
                 id="memo"
                 maxlength="100"

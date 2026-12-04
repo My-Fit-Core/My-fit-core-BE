@@ -37,6 +37,41 @@ def published_versions():
     entries = sorted(STORE.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     return list(dict.fromkeys(v for v in [active, *(p.stem for p in entries)] if v and SHA.fullmatch(v)))[:100]
 
+def release_labels(versions):
+    labels = {}
+    for sha in versions:
+        path = STORE / (sha + ".json")
+        if path.is_file():
+            cfg = json.loads(path.read_text(encoding="utf-8"))
+            parts = [f"PR #{cfg['pr']}"] if cfg.get("pr") else []
+            if cfg.get("model"):
+                parts.append(cfg["model"])
+            if parts:
+                labels[sha] = " · ".join(parts)[:180]
+    return labels
+
+
+def eligible_pr(pr):
+    head = pr["head"]
+    labels = {label["name"] for label in pr["labels"]}
+    return (not pr["draft"] and pr["base"]["ref"] == "develop"
+            and (head.get("repo") or {}).get("full_name", "").lower() == "my-fit-core/my-fit-core-ai"
+            and SHA.fullmatch(head["sha"])
+            and (head["ref"].startswith("model-test/") or "model-test" in labels))
+
+
+def trial_prs():
+    url = "https://api.github.com/repos/My-Fit-Core/My-fit-core-ai/pulls?state=open&base=develop&per_page=100"
+    result = []
+    page = 1
+    while True:
+        with urllib.request.urlopen(f"{url}&page={page}", timeout=20) as response:
+            rows = json.load(response)
+        result.extend((pr["number"], pr["head"]["sha"]) for pr in rows if eligible_pr(pr))
+        if len(rows) < 100:
+            return result
+        page += 1
+
 
 def branch_head():
     text = subprocess.check_output(["git", "ls-remote", "--exit-code", REPO, "refs/heads/develop"],
@@ -47,11 +82,12 @@ def branch_head():
     return sha
 
 
-def install(sha):
+def install(sha, pr=0):
+    extra = ["-PullRequest", str(pr)] if pr else []
     subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(HERE / "setup-team-model.ps1"), "-Photo", str(REFERENCE),
-                    "-Revision", sha], cwd=HERE, check=True, timeout=7200)
-    if active_sha() != sha:
+                    "-Revision", sha, *extra], cwd=HERE, check=True, timeout=7200)
+    if not (STORE / (sha + ".json")).is_file() or (not pr and active_sha() != sha):
         raise ValueError("등록한 버전과 요청 버전이 다릅니다.")
 
 
@@ -107,7 +143,8 @@ def serve(key):
 
     def pulse():
         with lock:
-            post(key, "pulse", {**status, "versions": published_versions()})
+            versions = published_versions()
+            post(key, "pulse", {**status, "versions": versions, "labels": release_labels(versions)})
 
     def heartbeat():
         while True:
@@ -120,6 +157,7 @@ def serve(key):
     threading.Thread(target=heartbeat, daemon=True).start()
     next_check = 0
     failed_sha, retry_at = None, 0
+    pr_retry = {}
     while True:
         try:
             flush_result(key)
@@ -144,6 +182,24 @@ def serve(key):
                     status["phase"] = "error"
                     print("Git 버전 조회 실패", str(exc), flush=True)
                 pulse()
+                try:
+                    for number, candidate in trial_prs():
+                        if (STORE / (candidate + ".json")).is_file() or now < pr_retry.get(candidate, 0):
+                            continue
+                        status["phase"] = "installing"
+                        pulse()
+                        try:
+                            install(candidate, number)
+                            status["phase"] = "error" if failed_sha else "ready"
+                        except Exception:
+                            pr_retry[candidate] = time.monotonic() + 1800
+                            status["phase"] = "error"
+                            raise
+                        finally:
+                            pulse()
+                        break
+                except Exception as exc:
+                    print("시험 PR 확인 실패", str(exc), flush=True)
             job = post(key, "claim", {}).get("job")
             if not job:
                 time.sleep(18)

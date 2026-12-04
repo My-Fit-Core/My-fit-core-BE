@@ -87,7 +87,7 @@ async function target() {
 }
 function summary(j) {
   const { id, memo, created, sha, actual, state, error } = j;
-  return { id, memo, created, sha, actual, state, error };
+  return { id, memo, created, sha, actual, state, error, label:j.label, pair:j.pair, side:j.side };
 }
 function keyForImage(image) {
   requireValue(
@@ -145,6 +145,7 @@ export default async function handler(req, res) {
         seen: s.seen || null,
         target: head || s.target || null,
         versions: s.versions || [],
+        labels: s.labels || {},
         message: online ? s.message : "4060 연결 대기",
       });
     }
@@ -172,6 +173,10 @@ export default async function handler(req, res) {
         root + "/worker.json",
         {
           versions: data.versions,
+          labels: Object.fromEntries(data.versions.flatMap(sha => {
+            const label = data.labels?.[sha];
+            return typeof label === "string" && label.length <= 180 ? [[sha,label]] : [];
+          })),
           target: shaPattern.test(data.target) ? data.target : null,
           message: phases[data.phase],
           seen: Date.now(),
@@ -190,9 +195,11 @@ export default async function handler(req, res) {
         "입력값을 확인하세요.",
       );
       const imageKey = keyForImage(data.image);
+      const compare = data.compare ?? null;
+      requireValue(compare === null || (shaPattern.test(compare) && compare !== data.sha), 400, "서로 다른 두 조합을 선택하세요.");
       const pulse = await read(root + "/worker.json");
       requireValue(
-        pulse?.value.versions.includes(data.sha),
+        pulse?.value.versions.includes(data.sha) && (!compare || pulse.value.versions.includes(compare)),
         409,
         "4060 PC에서 준비한 버전을 선택하세요.",
       );
@@ -207,7 +214,7 @@ export default async function handler(req, res) {
           requireValue(
             old.owner === identity.owner &&
               old.imageKey === imageKey &&
-              old.sha === data.sha,
+              old.sha === data.sha && (old.compare ?? null) === compare,
             409,
             "이미 등록된 작업 번호입니다.",
           );
@@ -218,12 +225,19 @@ export default async function handler(req, res) {
           owner: identity.owner,
           imageKey,
           sha: data.sha,
+          label: pulse.value.labels?.[data.sha],
+          compare,
           memo: data.memo,
           created: new Date().toISOString(),
           state: "queued",
           attempt: 0,
         };
         jobs.push(j);
+        if (compare) {
+          j.pair = j.id;
+          j.side = "A";
+          jobs.push({...j, id:randomUUID(), sha:compare, label:pulse.value.labels?.[compare], side:"B"});
+        }
         return { write: true, value: summary(j) };
       });
       return res.status(202).json(job);

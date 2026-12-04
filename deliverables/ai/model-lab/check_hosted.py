@@ -57,7 +57,8 @@ def check(keys, chrome):
     denied(401, None, "history")
     denied(401, a, "claim", {})
     denied(401, gpu, "submit", {})
-    api(gpu, "pulse", {"versions":[base,new],"target":new,"phase":"ready"})
+    api(gpu, "pulse", {"versions":[base,new],"target":new,"phase":"ready",
+                       "labels":{base:"기준 검증 조합",new:"PR #42 · 후보 검증 조합"}})
     stamp = "연결 검사 " + uuid.uuid4().hex[:8]
     photo = encoded(Image.new("RGB",(48,64),"#526685"),"JPEG")
     before = api(None, "status")
@@ -69,14 +70,22 @@ def check(keys, chrome):
         page.on("pageerror",lambda error: errors.append(str(error)))
         page.goto(ORIGIN + "/#invite=" + a)
         page.locator("#photo").set_input_files({"name":"fixture.jpg","mimeType":"image/jpeg","buffer":photo})
-        for sha in [base,new]:
-            page.locator("#model").select_option(sha)
-            page.locator("#memo").fill(stamp + sha[0])
-            page.locator("#run").click()
-            row=page.locator("article").filter(has_text=stamp + sha[0])
-            row.wait_for(timeout=45000)
+        page.locator("#model").select_option(base)
+        page.locator("#compare").select_option(new)
+        page.locator("#memo").fill(stamp)
+        page.locator("#run").click()
+        page.locator("article").filter(has_text=stamp).nth(1).wait_for(timeout=45000)
+        rows = [j for j in api(a,"history") if j["memo"] == stamp]
+        assert len(rows) == 2 and rows[0]["pair"] == rows[1]["pair"]
+        first_image = None
+        for sha, side in [(base,"A 기준"),(new,"B 후보")]:
+            row=page.locator("article").filter(has_text=stamp).filter(has_text=side)
             job=api(gpu,"claim",{})["job"]
             assert job and job["sha"] == sha
+            if first_image is None:
+                first_image=job["image"]
+            else:
+                assert first_image == job["image"]
             result=worker.execute(job,fixture_runner)
             denied(422,gpu,"finish",{**result,"actual":("c"*40)})
             assert api(gpu,"finish",result)["ok"]

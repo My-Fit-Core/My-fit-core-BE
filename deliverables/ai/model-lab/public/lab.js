@@ -13,7 +13,7 @@ if (token && !browserKey) {
 }
 let photoUrl,
   busy = false,
-  versions = [];
+  versions = [], labels = {};
 async function api(action, data) {
   const response = await fetch("/api/lab?action=" + action, {
     method: data ? "POST" : "GET",
@@ -48,7 +48,18 @@ el("photo").onchange = () => {
   el("pick").textContent = file ? file.name : "옷 사진 선택";
   enable();
 };
-el("model").onchange = enable;
+function option(sha) {
+  return new Option((labels[sha] ? labels[sha] + " · " : "") + sha.slice(0, 12), sha);
+}
+function compareOptions() {
+  const previous = el("compare").value;
+  el("compare").replaceChildren(new Option("한 조합만 실행", ""),
+    ...versions.filter(v => v !== el("model").value).map(option));
+  if (previous && versions.includes(previous) && previous !== el("model").value) el("compare").value = previous;
+  el("run").textContent = el("compare").value ? "같은 사진으로 두 조합 실행" : "분석 실행";
+}
+el("model").onchange = () => { compareOptions(); enable(); };
+el("compare").onchange = compareOptions;
 function add(parent, tag, value) {
   const node = document.createElement(tag);
   node.textContent = value;
@@ -73,6 +84,8 @@ async function listJobs() {
   for (const j of jobs) {
     const row = add(el("history"), "article", "");
     add(row, "strong", (j.memo || "사진 분석") + " · " + states[j.state]);
+    if (j.pair) add(row, "p", "비교 " + j.pair.slice(0,8) + " · " + (j.side === "A" ? "A 기준" : "B 후보"));
+    if (j.label) add(row, "p", j.label);
     add(
       row,
       "p",
@@ -90,6 +103,7 @@ async function listJobs() {
       button.disabled = true;
       try {
         const result = await api("result&id=" + j.id);
+        if (result.model) add(row,"p","실행 조합 · " + result.model);
         add(row, "p", "처리 시간 " + result.seconds + "초 · " + result.device);
         if (result.peak_vram_bytes)
           add(
@@ -132,12 +146,14 @@ async function sync(historyToo = false) {
     el("update").textContent = state.message || "4060 설치 대기";
     const selected = el("model").value;
     versions = state.versions || [];
+    labels = state.labels || {};
     el("model").replaceChildren(
       ...(versions.length
-        ? versions.map((v) => new Option(v.slice(0, 12), v))
+        ? versions.map(option)
         : [new Option("4060 PC에서 모델을 준비하세요", "")]),
     );
     if (versions.includes(selected)) el("model").value = selected;
+    compareOptions();
     if (!busy)
       el("help").textContent = !token
         ? "팀 시험 링크로 열면 사진을 분석할 수 있습니다."
@@ -174,6 +190,7 @@ el("trial").onsubmit = async (event) => {
       id: crypto.randomUUID(),
       image,
       sha: el("model").value,
+      compare: el("compare").value || null,
       memo: el("memo").value,
     });
     el("help").textContent =
