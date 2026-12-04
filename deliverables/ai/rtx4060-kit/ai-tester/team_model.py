@@ -47,14 +47,14 @@ def atomic_write(path, value):
         Path(f.name).unlink(missing_ok=True)
 
 
-def infer_release(config, photo, cancel=None):
+def infer_release(config, photo, cancel=None, profile=None):
     repo = Path(config["repo"])
     if checkout_sha(repo) != config["sha"]:
         raise ValueError("등록한 팀 모델 커밋과 작업본이 다릅니다.")
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "result.json"
         with subprocess.Popen(
-            [config["python"], "-I", __file__, "infer", str(photo.resolve()), str(out)],
+            [config["python"], "-I", __file__, "infer", str(photo.resolve()), str(out), *([profile] if profile else [])],
             cwd=repo, stdin=subprocess.PIPE,
         ) as child:
             try:
@@ -79,11 +79,13 @@ def infer_release(config, photo, cancel=None):
         return result
 
 
-def run_registered(sha, photo, cancel):
+def run_registered(sha, photo, cancel, profile=None):
     if not re.fullmatch("[a-f0-9]{40}", sha):
         raise ValueError("팀 모델 커밋을 확인하세요.")
     config = json.loads((STORE / f"{sha}.json").read_text(encoding="utf-8"))
-    return infer_release(config, photo, cancel)
+    if profile and profile not in config.get("profiles", []):
+        raise ValueError("등록되지 않은 모델 구성입니다.")
+    return infer_release(config, photo, cancel, profile)
 
 
 def register(repo, python, photo, pr=0):
@@ -94,6 +96,15 @@ def register(repo, python, photo, pr=0):
     if result["errors"]:
         raise ValueError("팀 모델 시험 실패 · " + " / ".join(result["errors"]))
     config["model"] = result["model"]
+    config["profiles"] = []
+    if (repo / "app/pipeline/siglip.py").is_file():
+        for profile in ("A", "B", "AB"):
+            try:
+                sample = infer_release(config, photo, profile=profile)
+                if not sample["errors"] and sample["items"]:
+                    config["profiles"].append(profile)
+            except (RuntimeError, ValueError) as exc:
+                print(f"{profile} 기준 사진 검사 실패 · {exc}", flush=True)
     if pr:
         config["pr"] = pr
     STORE.mkdir(parents=True, exist_ok=True)
@@ -138,7 +149,37 @@ def analyze_photo(photo, run_analysis, request_class, max_items):
     return dict(items=items, model=result.model_version, errors=[e.message for e in result.errors])
 
 
-def infer(photo, out):
+PROFILE_NAMES = {"A": "FashionCLIP", "B": "Marqo-FashionSigLIP", "AB": "Marqo-FashionSigLIP + FashionCLIP"}
+
+
+def tag_profile(profile, image, bbox, mask, category=None, subcategories=None):
+    """같은 검출 결과와 판정 문장에 선택한 인코더를 적용한다."""
+    from app.pipeline import tagging as t
+
+    styles, categories, attrs = t._load_configs()
+    crop = t.crop_item(image, bbox, mask)
+    if profile in ("A", "AB"):
+        model, processor = t.load_tagger()
+        clip = t._Scorer(t._encode_image(model, processor, crop), float(model.logit_scale.detach().exp()))
+    if profile in ("B", "AB"):
+        from app.pipeline import siglip
+        sig = t._Scorer(siglip.encode_image(crop), siglip.scale(), siglip.text_feats)
+    scorer = clip if profile == "A" else sig
+    style_scorer = sig if profile == "B" else clip
+    if profile == "B":
+        # 서비스 보정값은 FashionCLIP용이다. B는 같은 문장에 보정 전 점수를 사용한다.
+        styles = {**styles, "independent_score": {**styles["independent_score"], "calibration": {}}}
+    sub = attrs.get("subcategory", {})
+    candidates = t._category_candidates(scorer, categories, category, sub.get("prompts"), sub.get("ai_skip", ()), subcategories)
+    cat = category or candidates[0]["category"]
+    name = candidates[0]["subcategory"]
+    return t.TagResult(category=cat, subcategory=name, category_candidates=candidates,
+                       style_scores=t._style_scores(style_scorer, styles), embedding=scorer.img.reshape(-1).tolist(),
+                       model_version=t.MODEL_VERSION if profile == "A" else t.SIGLIP_VERSION,
+                       **t._attributes(scorer, attrs, cat, name))
+
+
+def infer(photo, out, profile=None):
     # 부모 워커가 종료되면 파이프가 닫힌다. GPU 자식도 함께 종료한다.
     def watch_parent():
         os.read(sys.stdin.fileno(), 1)
@@ -152,7 +193,13 @@ def infer(photo, out):
 
     if not torch.cuda.is_available():
         raise RuntimeError("팀 모델 환경에서 CUDA를 사용할 수 없습니다.")
-    result = analyze_photo(photo, run_analysis, AnalyzeRequest, MAX_ITEMS)
+    analyze = run_analysis
+    if profile:
+        from functools import partial
+        analyze = partial(run_analysis, tag=partial(tag_profile, profile))
+    result = analyze_photo(photo, analyze, AnalyzeRequest, MAX_ITEMS)
+    if profile:
+        result["model"] = PROFILE_NAMES[profile]
     result.update(device=torch.cuda.get_device_name(0), peak=torch.cuda.max_memory_allocated())
     if result["items"] and not result["peak"]:
         raise RuntimeError("팀 모델의 CUDA 메모리 사용을 확인하지 못했습니다.")
@@ -169,8 +216,9 @@ if __name__ == "__main__":
     runner = commands.add_parser("infer")
     for name in ("photo", "out"):
         runner.add_argument(name, type=Path)
+    runner.add_argument("profile", nargs="?", choices=PROFILE_NAMES)
     args = parser.parse_args()
     if args.command == "register":
         register(args.repo, args.python, args.photo, args.pr)
     else:
-        infer(args.photo, args.out)
+        infer(args.photo, args.out, args.profile)

@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$Photo,
-    [ValidatePattern('^[0-9a-f]{40}$')][string]$Revision = "4978ddce9247691d23e049a21b27c6b0fb9de409",
+    [ValidatePattern('^[0-9a-f]{40}$')][string]$Revision = "bb39d5eb12394d5194ec85ecad774cf8a3ffa33e",
     [string]$Repository = "https://github.com/My-Fit-Core/My-fit-core-ai.git",
     [ValidateRange(0, 2147483647)][int]$PullRequest = 0
 )

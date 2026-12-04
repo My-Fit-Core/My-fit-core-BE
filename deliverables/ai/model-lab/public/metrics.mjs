@@ -28,5 +28,5 @@ export function summarize(rows) {
       failures: select(terminal).filter(row => row.state === "failed").length
     };
   }
-  return {a:side("A"), b:side("B"), photos:pairs.size, finished:terminal.length};
+  return {a:side("A"), b:side("B"), ab:side("AB"), photos:pairs.size, finished:terminal.length};
 }

@@ -239,3 +239,15 @@ tbody th {font-size:14px;font-weight:500}
 .bar {height:48px}
 .status {padding:14px 20px;gap:28px}
 @media(max-width:540px){.choices{grid-template-columns:1fr}.choice{padding:14px}.choice .letter{float:left}.row h2{font-size:20px}th,td{padding:9px 3px}.intro{font-size:15px}}
+#show-tour{margin-left:auto}
+.profile-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-bottom:18px}
+.profile-list label{display:grid;grid-template-columns:auto 1fr;align-content:start;align-items:center;gap:4px 8px;padding:12px;border:1px solid #bac4cf;border-radius:9px;cursor:pointer}
+.profile-list label:has(:checked){border-color:#396482;background:#f0f6fa}
+.profile-list small{grid-column:2}
+.profile-list input,.tick input{width:18px;height:18px;margin:0;accent-color:#28587a}
+.tick{display:flex;align-items:center;gap:8px;margin:12px 0 5px}
+#shade{position:fixed;pointer-events:none;z-index:14;border-radius:8px;box-shadow:0 0 0 200vmax #111a29c9;outline:2px solid white}
+#guide{position:fixed;z-index:15;padding:16px 20px;width:min(350px,calc(100% - 20px));border-radius:12px;background:white;color:#18212b;box-shadow:0 6px 30px #17202d4d}
+#guide h2{margin:3px 0;font-size:20px}#guide p{margin:4px 0 12px}#guide div{display:flex;justify-content:flex-end;gap:6px}
+#guide button{width:auto;margin:0}#install a{color:#28587a}#install li{margin:8px 0}
+@media(max-width:560px){.profile-list{grid-template-columns:1fr}}

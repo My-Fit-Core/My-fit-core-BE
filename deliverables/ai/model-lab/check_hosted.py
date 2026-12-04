@@ -3,6 +3,7 @@ import argparse
 import base64
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import time
@@ -43,7 +44,7 @@ def encoded(image, fmt):
     return stream.getvalue()
 
 
-def fixture_runner(sha, photo, cancel):
+def fixture_runner(sha, photo, cancel, profile=None):
     with Image.open(photo) as image:
         mask = Image.new("L", image.size, 255)
         box = [0, 0, image.width, image.height]
@@ -58,7 +59,7 @@ def check(keys, chrome):
     denied(401, a, "claim", {})
     denied(401, gpu, "submit", {})
     api(gpu, "pulse", {"versions":[base,new],"target":new,"phase":"ready",
-                       "labels":{base:"기준 검증 조합",new:"PR #42 · 후보 검증 조합"}})
+                       "profiles":{base:["A","B","AB"]}, "labels":{base:"기준 검증 조합",new:"PR #42 · 후보 검증 조합"}})
     stamp = "연결 검사 " + uuid.uuid4().hex[:8]
     photo = encoded(Image.new("RGB",(48,64),"#526685"),"JPEG")
     second = encoded(Image.new("RGB",(48,64),"#ffdda1"),"JPEG")
@@ -70,30 +71,43 @@ def check(keys, chrome):
         errors = []
         page.on("pageerror",lambda error: errors.append(str(error)))
         page.goto(ORIGIN + "/#invite=" + a)
+        page.get_by_role("dialog").wait_for()
+        for _ in range(3):
+            page.locator("#next").click()
+        page.get_by_role("button",name="시작하기").click()
+        page.reload()
+        page.locator("#show-tour").click()
+        page.keyboard.press("Escape")
         page.locator("#photo").set_input_files({"name":"fixture.jpg","mimeType":"image/jpeg","buffer":photo})
         page.get_by_label("fixture.jpg 소재 정답").select_option("linen")
         page.locator("#photo").set_input_files({"name":"second.jpg","mimeType":"image/jpeg","buffer":second})
         page.get_by_label("second.jpg 소재 정답").select_option("denim")
         page.locator("#model").select_option(base)
-        page.locator("#compare").select_option(new)
+        page.locator("#parallel").check()
         page.locator("#memo").fill(stamp)
         page.locator("#run").click()
-        page.locator("article").filter(has_text=stamp).nth(3).wait_for(timeout=45000)
+        page.locator("article").filter(has_text=stamp).nth(5).wait_for(timeout=45000)
         rows = [j for j in api(a,"history") if j["memo"] == stamp]
-        assert len(rows) == 4 and len({j["pair"] for j in rows}) == 2
+        assert len(rows) == 6 and len({j["pair"] for j in rows}) == 2
         batch = rows[0]["batch"]
         assert all(j["batch"] == batch for j in rows)
         assert api(b, "batch&id="+batch) == []
         images = {}
-        for _ in rows:
-            job = api(gpu,"claim",{})["job"]
+        assert api(gpu,"claim",{})["job"] is None
+        claimed = []
+        for expected in (2, 1, 2, 1):
+            group = api(gpu, "claim", {"profileWorker": True})
+            jobs = [group["job"], *group["siblings"]]
+            assert len(jobs) == expected
+            claimed.extend(jobs)
+        for job in claimed:
             entry = next(j for j in rows if j["id"] == job["id"])
             filename = entry["photoName"]
             side = entry["side"]
-            assert job["sha"] == (base if side == "A" else new)
+            assert job["sha"] == base and job["profile"] == side
             assert images.setdefault(filename, job["image"]) == job["image"]
             row = page.locator("article").filter(has_text=stamp).filter(has_text=filename)
-            row = row.filter(has_text="A 기준" if side == "A" else "B 후보")
+            row = row.filter(has=page.get_by_text(re.compile("^"+re.escape("A+B" if side == "AB" else side)+" · 병렬 요청")))
             result = worker.execute(job,fixture_runner)
             material = "linen" if side == "A" else entry["truth"]
             result["result"]["items"][0]["prediction"]["material"] = material
@@ -110,9 +124,9 @@ def check(keys, chrome):
         assert len(set(images.values())) == 2
         def cells(label):
             return page.locator("#metrics tr").filter(has_text=label).locator("td").all_text_contents()
-        assert cells("소재 Macro-F1") == ["0.333", "1.000"]
-        assert cells("사진당 처리 시간") == ["2.00초 · 2장","3.00초 · 2장"]
-        assert cells("소재 판정률") == ["100%","100%"]
+        assert cells("소재 Macro-F1") == ["0.333", "1.000", "1.000"]
+        assert cells("사진당 처리 시간") == ["2.00초 · 2장","3.00초 · 2장","3.00초 · 2장"]
+        assert cells("소재 판정률") == ["100%","100%","100%"]
         assert not errors, errors
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()

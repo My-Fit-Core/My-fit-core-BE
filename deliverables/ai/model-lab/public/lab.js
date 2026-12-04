@@ -13,7 +13,7 @@ if (token && !browserKey) {
   localStorage.setItem("lab.browser", browserKey);
 }
 let busy = false,
-  versions = [], labels = {};
+  versions = [], labels = {}, inventory = {};
 const photos = [];
 const materials = {denim:"데님",knit:"니트",cotton_jersey:"면·저지",leather:"가죽",suede:"스웨이드",fur:"퍼·무스탕",wool_tweed:"울·트위드",linen:"린넨",chiffon_satin:"시폰·새틴",nylon_padding:"나일론·패딩",other:"기타"};
 let pending = null;
@@ -33,11 +33,24 @@ async function api(action, data) {
   }
   return response.json();
 }
+const inputs = [...document.querySelectorAll("[name=profile]")];
+const choices = () => inputs.filter(input => input.checked).map(input => input.value);
+const legacy = () => el("legacy").checked;
 function enable() {
+  const ready = inventory[el("model").value] || [];
+  const requested = choices();
+  const unsupported = !legacy() && (!requested.length || requested.some(p => !ready.includes(p)));
+  el("compare").disabled = busy || Boolean(pending) || !legacy();
+  el("parallel").disabled = busy || Boolean(pending) || legacy() || requested.length < 2;
+  for (const item of inputs) item.disabled = busy || Boolean(pending) || legacy();
+  if (!busy && !pending && token && versions.length && !legacy()) {
+    const names = ready.map(p => p === "AB" ? "A+B" : p).join(", ");
+    el("help").textContent = "이 버전에서 검증한 모델 · " + (names || "등록 대기");
+  }
   el("run").disabled =
     busy ||
     !token ||
-    !photos.length ||
+    (!pending && unsupported) || !photos.length ||
     !versions.includes(el("model").value);
 }
 el("photo").onchange = () => {
@@ -79,10 +92,11 @@ function compareOptions() {
     ...versions.filter(v => v !== el("model").value).map(option));
   if (previous && versions.includes(previous) && previous !== el("model").value) el("compare").value = previous;
   el("run").textContent = pending ? "남은 사진 다시 접수" :
-    el("compare").value ? "같은 사진으로 두 조합 실행" : "분석 실행";
+    "분석 실행";
 }
 el("model").onchange = () => { compareOptions(); enable(); };
 el("compare").onchange = compareOptions;
+for (const item of [...inputs, el("legacy")]) item.onchange=()=>{compareOptions(); enable();};
 function add(parent, tag, value) {
   const node = document.createElement(tag);
   node.textContent = value;
@@ -99,13 +113,18 @@ let lastHistory = null;
 let wantedBatch = "";
 let requestBatch = 0;
 function drawMetrics(rows) {
-  const {a,b,photos,finished}=summarize(rows);
-  el("sample-count").textContent=photos ? `사진 ${photos}장 · 처리 종료 ${finished}장 · 소재 정답 평가 ${a.labeled}장` : "사진을 분석하면 측정값이 표시됩니다.";
+  const {a,b,ab,photos,finished}=summarize(rows);
+  const old = rows.length && !rows.some(row => row.profile);
+  el("col-a").textContent=old ? "첫 커밋" : "A";
+  el("col-b").textContent=old ? "둘째 커밋" : "B";
+  el("col-ab").hidden=Boolean(old);
+  const samples=Math.max(a.labeled,b.labeled,ab.labeled);
+  el("sample-count").textContent=photos ? `사진 ${photos}장 · 처리 종료 ${finished}장 · 소재 정답 평가 ${samples}장` : "사진을 분석하면 측정값이 표시됩니다.";
   el("metrics").replaceChildren();
   const metric = (name, format) => {
     const tr = add(el("metrics"),"tr","");
     add(tr,"th",name).scope="row";
-    for (const side of [a,b]) add(tr,"td",format(side));
+    for (const side of (old ? [a,b] : [a,b,ab])) add(tr,"td",format(side));
   };
   metric("사진당 처리 시간",s=>s.median===null ? "—" : `${s.median.toFixed(2)}초 · ${s.timed}장`);
   metric("소재 Macro-F1",s=>s.f1===null ? "정답 대기" : s.f1.toFixed(3));
@@ -143,8 +162,10 @@ async function listJobs() {
   for (const j of jobs) {
     const row = add(el("history"), "article", "");
     add(row, "strong", (j.memo || "사진 분석") + " · " + states[j.state]);
-    if (j.pair) add(row, "p", "비교 " + j.pair.slice(0,8) + " · " + (j.side === "A" ? "A 기준" : "B 후보"));
-    if (j.label) add(row, "p", j.label);
+    if (j.profile) add(row,"p",(j.profile === "AB" ? "A+B" : j.profile) + " · " +
+      (j.parallel ? "병렬 요청" : "순차 요청") + (j.slots ? " · 동시 작업 "+j.slots+"개" : ""));
+    else if (j.pair) add(row, "p", "비교 " + j.pair.slice(0,8) + " · " + (j.side === "A" ? "A 기준" : "B 후보"));
+    if (j.label && !j.profile) add(row, "p", j.label);
     if (j.photoName) add(row,"p",j.photoName + (j.truth ? " · 정답 "+materials[j.truth] : ""));
     if (Number.isFinite(j.seconds)) add(row,"small","처리 "+j.seconds.toFixed(2)+"초");
     add(
@@ -208,20 +229,15 @@ async function sync(historyToo = false) {
     const selected = el("model").value;
     versions = state.versions || [];
     labels = state.labels || {};
+    inventory = state.profiles || {};
     el("model").replaceChildren(
       ...(versions.length
         ? versions.map(option)
         : [new Option("4060 PC에서 모델을 준비하세요", "")]),
     );
-    const isHybrid = sha => /siglip/i.test(labels[sha] || "") && /fashion[-_ ]?clip/i.test(labels[sha] || "");
-    const isBase = sha => /fashion[-_ ]?clip/i.test(labels[sha] || "") && !/siglip/i.test(labels[sha] || "");
     if (versions.includes(selected)) el("model").value = selected;
-    else if (versions.some(isBase)) el("model").value = versions.find(isBase);
+    else if (versions.some(sha => inventory[sha]?.length)) el("model").value=versions.find(sha => inventory[sha]?.length);
     compareOptions();
-    if (!selected && isBase(el("model").value) && versions.some(isHybrid)) {
-      el("compare").value = versions.find(isHybrid);
-      compareOptions();
-    }
     if (!busy && !pending)
       el("help").textContent = !token
         ? "팀 시험 링크로 열면 사진을 분석할 수 있습니다."
@@ -255,13 +271,14 @@ el("trial").onsubmit = async (event) => {
   el("cancel-pending").hidden=true;
   enable();
   try {
-    pending ??= {batch:crypto.randomUUID(),sha:el("model").value, compare:el("compare").value || null,
+    pending ??= {batch:crypto.randomUUID(),sha:el("model").value, compare:legacy() ? el("compare").value || null : null,
+      profiles:legacy() ? null : choices(), parallel:!legacy() && choices().length > 1 && el("parallel").checked,
       memo:el("memo").value, remaining:photos.map(p=>({file:p.file,truth:p.truth,id:crypto.randomUUID()}))};
     while (pending.remaining.length) {
       const p=pending.remaining[0];
       el("help").textContent="접수 중 · "+p.file.name;
       await api("submit",{id:p.id,batch:pending.batch,image:await encoded(p.file),photoName:p.file.name.slice(0,200),
-        truth:p.truth,sha:pending.sha,compare:pending.compare,memo:pending.memo});
+        truth:p.truth,sha:pending.sha,compare:pending.compare, profiles:pending.profiles,parallel:pending.parallel,memo:pending.memo});
       pending.remaining.shift();
     }
     wantedBatch=pending.batch;
@@ -289,3 +306,5 @@ sync(true);
 setInterval(() => {
   if (!document.hidden) sync(true);
 }, 30000);
+
+import "./tour.js";

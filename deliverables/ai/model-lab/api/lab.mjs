@@ -88,7 +88,7 @@ async function target() {
 function summary(j) {
   const { id, memo, created, sha, actual, state, error } = j;
   return { id, memo, created, sha, actual, state, error, label:j.label, pair:j.pair, side:j.side,
-    batch:j.batch, photoName:j.photoName, truth:j.truth, predicted:j.predicted, seconds:j.seconds };
+    profile:j.profile, parallel:j.parallel, slots:j.slots, batch:j.batch, photoName:j.photoName, truth:j.truth, predicted:j.predicted, seconds:j.seconds };
 }
 function keyForImage(image) {
   requireValue(
@@ -101,6 +101,7 @@ function keyForImage(image) {
   return digest(image);
 }
 const materials = new Set(["denim","knit","cotton_jersey","leather","suede","fur","wool_tweed","linen","chiffon_satin","nylon_padding","other"]);
+const profiles = ["A","B","AB"];
 const userActions = ["history", "batch", "result", "submit"];
 const workerActions = ["pulse", "claim", "finish"];
 export default async function handler(req, res) {
@@ -148,6 +149,7 @@ export default async function handler(req, res) {
         target: head || s.target || null,
         versions: s.versions || [],
         labels: s.labels || {},
+        profiles: s.profiles || {},
         message: online ? s.message : "4060 연결 대기",
       });
     }
@@ -175,6 +177,7 @@ export default async function handler(req, res) {
         root + "/worker.json",
         {
           versions: data.versions,
+          profiles: Object.fromEntries(data.versions.map(sha => [sha, profiles.filter(p => Array.isArray(data.profiles?.[sha]) && data.profiles[sha].includes(p))])),
           labels: Object.fromEntries(data.versions.flatMap(sha => {
             const label = data.labels?.[sha];
             return typeof label === "string" && label.length <= 180 ? [[sha,label]] : [];
@@ -210,6 +213,13 @@ export default async function handler(req, res) {
         409,
         "4060 PC에서 준비한 버전을 선택하세요.",
       );
+      const choices = data.profiles ?? null;
+      const parallel = data.parallel === true;
+      if (choices !== null) {
+        requireValue(!compare && Array.isArray(choices) && choices.length > 0 && choices.length <= 3 &&
+          new Set(choices).size === choices.length && choices.every(p => profiles.includes(p) &&
+          pulse.value.profiles?.[data.sha]?.includes(p)), 409, "4060에서 검증한 모델 구성을 선택하세요.");
+      }
       await write(
         root + "/photos/" + identity.owner + "/" + imageKey,
         data.image,
@@ -221,6 +231,7 @@ export default async function handler(req, res) {
           requireValue(
             old.owner === identity.owner &&
               old.imageKey === imageKey &&
+              JSON.stringify(old.choices ?? null) === JSON.stringify(choices) && Boolean(old.parallel) === parallel &&
               old.sha === data.sha && (old.compare ?? null) === compare &&
               (old.batch ?? old.id) === batch && (old.truth || null) === truth,
             409,
@@ -241,6 +252,12 @@ export default async function handler(req, res) {
           state: "queued",
           attempt: 0,
         };
+        if (choices) {
+          choices.forEach((profile, index) => jobs.push({
+            ...j, id:index === 0 ? j.id : randomUUID(), pair:j.id, choices, profile, parallel, side:profile
+          }));
+          return {write:true, value:summary(jobs[jobs.length - choices.length])};
+        }
         jobs.push(j);
         if (compare) {
           j.pair = j.id;
@@ -267,27 +284,33 @@ export default async function handler(req, res) {
       return res.json({ ...result.value, original: original.value });
     }
     if (action === "claim") {
-      const job = await changeJobs(root, (jobs) => {
+      const group = await changeJobs(root, jobs => {
         const now = Date.now();
-        const j = jobs.find(
-          (row) =>
-            row.state === "queued" ||
-            (row.state === "running" && row.until < now),
-        );
-        if (!j) return { value: null };
-        j.state = "running";
-        j.attempt++;
-        j.lease = randomUUID();
-        j.until = now + 25 * 60 * 1000;
-        return { write: true, value: { ...j } };
+        const available = row => (row.state === "queued" || (row.state === "running" && row.until < now)) &&
+          (!row.profile || data.profileWorker === true);
+        const first = jobs.find(available);
+        if (!first) return {value:[]};
+        const picked = [first];
+        if (first.profile && first.parallel) {
+          const sibling = jobs.find(row => row !== first && row.pair === first.pair && available(row));
+          if (sibling) picked.push(sibling);
+        }
+        for (const row of picked) {
+          row.state = "running";
+          row.attempt++;
+          row.lease = randomUUID();
+          row.until = now + 25 * 60 * 1000;
+          row.slots = picked.length;
+        }
+        return {write:true, value:picked};
       });
-      if (!job) return res.json({ job: null });
-      const image = await read(
-        root + "/photos/" + job.owner + "/" + job.imageKey,
-      );
-      return res.json({
-        job: { id: job.id, sha: job.sha, lease: job.lease, image: image.value },
-      });
+      if (!group.length) return res.json({job:null});
+      const first = group[0];
+      const image = await read(root + "/photos/" + first.owner + "/" + first.imageKey);
+      const [job, ...siblings] = group.map(row => ({
+        id:row.id, sha:row.sha, lease:row.lease, image:image.value, profile:row.profile
+      }));
+      return res.json({job, siblings});
     }
     requireValue(
       idPattern.test(data.id) && idPattern.test(data.lease),
@@ -312,7 +335,7 @@ export default async function handler(req, res) {
     let resultPath;
     if (!data.error) {
       requireValue(
-        data.actual === j.sha &&
+        data.actual === j.sha && (data.profile ?? null) === (j.profile ?? null) &&
           Array.isArray(data.result?.items) &&
           data.result.items.length > 0,
         422,

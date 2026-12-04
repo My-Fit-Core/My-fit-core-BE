@@ -1,4 +1,5 @@
 """Vercel에서 사진 작업을 받고 검증한 Git 커밋으로 실행한다."""
+from concurrent.futures import ThreadPoolExecutor
 import base64
 import io
 import json
@@ -49,6 +50,15 @@ def release_labels(versions):
             if parts:
                 labels[sha] = " · ".join(parts)[:180]
     return labels
+
+
+def profile_inventory(versions):
+    inventory = {}
+    for sha in versions:
+        path = STORE / (sha + ".json")
+        if path.exists():
+            inventory[sha] = json.loads(path.read_text(encoding="utf-8")).get("profiles", [])
+    return inventory
 
 
 def eligible_pr(pr):
@@ -115,9 +125,9 @@ def execute(job, runner=run_registered):
             photo = Path(temp) / "input.jpg"
             photo.write_bytes(base64.b64decode(job["image"].split(",", 1)[1], validate=True))
             start = time.monotonic()
-            raw = runner(job["sha"], photo, None)
+            raw = runner(job["sha"], photo, None, *([job["profile"]] if job.get("profile") else []))
             result = format_result(photo, raw, time.monotonic() - start)
-            receipt.update(actual=job["sha"], result=result)
+            receipt.update(actual=job["sha"], result=result, profile=job.get("profile"))
     except Exception as exc:
         print("분석 실패", type(exc).__name__, str(exc), flush=True)
         receipt["error"] = "분석에 실패했습니다. 4060 PC에서 작업 번호와 오류를 확인하세요."
@@ -127,14 +137,18 @@ def execute(job, runner=run_registered):
 def flush_result(key):
     if not OUTBOX.exists():
         return
-    receipt = json.loads(OUTBOX.read_text(encoding="utf-8"))
+    deliver(key, OUTBOX)
+
+
+def deliver(key, path):
+    receipt = json.loads(path.read_text(encoding="utf-8"))
     try:
         post(key, "finish", receipt)
     except urllib.error.HTTPError as exc:
         if exc.code != 409:
             raise
         print("작업을 다른 실행이 인계했습니다.", receipt["id"], flush=True)
-    OUTBOX.unlink()
+    path.unlink()
 
 
 def serve(key):
@@ -144,7 +158,7 @@ def serve(key):
     def pulse():
         with lock:
             versions = published_versions()
-            post(key, "pulse", {**status, "versions": versions, "labels": release_labels(versions)})
+            post(key, "pulse", {**status, "versions": versions, "labels": release_labels(versions), "profiles": profile_inventory(versions)})
 
     def heartbeat():
         while True:
@@ -161,6 +175,8 @@ def serve(key):
     while True:
         try:
             flush_result(key)
+            for saved in DATA.glob("receipt-*.json"):
+                deliver(key, saved)
             now = time.monotonic()
             if now >= next_check:
                 next_check = now + 120
@@ -200,7 +216,8 @@ def serve(key):
                         break
                 except Exception as exc:
                     print("시험 PR 확인 실패", str(exc), flush=True)
-            job = post(key, "claim", {}).get("job")
+            reply = post(key, "claim", {"profileWorker": True})
+            job = reply.get("job")
             if not job:
                 time.sleep(18)
                 continue
@@ -208,7 +225,15 @@ def serve(key):
             status["phase"] = "busy"
             pulse()
             print("사진 분석", job["id"], job["sha"], flush=True)
-            atomic_write(OUTBOX, json.dumps(execute(job), ensure_ascii=False))
+            def save_receipt(entry):
+                path = DATA / ("receipt-" + entry["id"] + ".json")
+                atomic_write(path, json.dumps(execute(entry), ensure_ascii=False))
+                return path
+
+            group = [job, *reply.get("siblings", [])]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                for path in pool.map(save_receipt, group):
+                    deliver(key, path)
             status["phase"] = phase
             flush_result(key)
             pulse()
