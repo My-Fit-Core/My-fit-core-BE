@@ -16,6 +16,11 @@ function requireValue(ok, status, message) {
   if (!ok) throw Object.assign(new Error(message), { status });
 }
 function auth(req) {
+  const browserKey = req.headers["x-lab-browser"];
+  const validBrowser = typeof browserKey === "string" && /^[a-f0-9]{64}$/.test(browserKey);
+  if (!req.headers.authorization && validBrowser && process.env.LAB_OPEN === "true") {
+    return { role: "tester", realm: "team", owner: digest("public-browser:" + browserKey) };
+  }
   const key = (req.headers.authorization || "").match(
     /^Bearer ([A-Za-z0-9_-]{40,100})$/,
   )?.[1];
@@ -24,8 +29,7 @@ function auth(req) {
   const config = JSON.parse(process.env.LAB_ACCESS || "{}");
   if (config[hash]) return { ...config[hash], owner: hash };
   const realm = JSON.parse(process.env.LAB_SHARED_ACCESS || "{}")[hash];
-  const browserKey = req.headers["x-lab-browser"];
-  if (!["team", "check"].includes(realm) || !/^[a-f0-9]{64}$/.test(browserKey || "")) return {};
+  if (!["team", "check"].includes(realm) || !validBrowser) return {};
   return { role: "tester", realm, owner: digest("browser:" + hash + ":" + browserKey) };
 }
 async function read(path) {
@@ -148,6 +152,7 @@ export default async function handler(req, res) {
       const s = pulse?.value || {};
       const online = Date.now() - (s.seen || 0) < 180000;
       return res.json({
+        canTest: identity.role === "tester",
         online,
         seen: s.seen || null,
         target: head || s.target || null,

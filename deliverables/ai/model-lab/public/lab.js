@@ -7,13 +7,14 @@ if (invite) {
 }
 const token = localStorage.getItem("lab.invite");
 let browserKey = localStorage.getItem("lab.browser");
-if (token && !browserKey) {
+if (!browserKey) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   browserKey = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
   localStorage.setItem("lab.browser", browserKey);
 }
 let busy = false,
   versions = [], labels = {}, inventory = {};
+let canTest = false;
 const photos = [];
 const materials = {denim:"데님",knit:"니트",cotton_jersey:"면·저지",leather:"가죽",suede:"스웨이드",fur:"퍼·무스탕",wool_tweed:"울·트위드",linen:"린넨",chiffon_satin:"시폰·새틴",nylon_padding:"나일론·패딩",other:"기타"};
 let pending = null;
@@ -22,7 +23,8 @@ async function api(action, data) {
     method: data ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: "Bearer " + token, "X-Lab-Browser": browserKey } : {}),
+      "X-Lab-Browser": browserKey,
+      ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     ...(data ? { body: JSON.stringify(data) } : {}),
     cache: "no-store",
@@ -43,13 +45,13 @@ function enable() {
   el("compare").disabled = busy || Boolean(pending) || !legacy();
   el("parallel").disabled = busy || Boolean(pending) || legacy() || requested.length < 2;
   for (const item of inputs) item.disabled = busy || Boolean(pending) || legacy();
-  if (!busy && !pending && token && versions.length && !legacy()) {
+  if (!busy && !pending && canTest && versions.length && !legacy()) {
     const names = ready.map(p => p === "AB" ? "A+B" : p).join(", ");
     el("help").textContent = "이 버전에서 검증한 모델 · " + (names || "등록 대기");
   }
   el("run").disabled =
     busy ||
-    !token ||
+    !canTest ||
     (!pending && unsupported) || !photos.length ||
     !versions.includes(el("model").value);
 }
@@ -167,7 +169,7 @@ async function loadBatch() {
 }
 el("batch").onchange=()=>loadBatch().catch(e=>{el("sample-count").textContent=e.message;});
 async function listJobs() {
-  if (!token) return;
+  if (!canTest) return;
   const jobs = await api("history");
   const snapshot = JSON.stringify(jobs);
   if (snapshot === lastHistory) return;
@@ -251,6 +253,7 @@ async function listJobs() {
 async function sync(historyToo = false) {
   try {
     const state = await api("status");
+    canTest = state.canTest === true;
     el("worker").dataset.online = String(state.online === true);
     el("worker").textContent = state.online
       ? "연결됨"
@@ -273,7 +276,7 @@ async function sync(historyToo = false) {
     else if (versions.some(sha => inventory[sha]?.length)) el("model").value=versions.find(sha => inventory[sha]?.length);
     compareOptions();
     if (!busy && !pending)
-      el("help").textContent = !token
+      el("help").textContent = !canTest
         ? "팀 시험 링크로 열면 사진을 분석할 수 있습니다."
         : !versions.length
           ? "4060에서 기준 사진 시험을 마치면 실행할 수 있습니다."
