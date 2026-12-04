@@ -96,7 +96,8 @@ function summary(j) {
   const { id, memo, created, sha, actual, state, error } = j;
   return { id, memo, created, sha, actual, state, error, label:j.label, pair:j.pair, side:j.side,
     profile:j.profile, parallel:j.parallel, slots:j.slots, batch:j.batch, photoName:j.photoName, truth:j.truth, predicted:j.predicted, seconds:j.seconds,
-    load_seconds:j.load_seconds, analysis_seconds:j.analysis_seconds, device:j.device, itemCount:j.itemCount };
+    load_seconds:j.load_seconds, analysis_seconds:j.analysis_seconds, device:j.device, itemCount:j.itemCount,
+    queue_ms:j.queue_ms, perceived_ms:j.perceived_ms, submit_ms:j.submit_ms, result_ms:j.result_ms };
 }
 function resultFacts(result) {
   return {device: typeof result.device === "string" ? result.device.slice(0, 120) : null,
@@ -114,7 +115,7 @@ function keyForImage(image) {
 }
 const materials = new Set(["denim","knit","cotton_jersey","leather","suede","fur","wool_tweed","linen","chiffon_satin","nylon_padding","other"]);
 const profiles = ["A","B","AB"];
-const userActions = ["history", "batch", "result", "preview", "submit"];
+const userActions = ["history", "batch", "result", "preview", "submit", "observed"];
 const workerActions = ["pulse", "claim", "finish"];
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
@@ -267,6 +268,7 @@ export default async function handler(req, res) {
           batch, truth, photoName, hasThumbnail: Boolean(data.thumbnail),
           memo: data.memo,
           created: new Date().toISOString(),
+          timingVersion: 1,
           state: "queued",
           attempt: 0,
         };
@@ -285,6 +287,20 @@ export default async function handler(req, res) {
         return { write: true, value: summary(j) };
       });
       return res.status(202).json(job);
+    }
+    if (action === "observed") {
+      const durations = [data.perceived_ms, data.submit_ms, data.result_ms];
+      requireValue(idPattern.test(data.id) && durations.every(n => Number.isSafeInteger(n) && n >= 0) &&
+        data.perceived_ms >= Math.max(data.submit_ms, data.result_ms), 400, "측정 시간을 확인하세요.");
+      const saved = await changeJobs(root, jobs => {
+        const row = jobs.find(j => j.id === data.id && j.owner === identity.owner);
+        requireValue(row, 404, "사진 기록을 확인하세요.");
+        requireValue(row.timingVersion === 1 && row.state === "done", 409, "새로 완료한 시험만 기록할 수 있습니다.");
+        if (row.perceived_ms != null) return {value:summary(row)};
+        for (const key of ["perceived_ms", "submit_ms", "result_ms"]) row[key] = data[key];
+        return {write:true, value:summary(row)};
+      });
+      return res.json(saved);
     }
     if (["history", "batch", "result", "preview"].includes(action)) {
       const jobs = (await read(root + "/jobs.json"))?.value || [];
@@ -326,6 +342,8 @@ export default async function handler(req, res) {
           if (sibling) picked.push(sibling);
         }
         for (const row of picked) {
+          if (row.timingVersion === 1 && row.queue_ms == null)
+            row.queue_ms = Math.max(0, now - Date.parse(row.created));
           row.state = "running";
           row.attempt++;
           row.lease = randomUUID();

@@ -270,10 +270,11 @@ tbody th {font-size:14px;font-weight:500}
 #batch {margin-left:8px}
 .table-scroll {overflow:auto;border:1px solid #dce0e6;border-radius:8px}
 .history-scroll {max-height:370px}
-.history-table {min-width:730px}
+.history-table {min-width:940px}
+.history-table .model-link ~ img {display:block;width:42px;height:46px;object-fit:contain;margin-top:5px}
 .history-table thead th {position:sticky;top:0;background:#f1f4f8;z-index:1}
 .history-table td,.history-table th {vertical-align:middle;font-size:14px;padding:8px;text-align:right}
-.history-table :is(td,th):nth-last-child(7),.history-table th:first-child,.history-table .photo-cell {text-align:left}
+.history-table :is(td,th):nth-last-child(9),.history-table th:first-child,.history-table .photo-cell {text-align:left}
 .photo-cell {width:100px;max-width:120px;overflow-wrap:anywhere}
 .photo-cell img {width:48px;height:56px;display:block;background:#f1f4f8;border-radius:5px;object-fit:contain}
 .photo-cell span,.history-table small {display:block;font-size:12px}
@@ -283,6 +284,6 @@ tbody th {font-size:14px;font-weight:500}
 #detail-pane {border-top:1px solid #e0e4ea;margin:18px 0;padding-top:12px}
 #detail-pane h3 {margin:0}
 #results > details {border-top:1px solid #e0e4ea;padding-top:12px}
-#bench table {min-width:560px}
+#bench table,#layers table {min-width:560px}
 #bench td,#bench th {font-size:14px}
 @media(max-width:480px){.bar{gap:8px;padding:0 12px}.bar span{font-size:13px;padding-left:8px}#show-tour{padding:6px 8px}}

@@ -133,6 +133,8 @@ def check(keys, chrome):
             denied(404,b,"result&id="+job["id"])
             denied(404,b,"preview&id="+job["id"])
             expect(row.locator("small")).to_have_text("완료", timeout=45000)
+            expect(row.locator(".perceived")).to_have_text(re.compile(r"^\d+\.\d{2}초$"), timeout=20000)
+            expect(row.get_by_alt_text("시험 도형")).to_be_visible()
             if job != claimed[0]:
                 row.get_by_role("button").click(timeout=40000)
             pane = page.locator("#result-body")
@@ -150,6 +152,18 @@ def check(keys, chrome):
         assert cells("소재 Macro-F1") == ["0.333", "1.000", "1.000"]
         assert cells("사진당 처리 시간") == ["2.00초 · 2장","3.00초 · 2장","3.00초 · 2장"]
         assert cells("소재 판정률") == ["100%","100%","100%"]
+        for _ in range(30):
+            measured = api(a, "batch&id="+batch)
+            if all(j.get("perceived_ms") is not None for j in measured):
+                break
+            time.sleep(1)
+        for entry in measured:
+            assert 0 <= entry["queue_ms"] <= entry["perceived_ms"]
+            assert 0 <= entry["submit_ms"] <= entry["perceived_ms"]
+            assert 0 <= entry["result_ms"] <= entry["perceived_ms"]
+        repeated = dict(id=measured[0]["id"], perceived_ms=1, submit_ms=0, result_ms=0)
+        denied(404,b,"observed",repeated)
+        assert api(a,"observed",repeated)["perceived_ms"] == measured[0]["perceived_ms"]
         assert not errors, errors
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()

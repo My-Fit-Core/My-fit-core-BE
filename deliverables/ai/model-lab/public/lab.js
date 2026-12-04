@@ -27,7 +27,7 @@ async function api(action, data) {
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     ...(data ? { body: JSON.stringify(data) } : {}),
-    cache: "no-store",
+    cache: "no-store", keepalive: action === "observed",
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
@@ -145,6 +145,72 @@ let currentJob = "";
 let resultState = "";
 let followJob = false;
 let activeJobs = false;
+const trialClocks = new Map();
+const livePreviews = new Map();
+const resultRequests = new Map();
+const unsavedTimes = new Map();
+let savingTimes = false;
+const milliseconds = value => Number.isFinite(value) ? (value / 1000).toFixed(2) + "초" : "—";
+
+// 상세 화면과 비교 행이 같은 결과를 기다릴 때 사진을 한 번만 받는다.
+function fetchResult(id) {
+  if (!resultRequests.has(id)) {
+    const start = performance.now();
+    const request = api("result&id=" + id)
+      .then(result => ({result, resultMs:Math.round(performance.now() - start)}))
+      .finally(() => resultRequests.delete(id));
+    resultRequests.set(id, request);
+  }
+  return resultRequests.get(id);
+}
+async function saveTimes() {
+  if (savingTimes) return;
+  savingTimes = true;
+  try {
+    for (const [id, measurement] of unsavedTimes) {
+      await api("observed", measurement);
+      unsavedTimes.delete(id);
+    }
+  } catch {
+    // 다음 상태 조회에서 최초 관측값을 그대로 재전송한다.
+  } finally {
+    savingTimes = false;
+  }
+}
+function mountLivePreview(job, cell) {
+  const clock = trialClocks.get(job.pair || job.id);
+  if (!clock || job.state !== "done") return;
+  if (!livePreviews.has(job.id)) {
+    const request = fetchResult(job.id).then(async ({result, resultMs}) => {
+      const image = new Image();
+      image.alt = result.items[0].category || "검출한 의상";
+      image.src = result.items[0].image;
+      await image.decode();
+      return {image, resultMs};
+    }).catch(error => { livePreviews.delete(job.id); throw error; });
+    livePreviews.set(job.id, request);
+  }
+  livePreviews.get(job.id).then(preview => {
+    if (!cell.isConnected) return;
+    cell.append(preview.image);
+    if (preview.measured != null) cell.parentElement.querySelector(".perceived").textContent = milliseconds(preview.measured);
+    if (job.perceived_ms != null || preview.measured != null) return;
+    // 첫 프레임에서 이미지를 그린 다음, 같은 브라우저의 단조 시계로 시간을 잰다.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (document.hidden || !cell.isConnected || preview.measured != null) return;
+      preview.measured = Math.round(performance.now() - clock.start);
+      const measurement = {id:job.id, perceived_ms:preview.measured, submit_ms:clock.submitMs, result_ms:preview.resultMs};
+      unsavedTimes.set(job.id, measurement);
+      cell.parentElement.querySelector(".perceived").textContent = milliseconds(preview.measured);
+      if (job.id === currentJob) renderTransport(measurement);
+      saveTimes();
+    }));
+  }).catch(() => { lastHistory = null; });
+}
+function renderTransport(job) {
+  el("timing-submit").textContent = milliseconds(job?.submit_ms);
+  el("timing-result").textContent = milliseconds(job?.result_ms);
+}
 function showResult(result) {
   const body = el("result-body");
   const gallery = add(body, "div", "");
@@ -195,7 +261,7 @@ async function displayJob(job) {
   }
   status.textContent = "분석을 완료했습니다. 이미지를 불러오고 있습니다.";
   try {
-    const result = await api("result&id=" + id);
+    const {result} = await fetchResult(id);
     if (request !== resultRequest) return;
     showResult(result);
     status.textContent = `분석 완료 · 검출한 의상 ${result.items.length}벌`;
@@ -240,6 +306,10 @@ function timings(cells, job, facts) {
   cells.count.textContent = Number.isInteger(count) ? count + "벌" : "—";
 }
 function selectJob(job) {
+  renderTransport(unsavedTimes.get(job?.id) || job);
+  el("layer-load").textContent = seconds(job?.load_seconds);
+  el("layer-worker").textContent = seconds(job?.seconds);
+  el("layer-queue").textContent = milliseconds(job?.queue_ms);
   el("detail-pane").hidden = !job;
   el("selected-name").textContent = job ? [job.photoName || "사진", modelName(job), states[job.state]].join(" · ") : "";
   el("job-meta").textContent = job ? [new Date(job.created).toLocaleString("ko-KR"),
@@ -290,6 +360,11 @@ function drawHistory(rows) {
         el("detail-pane").scrollIntoView({block:"nearest"});
       };
       add(modelCell, "small", states[job.state]);
+      const perceived = tr.insertCell();
+      perceived.className = "perceived";
+      perceived.textContent = milliseconds(job.perceived_ms ?? unsavedTimes.get(job.id)?.perceived_ms);
+      tr.insertCell().textContent = milliseconds(job.queue_ms);
+      mountLivePreview(job, modelCell);
       const cells = {gpu:tr.insertCell(), cpu:tr.insertCell(), count:tr.insertCell()};
       timings(cells, job);
       measurements.push({cells, job});
@@ -422,19 +497,24 @@ async function encoded(file, maxSize = 1400) {
 }
 el("trial").onsubmit = async (event) => {
   event.preventDefault();
+  const clicked = performance.now();
   busy = true;
   for (const field of el("trial").querySelectorAll("input,select,.photo-row button")) field.disabled=true;
   el("cancel-pending").hidden=true;
   enable();
   try {
-    pending ??= {batch:crypto.randomUUID(),sha:el("model").value, compare:legacy() ? el("compare").value || null : null,
+    pending ??= {batch:crypto.randomUUID(),start:clicked,sha:el("model").value, compare:legacy() ? el("compare").value || null : null,
       profiles:legacy() ? null : choices(), parallel:!legacy() && choices().length > 1 && el("parallel").checked,
       memo:el("memo").value, remaining:photos.map(p=>({file:p.file,truth:p.truth,id:crypto.randomUUID()}))};
     while (pending.remaining.length) {
       const p=pending.remaining[0];
       el("help").textContent="접수 중 · "+p.file.name;
-      await api("submit",{id:p.id,batch:pending.batch,image:await encoded(p.file),thumbnail:await encoded(p.file, 80),photoName:p.file.name.slice(0,200),
+      const image = await encoded(p.file);
+      const thumbnail = await encoded(p.file, 80);
+      const sending = performance.now();
+      await api("submit",{id:p.id,batch:pending.batch,image,thumbnail,photoName:p.file.name.slice(0,200),
         truth:p.truth,sha:pending.sha,compare:pending.compare, profiles:pending.profiles,parallel:pending.parallel,memo:pending.memo});
+      trialClocks.set(p.id, {start:pending.start, submitMs:Math.round(performance.now() - sending)});
       pending.remaining.shift();
     }
     wantedBatch=pending.batch;
@@ -463,6 +543,7 @@ el("cancel-pending").onclick=()=>{
 };
 let refreshing = false;
 async function refresh() {
+  saveTimes();
   if (refreshing) return;
   refreshing = true;
   try {
@@ -472,7 +553,9 @@ async function refresh() {
   }
 }
 el("refresh").onclick = refresh;
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { lastHistory = null; refresh(); }
+});
 let pollTimer;
 function schedulePoll(delay) {
   clearTimeout(pollTimer);
