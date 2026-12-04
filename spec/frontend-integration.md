@@ -102,7 +102,7 @@
 | `GET /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 없음 | 200 `SavedOutfit` |
 | `PATCH /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 본문 `SavedOutfitPatch` | 200 `SavedOutfit` |
 | `DELETE /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 없음 | 204 본문 없음 |
-| `GET /api/v1/closet/statistics` | 사용자 토큰 | 없음 | 200 `ClosetStats` |
+| `GET /api/v1/closet/statistics` | 사용자 토큰 | 없음 | 200 `ClosetStats` · [30일 순위 제안 #31](https://github.com/My-Fit-Core/My-fit-core-BE/issues/31) |
 | `PUT /api/v1/me/onboarding` | 사용자 토큰 | 본문 `OnboardingState` | 200 `OnboardingState` |
 | `GET /api/v1/feed` | 사용자 토큰 | 쿼리 `cursor` · 쿼리 `limit` · 쿼리 `aesthetic_id` · 쿼리 `weather_tag` | 200 `FeedPage` |
 | `POST /api/v1/feed` | 사용자 토큰 | 본문 `FeedPostCreate` · 헤더 `Idempotency-Key` (필수) | 201 `FeedPost` |

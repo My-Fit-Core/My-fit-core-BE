@@ -164,7 +164,8 @@ details td:nth-child(2) { min-width: 6em; }
 <tr><th scope="row">내 보관 코디 또는 볼 수 있는 게시물을 폴더에 추가<code class="endpoint">POST /api/v1/outfit-folders/{folderId}/entries</code></th><td data-label="인증">사용자 토큰</td><td data-label="요청 입력">본문 <code>FolderEntryCreate</code></td><td data-label="성공 응답"><code>200</code> <code>FolderEntry</code><br><code>201</code> <code>FolderEntry</code></td></tr>
 <tr><th scope="row">폴더에서 항목 제거<code class="endpoint">DELETE /api/v1/outfit-folders/{folderId}/entries/{entryId}</code></th><td data-label="인증">사용자 토큰</td><td data-label="요청 입력">본문·추가 입력 없음</td><td data-label="성공 응답"><code>204</code> 본문 없음</td></tr></tbody></table></details><details id="api-account"><summary>계정 설정 <span>2개 요청</span></summary><table aria-label="계정 설정"><thead><tr><th scope="col">기능·요청</th><th scope="col">인증</th><th scope="col">요청 입력</th><th scope="col">성공 응답</th></tr></thead><tbody><tr><th scope="row">알림 설정 조회<code class="endpoint">GET /api/v1/me/notification-settings</code></th><td data-label="인증">사용자 토큰</td><td data-label="요청 입력">본문·추가 입력 없음</td><td data-label="성공 응답"><code>200</code> <code>NotificationSettings</code></td></tr>
 <tr><th scope="row">버전 확인 후 알림 설정 변경<code class="endpoint">PUT /api/v1/me/notification-settings</code></th><td data-label="인증">사용자 토큰</td><td data-label="요청 입력">본문 <code>NotificationSettingsPut</code></td><td data-label="성공 응답"><code>200</code> <code>NotificationSettings</code></td></tr></tbody></table></details></section>
-</article></div></main>
+</article></div><p>현재 통계는 누적 착용 횟수를 제공한다. ADD-11의 최근 30일 순위는 구현 전 제안이다. <a href="https://github.com/My-Fit-Core/My-fit-core-BE/issues/31">이슈 #31</a></p>
+</main>
 <script>
 let printGroups = [];
 window.addEventListener('beforeprint', () => {

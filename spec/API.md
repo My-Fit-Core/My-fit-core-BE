@@ -67,7 +67,7 @@
 | **GET** [`/api/v1/garments/{garmentId}`](contracts/openapi.yaml#L1190)<br>의류 상세 | 사용자 | 없음 | 200 `Garment` |
 | **PATCH** [`/api/v1/garments/{garmentId}`](contracts/openapi.yaml#L1248)<br>의류 속성 수정 | 사용자 | 본문 `GarmentPatch` | 200 `Garment` |
 | **DELETE** [`/api/v1/garments/{garmentId}`](contracts/openapi.yaml#L1316)<br>의류 숨김 및 자산 정리 예약 | 사용자 | 헤더 `Idempotency-Key` 필수 | 202 `DeleteAccepted` |
-| **GET** [`/api/v1/closet/statistics`](contracts/openapi.yaml#L2525)<br>실제 착용 기준 통계 | 사용자 | 없음 | 200 `ClosetStats` |
+| **GET** [`/api/v1/closet/statistics`](contracts/openapi.yaml#L2525)<br>실제 착용 기준 통계 | 사용자 | 없음 | 200 `ClosetStats` · [30일 순위 제안 #31](https://github.com/My-Fit-Core/My-fit-core-BE/issues/31) |
 
 ## 날씨와 추천
 

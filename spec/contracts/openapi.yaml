@@ -2564,7 +2564,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "wear_status=worn만 집계. planned/unconfirmed 제외. 신규 30일 미만 의류는 등록일 이후 미착용으로 별도 해석."
+        "description": "현재 계약: 쿼리 없이 호출한다. wear_counts는 실제 착용 기록의 누적 횟수다. unworn_30_days는 최근 30일 미착용 목록이다. 현재 서버에 쿼리를 보내면 400이다.\n\nADD-11 구현 전 제안 (#31): report=wear_30d로 한 번 조회해 기간과 상의·하의별 최다·최소 목록을 받는다. 착용일 기준 오늘 포함 30일, 착장별 1회, 일일 상한 없음. 0회도 양쪽 후보에 포함한다. 각 목록은 최대 3벌이다. 4·0·0회이면 최다 4·0·0, 최소 0·0·4다. 동률과 빈 화면 표시는 협의 중이다. [이슈 #31](https://github.com/My-Fit-Core/My-fit-core-BE/issues/31)"
       }
     },
     "/me/onboarding": {
