@@ -1,5 +1,7 @@
 # 프론트 연동 인계표 · 12월 4일
 
+[백엔드 구조도와 호출 지점](architecture/backend.md)
+
 이 문서는 세 PR을 함께 적용할 때 사용할 계약이다. 시험 서버의 커밋과 DB 이관 이력을 먼저 확인한다. [기능별 API](API.md) · [Swagger UI](contracts/swagger.html) · [검색용 API 표](contracts/api-reference.html)
 
 | 화면 | 프론트 동작 | 통과 기준 |
