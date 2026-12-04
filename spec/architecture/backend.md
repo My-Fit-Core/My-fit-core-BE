@@ -1,6 +1,8 @@
 # MAFICO 백엔드 인계
 
-![호출 주체, Node.js 핸들러, 연결 서비스를 기능별로 표시한 백엔드 도면](backend.png)
+![제품 앱이 Node.js API에 연결한다. 백엔드는 계정·사진·추천 요청을 처리하고 AI 분석 결과를 콜백으로 받는다.](backend.png)
+
+파트별 도면에서 MAFICO 백엔드는 **Node.js 22 · Vercel Functions**로 표기한다. AI 팀 도면의 왼쪽 Backend가 이 API다. 실선은 요청 방향을 나타낸다. 아래 점선은 AI가 분석 결과를 백엔드에 보내는 경로다.
 
 [확대용 PNG](backend.png) · [어두운 배경 PNG](backend-dark.png) · [오프라인 HTML](backend.html?raw=1) · [API 명세](../API.md)
 
