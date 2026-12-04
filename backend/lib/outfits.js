@@ -7,8 +7,7 @@ import { signMediaReads } from './media.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
-// 2026-10-09 six categories; 2026-12-02 dress added (seven).
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+const CATEGORIES = categorySet();
 const SAVED_FIELDS = new Set(['title', 'note', 'garment_ids', 'source_recommendation_id']);
 const WEATHER_TAGS = new Set(['hot', 'rain', 'cloudy', 'clear', 'cold', 'humid', 'snow']);
 const OOTD_FIELDS = new Set(['worn_on', 'garment_ids', 'saved_outfit_id', 'outfit_id', 'wear_status', 'note', 'rating', 'weather_snapshot_id', 'photo_upload_id', 'weather_tag', 'aesthetic_id']);
