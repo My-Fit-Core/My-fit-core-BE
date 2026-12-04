@@ -140,6 +140,90 @@ const states = {
 let lastHistory = null;
 let wantedBatch = "";
 let requestBatch = 0;
+let resultRows = [];
+let currentJob = "";
+let resultState = "";
+let followJob = false;
+let activeJobs = false;
+function showResult(result) {
+  const body = el("result-body");
+  const gallery = add(body, "div", "");
+  gallery.className = "result-gallery";
+  function picture(label, src) {
+    const figure = add(gallery, "figure", "");
+    const img = add(figure, "img", "");
+    img.src = src;
+    img.alt = label;
+    add(figure, "figcaption", label);
+    return figure;
+  }
+  picture("원본", result.original);
+  for (const item of result.items) {
+    const figure = picture(item.category, item.image);
+    const prediction = item.prediction;
+    if (!prediction) continue;
+    add(figure, "p", "예측 소재 · " + (materials[prediction.material] || prediction.material || "미판정"));
+    const details = add(figure, "details", "");
+    add(details, "summary", "전체 예측값");
+    add(details, "pre", JSON.stringify(prediction, null, 2));
+  }
+  if (result.model) add(body, "p", "실행 조합 · " + result.model);
+  add(body, "p", "처리 시간 " + result.seconds + "초 · " + result.device);
+  if (Number.isFinite(result.load_seconds) && Number.isFinite(result.analysis_seconds))
+    add(body, "p", `모델 로딩 ${result.load_seconds.toFixed(2)}초 · 사진 분석 ${result.analysis_seconds.toFixed(2)}초`);
+  if (result.peak_vram_bytes)
+    add(body, "small", "최대 GPU 메모리 " + (result.peak_vram_bytes / 2 ** 30).toFixed(2) + " GiB");
+  for (const warning of result.warnings || []) add(body, "p", warning);
+}
+let resultRequest = 0;
+async function displayJob(job) {
+  const id = job?.id || "";
+  const state = job?.state || "";
+  if (id === currentJob && state === resultState && resultRequest) return;
+  currentJob = id;
+  resultState = state;
+  const request = ++resultRequest;
+  const status = el("result-status");
+  el("result-body").replaceChildren();
+  if (state !== "done") {
+    status.textContent = {
+      queued: "접수했습니다. 4060이 작업을 시작하면 상태가 바뀝니다.",
+      running: "4060에서 분석 중입니다. 완료하면 결과가 여기에 표시됩니다.",
+      failed: (job?.error || "분석에 실패했습니다.") + " 작업 " + id,
+    }[state] || "이 브라우저에서 사진을 분석하면 결과가 여기에 표시됩니다.";
+    return;
+  }
+  status.textContent = "분석을 완료했습니다. 이미지를 불러오고 있습니다.";
+  try {
+    const result = await api("result&id=" + id);
+    if (request !== resultRequest) return;
+    showResult(result);
+    status.textContent = `분석 완료 · 검출한 의상 ${result.items.length}벌`;
+  } catch (error) {
+    if (request !== resultRequest) return;
+    el("result-body").replaceChildren();
+    status.textContent = "결과를 불러오지 못했습니다. " + error.message;
+    const retry = add(el("result-body"), "button", "결과 다시 불러오기");
+    retry.onclick = () => { resultState = ""; displayJob(job); };
+  }
+}
+function updateResults(rows) {
+  resultRows = rows;
+  const picker = el("result-job");
+  const pinned = followJob && rows.find(row => row.id === currentJob);
+  const selected = pinned || rows.find(row => row.state === "done") || rows[0];
+  picker.replaceChildren(...rows.map(row => {
+    const model = row.profile === "AB" ? "A+B" : row.profile || row.label || row.sha.slice(0, 8);
+    return new Option([row.photoName || "사진", model, states[row.state]].join(" · "), row.id);
+  }));
+  picker.disabled = rows.length < 2;
+  picker.value = selected?.id || "";
+  displayJob(selected);
+}
+el("result-job").onchange = () => {
+  followJob = true;
+  displayJob(resultRows.find(row => row.id === el("result-job").value));
+};
 function drawMetrics(rows) {
   const {a,b,ab,photos,finished}=summarize(rows);
   const old = rows.length && !rows.some(row => row.profile);
@@ -165,14 +249,22 @@ async function loadBatch() {
   const id=el("batch").value;
   const seq=++requestBatch;
   const rows=id ? await api("batch&id="+id) : [];
-  if (seq===requestBatch) drawMetrics(rows);
+  if (seq===requestBatch) {
+    drawMetrics(rows);
+    updateResults(rows);
+  }
 }
-el("batch").onchange=()=>loadBatch().catch(e=>{el("sample-count").textContent=e.message;});
+el("batch").onchange=()=>{
+  followJob=false;
+  updateResults([]);
+  loadBatch().catch(e=>{el("result-status").textContent=e.message; lastHistory=null;});
+};
 async function listJobs() {
   if (!canTest) return;
   const jobs = await api("history");
+  activeJobs = jobs.some(row => row.state === "queued" || row.state === "running");
   const snapshot = JSON.stringify(jobs);
-  if (snapshot === lastHistory) return;
+  if (snapshot === lastHistory && !wantedBatch) return;
   lastHistory = snapshot;
   const batches = new Map();
   for (const job of jobs) if (job.batch && !batches.has(job.batch)) batches.set(job.batch,job);
@@ -217,35 +309,20 @@ async function listJobs() {
     const button = add(row, "button", "결과 보기");
     button.className = "minor";
     button.onclick = async () => {
-      button.disabled = true;
       try {
-        const result = await api("result&id=" + j.id);
-        if (result.model) add(row,"p","실행 조합 · " + result.model);
-        add(row, "p", "처리 시간 " + result.seconds + "초 · " + result.device);
-        if (result.peak_vram_bytes)
-          add(
-            row,
-            "small",
-            "최대 GPU 메모리 " +
-              (result.peak_vram_bytes / 2 ** 30).toFixed(2) +
-              " GiB",
-          );
-        for (const warning of result.warnings || []) add(row, "p", warning);
-        for (const item of [
-          { image: result.original, category: "원본" },
-          ...result.items,
-        ]) {
-          add(row, "p", item.category);
-          const img = add(row, "img", "");
-          img.src = item.image;
-          img.alt = item.category;
-          if (item.prediction)
-            add(row, "pre", JSON.stringify(item.prediction, null, 2));
+        if (j.batch) {
+          el("batch").value = j.batch;
+          await loadBatch();
+          if (el("batch").value !== j.batch) return;
+        } else {
+          updateResults([j]);
         }
-        button.remove();
-      } catch (e) {
-        button.textContent = e.message;
-        button.disabled = false;
+        followJob = true;
+        el("result-job").value = j.id;
+        displayJob(j);
+        el("results").scrollIntoView({block:"start"});
+      } catch (error) {
+        button.textContent = "다시 시도 · " + error.message;
       }
     };
   }
@@ -320,10 +397,14 @@ el("trial").onsubmit = async (event) => {
       pending.remaining.shift();
     }
     wantedBatch=pending.batch;
+    followJob=false;
     pending=null;
     el("help").textContent =
-      "작업을 등록했습니다. 아래 시험 기록에서 상태를 확인하세요.";
+      "접수했습니다. 분석 결과에서 진행 상태를 확인하세요.";
+    activeJobs=true;
+    schedulePoll(5000);
     await listJobs();
+    el("results").scrollIntoView({block:"start"});
   } catch (e) {
     el("help").textContent = e.message + " 남은 사진을 다시 접수할 수 있습니다.";
   } finally {
@@ -339,10 +420,27 @@ el("cancel-pending").onclick=()=>{
   for (const field of el("trial").querySelectorAll("input,select,.photo-row button")) field.disabled=false;
   el("help").textContent="남은 접수를 취소했습니다."; compareOptions(); enable();
 };
-el("refresh").onclick = () => sync(true);
-sync(true);
-setInterval(() => {
-  if (!document.hidden) sync(true);
-}, 30000);
+let refreshing = false;
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    await sync(true);
+  } finally {
+    refreshing = false;
+  }
+}
+el("refresh").onclick = refresh;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+let pollTimer;
+function schedulePoll(delay) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, delay);
+}
+async function poll() {
+  if (!document.hidden) await refresh();
+  schedulePoll(activeJobs ? 5000 : 30000);
+}
+poll();
 
 import "./tour.js";

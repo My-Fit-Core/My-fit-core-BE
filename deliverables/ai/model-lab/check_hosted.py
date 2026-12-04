@@ -12,7 +12,7 @@ import urllib.request
 import uuid
 
 from PIL import Image
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rtx4060-kit" / "ai-tester"))
 import vercel_worker as worker
@@ -130,11 +130,13 @@ def check(keys, chrome):
             assert api(gpu,"finish",result)["ok"]
             assert api(gpu,"finish",result)["ok"]
             denied(404,b,"result&id="+job["id"])
-            page.locator("#refresh").click()
-            row.get_by_role("button",name="결과 보기").click(timeout=40000)
-            row.get_by_alt_text("시험 도형").wait_for(timeout=30000)
-            assert row.get_by_alt_text("원본").count()==1
-            assert row.get_by_text("CPU 시험 대역",exact=False).count()
+            if job != claimed[0]:
+                row.get_by_role("button",name="결과 보기").click(timeout=40000)
+            pane = page.locator("#result-body")
+            expect(page.locator("#result-job")).to_have_value(job["id"], timeout=40000)
+            pane.get_by_alt_text("시험 도형").wait_for(timeout=40000)
+            assert pane.get_by_alt_text("원본").count()==1
+            assert pane.get_by_text("CPU 시험 대역",exact=False).count()
         assert len(set(images.values())) == 2
         def cells(label):
             return page.locator("#metrics tr").filter(has_text=label).locator("td").all_text_contents()
