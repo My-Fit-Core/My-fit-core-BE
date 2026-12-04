@@ -1,3 +1,4 @@
+import { summarize } from "./metrics.mjs";
 const el = (id) => document.getElementById(id);
 const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
 if (invite) {
@@ -11,9 +12,11 @@ if (token && !browserKey) {
   browserKey = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
   localStorage.setItem("lab.browser", browserKey);
 }
-let photoUrl,
-  busy = false,
+let busy = false,
   versions = [], labels = {};
+const photos = [];
+const materials = {denim:"데님",knit:"니트",cotton_jersey:"면·저지",leather:"가죽",suede:"스웨이드",fur:"퍼·무스탕",wool_tweed:"울·트위드",linen:"린넨",chiffon_satin:"시폰·새틴",nylon_padding:"나일론·패딩",other:"기타"};
+let pending = null;
 async function api(action, data) {
   const response = await fetch("/api/lab?action=" + action, {
     method: data ? "POST" : "GET",
@@ -34,20 +37,39 @@ function enable() {
   el("run").disabled =
     busy ||
     !token ||
-    !el("photo").files.length ||
+    !photos.length ||
     !versions.includes(el("model").value);
 }
 el("photo").onchange = () => {
-  if (photoUrl) URL.revokeObjectURL(photoUrl);
-  const file = el("photo").files[0];
-  el("preview").hidden = !file;
-  if (file) {
-    photoUrl = URL.createObjectURL(file);
-    el("preview").src = photoUrl;
-  }
-  el("pick").textContent = file ? file.name : "옷 사진 선택";
+  for (const file of el("photo").files) photos.push({file, url:URL.createObjectURL(file), truth:""});
+  el("photo").value = "";
+  renderPhotos();
   enable();
 };
+function renderPhotos() {
+  el("photo-count").textContent = photos.length + "장";
+  el("photos").replaceChildren();
+  for (const photo of photos) {
+    const row = add(el("photos"),"div","");
+    row.className = "photo-row";
+    const img = add(row,"img","");
+    img.src = photo.url; img.alt = photo.file.name;
+    const fields = add(row,"label",photo.file.name);
+    const select = add(fields,"select","");
+    select.setAttribute("aria-label",photo.file.name+" 소재 정답");
+    select.add(new Option("소재 정답 없음",""));
+    for (const [value,text] of Object.entries(materials)) select.add(new Option(text,value));
+    select.value = photo.truth;
+    select.onchange = () => {photo.truth = select.value;};
+    const remove = add(row,"button","삭제");
+    remove.type = "button"; remove.className = "minor";
+    remove.onclick = () => {
+      URL.revokeObjectURL(photo.url);
+      photos.splice(photos.indexOf(photo),1);
+      renderPhotos(); enable();
+    };
+  }
+}
 function option(sha) {
   return new Option((labels[sha] ? labels[sha] + " · " : "") + sha.slice(0, 12), sha);
 }
@@ -56,7 +78,8 @@ function compareOptions() {
   el("compare").replaceChildren(new Option("한 조합만 실행", ""),
     ...versions.filter(v => v !== el("model").value).map(option));
   if (previous && versions.includes(previous) && previous !== el("model").value) el("compare").value = previous;
-  el("run").textContent = el("compare").value ? "같은 사진으로 두 조합 실행" : "분석 실행";
+  el("run").textContent = pending ? "남은 사진 다시 접수" :
+    el("compare").value ? "같은 사진으로 두 조합 실행" : "분석 실행";
 }
 el("model").onchange = () => { compareOptions(); enable(); };
 el("compare").onchange = compareOptions;
@@ -73,12 +96,48 @@ const states = {
   failed: "실패",
 };
 let lastHistory = null;
+let wantedBatch = "";
+let requestBatch = 0;
+function drawMetrics(rows) {
+  const {a,b,photos,finished}=summarize(rows);
+  el("sample-count").textContent=photos ? `사진 ${photos}장 · 처리 종료 ${finished}장 · 소재 정답 평가 ${a.labeled}장` : "사진을 분석하면 측정값이 표시됩니다.";
+  el("metrics").replaceChildren();
+  const metric = (name, format) => {
+    const tr = add(el("metrics"),"tr","");
+    add(tr,"th",name).scope="row";
+    for (const side of [a,b]) add(tr,"td",format(side));
+  };
+  metric("사진당 처리 시간",s=>s.median===null ? "—" : `${s.median.toFixed(2)}초 · ${s.timed}장`);
+  metric("소재 Macro-F1",s=>s.f1===null ? "정답 대기" : s.f1.toFixed(3));
+  metric("소재 판정률",s=>s.coverage===null ? "—" : Math.round(s.coverage*100)+"%");
+}
+drawMetrics([]);
+async function loadBatch() {
+  const id=el("batch").value;
+  const seq=++requestBatch;
+  const rows=id ? await api("batch&id="+id) : [];
+  if (seq===requestBatch) drawMetrics(rows);
+}
+el("batch").onchange=()=>loadBatch().catch(e=>{el("sample-count").textContent=e.message;});
 async function listJobs() {
   if (!token) return;
   const jobs = await api("history");
   const snapshot = JSON.stringify(jobs);
   if (snapshot === lastHistory) return;
   lastHistory = snapshot;
+  const batches = new Map();
+  for (const job of jobs) if (job.batch && !batches.has(job.batch)) batches.set(job.batch,job);
+  const selected = wantedBatch || el("batch").value;
+  el("batch").replaceChildren(...[...batches.values()].map(j=>new Option((j.memo || j.photoName || "사진 분석")+" · "+j.batch.slice(0,6),j.batch)));
+  if (!batches.size) el("batch").add(new Option("최근 시험",""));
+  if (batches.has(selected)) { el("batch").value=selected; wantedBatch=""; }
+  try {
+    await loadBatch();
+  } catch (error) {
+    if (snapshot === lastHistory) lastHistory = null;
+    throw error;
+  }
+  if (snapshot !== lastHistory) return;
   el("history").replaceChildren();
   if (!jobs.length) el("history").textContent = "저장한 시험이 없습니다.";
   for (const j of jobs) {
@@ -86,6 +145,8 @@ async function listJobs() {
     add(row, "strong", (j.memo || "사진 분석") + " · " + states[j.state]);
     if (j.pair) add(row, "p", "비교 " + j.pair.slice(0,8) + " · " + (j.side === "A" ? "A 기준" : "B 후보"));
     if (j.label) add(row, "p", j.label);
+    if (j.photoName) add(row,"p",j.photoName + (j.truth ? " · 정답 "+materials[j.truth] : ""));
+    if (Number.isFinite(j.seconds)) add(row,"small","처리 "+j.seconds.toFixed(2)+"초");
     add(
       row,
       "p",
@@ -152,9 +213,16 @@ async function sync(historyToo = false) {
         ? versions.map(option)
         : [new Option("4060 PC에서 모델을 준비하세요", "")]),
     );
+    const isHybrid = sha => /siglip/i.test(labels[sha] || "") && /fashion[-_ ]?clip/i.test(labels[sha] || "");
+    const isBase = sha => /fashion[-_ ]?clip/i.test(labels[sha] || "") && !/siglip/i.test(labels[sha] || "");
     if (versions.includes(selected)) el("model").value = selected;
+    else if (versions.some(isBase)) el("model").value = versions.find(isBase);
     compareOptions();
-    if (!busy)
+    if (!selected && isBase(el("model").value) && versions.some(isHybrid)) {
+      el("compare").value = versions.find(isHybrid);
+      compareOptions();
+    }
+    if (!busy && !pending)
       el("help").textContent = !token
         ? "팀 시험 링크로 열면 사진을 분석할 수 있습니다."
         : !versions.length
@@ -183,25 +251,38 @@ async function encoded(file) {
 el("trial").onsubmit = async (event) => {
   event.preventDefault();
   busy = true;
+  for (const field of el("trial").querySelectorAll("input,select,.photo-row button")) field.disabled=true;
+  el("cancel-pending").hidden=true;
   enable();
   try {
-    const image = await encoded(el("photo").files[0]);
-    await api("submit", {
-      id: crypto.randomUUID(),
-      image,
-      sha: el("model").value,
-      compare: el("compare").value || null,
-      memo: el("memo").value,
-    });
+    pending ??= {batch:crypto.randomUUID(),sha:el("model").value, compare:el("compare").value || null,
+      memo:el("memo").value, remaining:photos.map(p=>({file:p.file,truth:p.truth,id:crypto.randomUUID()}))};
+    while (pending.remaining.length) {
+      const p=pending.remaining[0];
+      el("help").textContent="접수 중 · "+p.file.name;
+      await api("submit",{id:p.id,batch:pending.batch,image:await encoded(p.file),photoName:p.file.name.slice(0,200),
+        truth:p.truth,sha:pending.sha,compare:pending.compare,memo:pending.memo});
+      pending.remaining.shift();
+    }
+    wantedBatch=pending.batch;
+    pending=null;
     el("help").textContent =
       "작업을 등록했습니다. 아래 시험 기록에서 상태를 확인하세요.";
     await listJobs();
   } catch (e) {
-    el("help").textContent = e.message;
+    el("help").textContent = e.message + " 남은 사진을 다시 접수할 수 있습니다.";
   } finally {
     busy = false;
+    if (pending) el("run").textContent="남은 사진 다시 접수";
+    el("cancel-pending").hidden=!pending;
+    for (const field of el("trial").querySelectorAll("input,select,.photo-row button")) field.disabled=Boolean(pending);
     enable();
   }
+};
+el("cancel-pending").onclick=()=>{
+  pending=null; el("cancel-pending").hidden=true;
+  for (const field of el("trial").querySelectorAll("input,select,.photo-row button")) field.disabled=false;
+  el("help").textContent="남은 접수를 취소했습니다."; compareOptions(); enable();
 };
 el("refresh").onclick = () => sync(true);
 sync(true);

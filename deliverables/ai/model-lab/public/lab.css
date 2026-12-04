@@ -209,3 +209,33 @@ select:focus-visible {
     min-height: 145px;
   }
 }
+
+.choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.choice {border:1px solid #d6dde1;border-radius:10px;padding:18px;background:#f9fafb;min-width:0;display:flex;flex-direction:column}
+.choice.recommended {background:#edf5f1;border-color:#a3c5b4}
+.choice .letter {align-self:flex-start;padding:1px 8px;border-radius:5px;background:#354557;color:white;font-weight:650}
+.choice.recommended .letter {background:#246445}
+.choice small {margin-top:8px}
+.choice h3 {margin:4px 0;font-size:20px;letter-spacing:-.04em}
+.choice p {font-size:14px;color:#4d5962;margin:0 0 16px;flex:1}
+.choice label {font-size:14px;font-weight:650}
+select {width:100%;min-width:0;max-width:100%;border:1px solid #b7c1c9;border-radius:7px;background:white;font:inherit;padding:8px;color:#1d222b}
+details {margin-top:14px;color:#56616c;font-size:14px}
+details summary {cursor:pointer;font-weight:600}
+.drop {min-height:88px;gap:2px}
+#photo-count {font-variant-numeric:tabular-nums;color:#4d5962}
+.photo-row {display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:12px;border-bottom:1px solid #e2e6e9;padding:10px 0}
+.photo-row img {width:58px;height:64px;border-radius:6px;background:#f4f6f7;object-fit:contain}
+.photo-row label {min-width:0;overflow-wrap:anywhere;font-size:14px}
+.photo-row select {display:block;margin-top:4px;width:auto;max-width:100%}
+.controls {margin-top:16px}
+#batch {width:auto;max-width:56%;font-size:14px}
+#sample-count {color:#515d6c;font-size:14px}
+table {border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td {padding:10px 8px;border-bottom:1px solid #e2e6e9;text-align:right}
+th:first-child {text-align:left}
+thead th {font-size:13px;color:#586574}
+tbody th {font-size:14px;font-weight:500}
+.bar {height:48px}
+.status {padding:14px 20px;gap:28px}
+@media(max-width:540px){.choices{grid-template-columns:1fr}.choice{padding:14px}.choice .letter{float:left}.row h2{font-size:20px}th,td{padding:9px 3px}.intro{font-size:15px}}

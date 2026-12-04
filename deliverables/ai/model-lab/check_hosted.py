@@ -61,6 +61,7 @@ def check(keys, chrome):
                        "labels":{base:"기준 검증 조합",new:"PR #42 · 후보 검증 조합"}})
     stamp = "연결 검사 " + uuid.uuid4().hex[:8]
     photo = encoded(Image.new("RGB",(48,64),"#526685"),"JPEG")
+    second = encoded(Image.new("RGB",(48,64),"#ffdda1"),"JPEG")
     before = api(None, "status")
     assert base not in before["versions"]
     with sync_playwright() as playwright:
@@ -70,23 +71,33 @@ def check(keys, chrome):
         page.on("pageerror",lambda error: errors.append(str(error)))
         page.goto(ORIGIN + "/#invite=" + a)
         page.locator("#photo").set_input_files({"name":"fixture.jpg","mimeType":"image/jpeg","buffer":photo})
+        page.get_by_label("fixture.jpg 소재 정답").select_option("linen")
+        page.locator("#photo").set_input_files({"name":"second.jpg","mimeType":"image/jpeg","buffer":second})
+        page.get_by_label("second.jpg 소재 정답").select_option("denim")
         page.locator("#model").select_option(base)
         page.locator("#compare").select_option(new)
         page.locator("#memo").fill(stamp)
         page.locator("#run").click()
-        page.locator("article").filter(has_text=stamp).nth(1).wait_for(timeout=45000)
+        page.locator("article").filter(has_text=stamp).nth(3).wait_for(timeout=45000)
         rows = [j for j in api(a,"history") if j["memo"] == stamp]
-        assert len(rows) == 2 and rows[0]["pair"] == rows[1]["pair"]
-        first_image = None
-        for sha, side in [(base,"A 기준"),(new,"B 후보")]:
-            row=page.locator("article").filter(has_text=stamp).filter(has_text=side)
-            job=api(gpu,"claim",{})["job"]
-            assert job and job["sha"] == sha
-            if first_image is None:
-                first_image=job["image"]
-            else:
-                assert first_image == job["image"]
-            result=worker.execute(job,fixture_runner)
+        assert len(rows) == 4 and len({j["pair"] for j in rows}) == 2
+        batch = rows[0]["batch"]
+        assert all(j["batch"] == batch for j in rows)
+        assert api(b, "batch&id="+batch) == []
+        images = {}
+        for _ in rows:
+            job = api(gpu,"claim",{})["job"]
+            entry = next(j for j in rows if j["id"] == job["id"])
+            filename = entry["photoName"]
+            side = entry["side"]
+            assert job["sha"] == (base if side == "A" else new)
+            assert images.setdefault(filename, job["image"]) == job["image"]
+            row = page.locator("article").filter(has_text=stamp).filter(has_text=filename)
+            row = row.filter(has_text="A 기준" if side == "A" else "B 후보")
+            result = worker.execute(job,fixture_runner)
+            material = "linen" if side == "A" else entry["truth"]
+            result["result"]["items"][0]["prediction"]["material"] = material
+            result["result"]["seconds"] = (1 if side == "A" else 2) + (2 if filename == "second.jpg" else 0)
             denied(422,gpu,"finish",{**result,"actual":("c"*40)})
             assert api(gpu,"finish",result)["ok"]
             assert api(gpu,"finish",result)["ok"]
@@ -96,6 +107,12 @@ def check(keys, chrome):
             row.get_by_alt_text("시험 도형").wait_for(timeout=30000)
             assert row.get_by_alt_text("원본").count()==1
             assert row.get_by_text("CPU 시험 대역",exact=False).count()
+        assert len(set(images.values())) == 2
+        def cells(label):
+            return page.locator("#metrics tr").filter(has_text=label).locator("td").all_text_contents()
+        assert cells("소재 Macro-F1") == ["0.333", "1.000"]
+        assert cells("사진당 처리 시간") == ["2.00초 · 2장","3.00초 · 2장"]
+        assert cells("소재 판정률") == ["100%","100%"]
         assert not errors, errors
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()

@@ -87,7 +87,8 @@ async function target() {
 }
 function summary(j) {
   const { id, memo, created, sha, actual, state, error } = j;
-  return { id, memo, created, sha, actual, state, error, label:j.label, pair:j.pair, side:j.side };
+  return { id, memo, created, sha, actual, state, error, label:j.label, pair:j.pair, side:j.side,
+    batch:j.batch, photoName:j.photoName, truth:j.truth, predicted:j.predicted, seconds:j.seconds };
 }
 function keyForImage(image) {
   requireValue(
@@ -99,7 +100,8 @@ function keyForImage(image) {
   );
   return digest(image);
 }
-const userActions = ["history", "result", "submit"];
+const materials = new Set(["denim","knit","cotton_jersey","leather","suede","fur","wool_tweed","linen","chiffon_satin","nylon_padding","other"]);
+const userActions = ["history", "batch", "result", "submit"];
 const workerActions = ["pulse", "claim", "finish"];
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
@@ -126,7 +128,7 @@ export default async function handler(req, res) {
         401,
         "4060 연결 파일을 확인하세요.",
       );
-    const reads = ["status", "history", "result"];
+    const reads = ["status", "history", "batch", "result"];
     requireValue(
       req.method === (reads.includes(action) ? "GET" : "POST"),
       405,
@@ -195,6 +197,11 @@ export default async function handler(req, res) {
         "입력값을 확인하세요.",
       );
       const imageKey = keyForImage(data.image);
+      const batch = data.batch ?? data.id;
+      const truth = data.truth || null;
+      const photoName = data.photoName ?? "";
+      requireValue(idPattern.test(batch) && (!truth || materials.has(truth)) &&
+        typeof photoName === "string" && photoName.length <= 200, 400, "사진 정보와 소재 정답을 확인하세요.");
       const compare = data.compare ?? null;
       requireValue(compare === null || (shaPattern.test(compare) && compare !== data.sha), 400, "서로 다른 두 조합을 선택하세요.");
       const pulse = await read(root + "/worker.json");
@@ -214,7 +221,8 @@ export default async function handler(req, res) {
           requireValue(
             old.owner === identity.owner &&
               old.imageKey === imageKey &&
-              old.sha === data.sha && (old.compare ?? null) === compare,
+              old.sha === data.sha && (old.compare ?? null) === compare &&
+              (old.batch ?? old.id) === batch && (old.truth || null) === truth,
             409,
             "이미 등록된 작업 번호입니다.",
           );
@@ -227,6 +235,7 @@ export default async function handler(req, res) {
           sha: data.sha,
           label: pulse.value.labels?.[data.sha],
           compare,
+          batch, truth, photoName,
           memo: data.memo,
           created: new Date().toISOString(),
           state: "queued",
@@ -242,11 +251,13 @@ export default async function handler(req, res) {
       });
       return res.status(202).json(job);
     }
-    if (action === "history" || action === "result") {
+    if (action === "history" || action === "batch" || action === "result") {
       const jobs = (await read(root + "/jobs.json"))?.value || [];
       const mine = jobs.filter((j) => j.owner === identity.owner);
       if (action === "history")
         return res.json(mine.slice(-60).reverse().map(summary));
+      if (action === "batch")
+        return res.json(mine.filter(j => j.batch === req.query.id).map(summary));
       const j = mine.find((row) => row.id === req.query.id);
       requireValue(j?.state === "done", 404, "완료한 작업을 확인하세요.");
       const [result, original] = await Promise.all([
@@ -326,6 +337,12 @@ export default async function handler(req, res) {
       row.state = data.error ? "failed" : "done";
       row.error = data.error ? String(data.error).slice(0, 250) : undefined;
       row.resultPath = resultPath;
+      if (!data.error) {
+        const items = data.result.items;
+        const material = items.length === 1 ? items[0].prediction?.material : null;
+        row.predicted = materials.has(material) ? material : null;
+        row.seconds = Number.isFinite(data.result.seconds) && data.result.seconds >= 0 ? data.result.seconds : null;
+      }
       row.actual = data.actual === j.sha ? data.actual : null;
       return { write: true };
     });
