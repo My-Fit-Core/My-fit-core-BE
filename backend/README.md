@@ -5,6 +5,14 @@ MAFICO 모노레포의 `backend/` 영역입니다. 저장소: https://github.com
 
 이 문서는 백엔드 개발·배포 전용입니다. 프로젝트 전체 소개와 파트별 현황은 [루트 README](../README.md)를 확인합니다.
 
+## RTX 4060 모델 시험 서버
+
+Vercel이 팀원의 시험 요청을 접수합니다. 4060 PC가 HTTPS로 작업을 받아 지정한 모델로 옷 사진을 분석합니다. 팀원은 기존 데모의 ‘모델 테스트’ 탭에서 결과를 확인합니다. [모델 테스트 열기](https://mafico-demo.vercel.app/?view=model)
+
+1. 4060 PC에서 설치 ZIP의 압축을 풀고 `00-START.html`을 엽니다. GitHub에서 받은 ZIP에는 담당자가 별도로 전달하는 `4060-connection.json`을 넣습니다. [공개 설치 ZIP](../deliverables/ai/MAFICO-RTX4060-Team-Kit.zip)
+2. `01-install.cmd`로 설치합니다. `03-start-vercel.cmd`로 연결 프로그램을 실행합니다. 시험하는 동안 창을 열어 둡니다. [4060 실행 코드](../deliverables/ai/rtx4060-kit/ai-tester/vercel_worker.py)
+3. 팀원은 개인 초대 링크로 사진 한 장을 보냅니다. 결과에서 누끼와 실제 실행 커밋을 확인합니다. 시험 결과는 모델 시험실의 비공개 저장소에 보관합니다. 제품 옷장 API 연동은 별도 검증 항목입니다. [Vercel 시험 API와 운영 안내](../deliverables/ai/model-lab/README.md)
+
 ## 실제 구현
 | 경로 | 동작 |
 |---|---|
