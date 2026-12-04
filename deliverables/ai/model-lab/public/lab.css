@@ -251,3 +251,6 @@ tbody th {font-size:14px;font-weight:500}
 #guide h2{margin:3px 0;font-size:20px}#guide p{margin:4px 0 12px}#guide div{display:flex;justify-content:flex-end;gap:6px}
 #guide button{width:auto;margin:0}#install a{color:#28587a}#install li{margin:8px 0}
 @media(max-width:560px){.profile-list{grid-template-columns:1fr}}
+
+#worker::before{content:"";display:inline-block;width:.65em;height:.65em;margin-right:.5em;border-radius:50%;background:#818995;vertical-align:.05em}
+#worker[data-online="true"]::before{background:#188044}

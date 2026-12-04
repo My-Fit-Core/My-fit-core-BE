@@ -2,6 +2,8 @@
 
 import argparse
 import base64
+from contextlib import ExitStack
+from functools import wraps
 import io
 import json
 import os
@@ -11,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 STORE = Path(__file__).resolve().parent / "data" / "team-releases"
 CATEGORIES = {
@@ -179,6 +182,43 @@ def tag_profile(profile, image, bbox, mask, category=None, subcategories=None):
                        **t._attributes(scorer, attrs, cat, name))
 
 
+def measure_photo(analyze, loaders, synchronize):
+    """한 사진에서 처음 호출하는 검출·태깅 로더의 시간만 따로 센다."""
+    loading = 0.0
+    observed = False
+
+    def timed(loader):
+        @wraps(loader)
+        def call(*args, **kwargs):
+            nonlocal loading, observed
+            observed = True
+            if loader.cache_info().currsize:
+                return loader(*args, **kwargs)
+            synchronize()
+            start = time.perf_counter()
+            try:
+                return loader(*args, **kwargs)
+            finally:
+                synchronize()
+                loading += time.perf_counter() - start
+        return call
+
+    with ExitStack() as stack:
+        for module, name in loaders:
+            loader = getattr(module, name, None)
+            if hasattr(loader, "cache_info"):
+                stack.callback(setattr, module, name, loader)
+                setattr(module, name, timed(loader))
+        synchronize()
+        start = time.perf_counter()
+        result = analyze()
+        synchronize()
+        elapsed = time.perf_counter() - start
+    if observed:
+        result.update(load_seconds=round(loading, 4), analysis_seconds=round(elapsed - loading, 4))
+    return result
+
+
 def infer(photo, out, profile=None):
     # 부모 워커가 종료되면 파이프가 닫힌다. GPU 자식도 함께 종료한다.
     def watch_parent():
@@ -197,7 +237,14 @@ def infer(photo, out, profile=None):
     if profile:
         from functools import partial
         analyze = partial(run_analysis, tag=partial(tag_profile, profile))
-    result = analyze_photo(photo, analyze, AnalyzeRequest, MAX_ITEMS)
+    from app.pipeline import detection, tagging
+    from importlib.util import find_spec
+    loaders = [(detection, "load_detector"), (detection, "load_accessory_detector"), (tagging, "load_tagger")]
+    if find_spec("app.pipeline.siglip"):
+        from app.pipeline import siglip
+        loaders.append((siglip, "load"))
+    result = measure_photo(lambda: analyze_photo(photo, analyze, AnalyzeRequest, MAX_ITEMS),
+                           loaders, torch.cuda.synchronize)
     if profile:
         result["model"] = PROFILE_NAMES[profile]
     result.update(device=torch.cuda.get_device_name(0), peak=torch.cuda.max_memory_allocated())

@@ -127,6 +127,8 @@ function drawMetrics(rows) {
     for (const side of (old ? [a,b] : [a,b,ab])) add(tr,"td",format(side));
   };
   metric("사진당 처리 시간",s=>s.median===null ? "—" : `${s.median.toFixed(2)}초 · ${s.timed}장`);
+  metric("모델 로딩 시간",s=>s.load===null ? "—" : `${s.load.toFixed(2)}초 · ${s.splitCount}장`);
+  metric("사진 분석 시간",s=>s.analysis===null ? "—" : `${s.analysis.toFixed(2)}초 · ${s.splitCount}장`);
   metric("소재 Macro-F1",s=>s.f1===null ? "정답 대기" : s.f1.toFixed(3));
   metric("소재 판정률",s=>s.coverage===null ? "—" : Math.round(s.coverage*100)+"%");
 }
@@ -168,6 +170,11 @@ async function listJobs() {
     if (j.label && !j.profile) add(row, "p", j.label);
     if (j.photoName) add(row,"p",j.photoName + (j.truth ? " · 정답 "+materials[j.truth] : ""));
     if (Number.isFinite(j.seconds)) add(row,"small","처리 "+j.seconds.toFixed(2)+"초");
+    if (Number.isFinite(j.load_seconds) && Number.isFinite(j.analysis_seconds)) {
+      add(row,"p",`모델 로딩 ${j.load_seconds.toFixed(2)}초 · 사진 분석 ${j.analysis_seconds.toFixed(2)}초`);
+    } else if (j.state === "done") {
+      add(row,"small","단계별 시간 미측정");
+    }
     add(
       row,
       "p",
@@ -218,6 +225,7 @@ async function listJobs() {
 async function sync(historyToo = false) {
   try {
     const state = await api("status");
+    el("worker").dataset.online = String(state.online === true);
     el("worker").textContent = state.online
       ? "연결됨"
       : state.seen
@@ -244,8 +252,9 @@ async function sync(historyToo = false) {
         : !versions.length
           ? "4060에서 기준 사진 시험을 마치면 실행할 수 있습니다."
           : "같은 사진을 유지하고 모델을 바꿔 다시 실행할 수 있습니다.";
-    if (historyToo) await listJobs();
+    if (historyToo) await listJobs().catch(e => { el("help").textContent = e.message; });
   } catch (e) {
+    el("worker").dataset.online = "false";
     el("worker").textContent = "상태 확인 대기";
     el("help").textContent = e.message;
   }

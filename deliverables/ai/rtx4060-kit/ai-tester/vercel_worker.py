@@ -115,6 +115,7 @@ def format_result(photo, raw, seconds):
         items.append(dict(category=item["category"], prediction=item["prediction"],
                           image="data:image/webp;base64," + base64.b64encode(encoded.getvalue()).decode()))
     return dict(items=items, device=raw["device"], seconds=round(seconds, 2),
+                load_seconds=raw.get("load_seconds"), analysis_seconds=raw.get("analysis_seconds"),
                 peak_vram_bytes=raw["peak"], model=raw["model"], warnings=raw["errors"])
 
 

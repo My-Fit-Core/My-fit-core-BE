@@ -88,7 +88,8 @@ async function target() {
 function summary(j) {
   const { id, memo, created, sha, actual, state, error } = j;
   return { id, memo, created, sha, actual, state, error, label:j.label, pair:j.pair, side:j.side,
-    profile:j.profile, parallel:j.parallel, slots:j.slots, batch:j.batch, photoName:j.photoName, truth:j.truth, predicted:j.predicted, seconds:j.seconds };
+    profile:j.profile, parallel:j.parallel, slots:j.slots, batch:j.batch, photoName:j.photoName, truth:j.truth, predicted:j.predicted, seconds:j.seconds,
+    load_seconds:j.load_seconds, analysis_seconds:j.analysis_seconds };
 }
 function keyForImage(image) {
   requireValue(
@@ -365,6 +366,10 @@ export default async function handler(req, res) {
         const material = items.length === 1 ? items[0].prediction?.material : null;
         row.predicted = materials.has(material) ? material : null;
         row.seconds = Number.isFinite(data.result.seconds) && data.result.seconds >= 0 ? data.result.seconds : null;
+        for (const key of ["load_seconds", "analysis_seconds"]) {
+          const value = data.result[key];
+          row[key] = Number.isFinite(value) && value >= 0 ? value : null;
+        }
       }
       row.actual = data.actual === j.sha ? data.actual : null;
       return { write: true };

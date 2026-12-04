@@ -49,7 +49,7 @@ def fixture_runner(sha, photo, cancel, profile=None):
         mask = Image.new("L", image.size, 255)
         box = [0, 0, image.width, image.height]
     return dict(items=[dict(category="시험 도형", mask=base64.b64encode(encoded(mask,"PNG")).decode(),
-                            box=box, prediction={"source":"fixture"})], device="CPU 시험 대역", errors=[], peak=0, model="fixture")
+                            box=box, prediction={"source":"fixture"})], device="CPU 시험 대역", errors=[], peak=0, model="fixture", load_seconds=0.25, analysis_seconds=0.5)
 
 
 def check(keys, chrome):
@@ -72,7 +72,8 @@ def check(keys, chrome):
         page.on("pageerror",lambda error: errors.append(str(error)))
         page.goto(ORIGIN + "/#invite=" + a)
         page.get_by_role("dialog").wait_for()
-        for _ in range(3):
+        assert page.locator("#guide-title").inner_text() == "4060 연결 확인"
+        for _ in range(4):
             page.locator("#next").click()
         page.get_by_role("button",name="시작하기").click()
         page.reload()
@@ -83,6 +84,7 @@ def check(keys, chrome):
         page.locator("#photo").set_input_files({"name":"second.jpg","mimeType":"image/jpeg","buffer":second})
         page.get_by_label("second.jpg 소재 정답").select_option("denim")
         page.locator("#model").select_option(base)
+        assert page.locator("#worker").get_attribute("data-online") == "true"
         page.locator("#parallel").check()
         page.locator("#memo").fill(stamp)
         page.locator("#run").click()
@@ -124,6 +126,8 @@ def check(keys, chrome):
         assert len(set(images.values())) == 2
         def cells(label):
             return page.locator("#metrics tr").filter(has_text=label).locator("td").all_text_contents()
+        assert cells("모델 로딩 시간") == ["0.25초 · 2장"] * 3
+        assert cells("사진 분석 시간") == ["0.50초 · 2장"] * 3
         assert cells("소재 Macro-F1") == ["0.333", "1.000", "1.000"]
         assert cells("사진당 처리 시간") == ["2.00초 · 2장","3.00초 · 2장","3.00초 · 2장"]
         assert cells("소재 판정률") == ["100%","100%","100%"]
