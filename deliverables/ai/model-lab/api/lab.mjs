@@ -1,0 +1,317 @@
+﻿import { createHash, randomUUID } from "node:crypto";
+import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+
+const shaPattern = /^[a-f0-9]{40}$/;
+const idPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const common = {
+  access: "private",
+  addRandomSuffix: false,
+  contentType: "application/json",
+};
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+function requireValue(ok, status, message) {
+  if (!ok) throw Object.assign(new Error(message), { status });
+}
+function auth(req) {
+  const key = (req.headers.authorization || "").match(
+    /^Bearer ([A-Za-z0-9_-]{40,100})$/,
+  )?.[1];
+  if (!key) return {};
+  const hash = digest(key);
+  const config = JSON.parse(process.env.LAB_ACCESS || "{}");
+  return config[hash] ? { ...config[hash], owner: hash } : {};
+}
+async function read(path) {
+  const blob = await get(path, { access: "private", useCache: false });
+  if (!blob) return null;
+  return {
+    value: await new Response(blob.stream).json(),
+    etag: blob.blob.etag,
+  };
+}
+async function write(path, value, options = {}) {
+  await put(path, JSON.stringify(value), { ...common, ...options });
+}
+// 실험 목록을 갱신할 때 다른 요청이 먼저 기록했으면 최신 목록에서 다시 계산한다.
+async function changeJobs(root, edit) {
+  const path = root + "/jobs.json";
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const before = await read(path);
+    const jobs = before?.value || [];
+    const outcome = edit(jobs);
+    if (!outcome.write) return outcome.value;
+    try {
+      await write(path, jobs, before ? { ifMatch: before.etag } : {});
+      return outcome.value;
+    } catch (e) {
+      if (
+        !(e instanceof BlobPreconditionFailedError) &&
+        !(!before && /exist|overwrite/i.test(e.message))
+      )
+        throw e;
+    }
+  }
+  requireValue(false, 503, "같은 시간에 작업이 많습니다. 다시 시도하세요.");
+}
+let github = { sha: null, until: 0 };
+async function target() {
+  if (Date.now() < github.until) return github.sha;
+  try {
+    const response = await fetch(
+      "https://api.github.com/repos/My-Fit-Core/My-fit-core-ai/commits/develop",
+      {
+        headers: {
+          Accept: "application/vnd.github.sha",
+          "User-Agent": "mafico-model-lab",
+        },
+        signal: AbortSignal.timeout(4000),
+      },
+    );
+    const sha = (await response.text()).trim();
+    if (response.ok && shaPattern.test(sha)) github.sha = sha;
+  } catch {
+    /* 마지막 조회 값을 유지한다. PC는 Git에서 대상 버전을 직접 확인한다. */
+  }
+  github.until = Date.now() + 120000;
+  return github.sha;
+}
+function summary(j) {
+  const { id, memo, created, sha, actual, state, error } = j;
+  return { id, memo, created, sha, actual, state, error };
+}
+function keyForImage(image) {
+  requireValue(
+    typeof image === "string" &&
+      image.length < 2100000 &&
+      /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(image),
+    400,
+    "2MB 이하의 JPEG 사진을 선택하세요.",
+  );
+  return digest(image);
+}
+const userActions = ["history", "result", "submit"];
+const workerActions = ["pulse", "claim", "finish"];
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  try {
+    const action = req.query.action;
+    const identity = auth(req);
+    const root = "lab-v1/" + (identity.realm === "check" ? "check" : "team");
+    requireValue(
+      action === "status" ||
+        userActions.includes(action) ||
+        workerActions.includes(action),
+      404,
+      "경로를 확인하세요.",
+    );
+    if (userActions.includes(action))
+      requireValue(
+        identity.role === "tester",
+        401,
+        "개인 초대 링크를 다시 여세요.",
+      );
+    if (workerActions.includes(action))
+      requireValue(
+        identity.role === "worker",
+        401,
+        "4060 연결 파일을 확인하세요.",
+      );
+    const reads = ["status", "history", "result"];
+    requireValue(
+      req.method === (reads.includes(action) ? "GET" : "POST"),
+      405,
+      "요청 방식을 확인하세요.",
+    );
+    const data = req.body || {};
+    if (action === "status") {
+      const [pulse, head] = await Promise.all([
+        read(root + "/worker.json"),
+        target(),
+      ]);
+      const s = pulse?.value || {};
+      const online = Date.now() - (s.seen || 0) < 180000;
+      return res.json({
+        online,
+        seen: s.seen || null,
+        target: head || s.target || null,
+        versions: s.versions || [],
+        message: online ? s.message : "4060 연결 대기",
+      });
+    }
+    if (action === "pulse") {
+      requireValue(
+        Array.isArray(data.versions) &&
+          data.versions.length <= 100 &&
+          data.versions.every((x) => shaPattern.test(x)),
+        400,
+        "모델 버전을 확인하세요.",
+      );
+      const phases = {
+        ready: "시험 가능",
+        installing: "새 버전 검증 중",
+        error: "갱신 실패 · PC 로그 확인",
+        waiting: "기준 모델 준비 중",
+        busy: "사진 분석 중",
+      };
+      requireValue(
+        Object.hasOwn(phases, data.phase),
+        400,
+        "상태 값을 확인하세요.",
+      );
+      await write(
+        root + "/worker.json",
+        {
+          versions: data.versions,
+          target: shaPattern.test(data.target) ? data.target : null,
+          message: phases[data.phase],
+          seen: Date.now(),
+        },
+        { allowOverwrite: true },
+      );
+      return res.json({ ok: true });
+    }
+    if (action === "submit") {
+      requireValue(
+        idPattern.test(data.id) &&
+          shaPattern.test(data.sha) &&
+          typeof data.memo === "string" &&
+          data.memo.length <= 100,
+        400,
+        "입력값을 확인하세요.",
+      );
+      const imageKey = keyForImage(data.image);
+      const pulse = await read(root + "/worker.json");
+      requireValue(
+        pulse?.value.versions.includes(data.sha),
+        409,
+        "4060 PC에서 준비한 버전을 선택하세요.",
+      );
+      await write(
+        root + "/photos/" + identity.owner + "/" + imageKey,
+        data.image,
+        { allowOverwrite: true },
+      );
+      const job = await changeJobs(root, (jobs) => {
+        const old = jobs.find((j) => j.id === data.id);
+        if (old) {
+          requireValue(
+            old.owner === identity.owner &&
+              old.imageKey === imageKey &&
+              old.sha === data.sha,
+            409,
+            "이미 등록된 작업 번호입니다.",
+          );
+          return { value: summary(old) };
+        }
+        const j = {
+          id: data.id,
+          owner: identity.owner,
+          imageKey,
+          sha: data.sha,
+          memo: data.memo,
+          created: new Date().toISOString(),
+          state: "queued",
+          attempt: 0,
+        };
+        jobs.push(j);
+        return { write: true, value: summary(j) };
+      });
+      return res.status(202).json(job);
+    }
+    if (action === "history" || action === "result") {
+      const jobs = (await read(root + "/jobs.json"))?.value || [];
+      const mine = jobs.filter((j) => j.owner === identity.owner);
+      if (action === "history")
+        return res.json(mine.slice(-60).reverse().map(summary));
+      const j = mine.find((row) => row.id === req.query.id);
+      requireValue(j?.state === "done", 404, "완료한 작업을 확인하세요.");
+      const [result, original] = await Promise.all([
+        read(j.resultPath),
+        read(root + "/photos/" + j.owner + "/" + j.imageKey),
+      ]);
+      return res.json({ ...result.value, original: original.value });
+    }
+    if (action === "claim") {
+      const job = await changeJobs(root, (jobs) => {
+        const now = Date.now();
+        const j = jobs.find(
+          (row) =>
+            row.state === "queued" ||
+            (row.state === "running" && row.until < now),
+        );
+        if (!j) return { value: null };
+        j.state = "running";
+        j.attempt++;
+        j.lease = randomUUID();
+        j.until = now + 25 * 60 * 1000;
+        return { write: true, value: { ...j } };
+      });
+      if (!job) return res.json({ job: null });
+      const image = await read(
+        root + "/photos/" + job.owner + "/" + job.imageKey,
+      );
+      return res.json({
+        job: { id: job.id, sha: job.sha, lease: job.lease, image: image.value },
+      });
+    }
+    requireValue(
+      idPattern.test(data.id) && idPattern.test(data.lease),
+      400,
+      "작업 번호를 확인하세요.",
+    );
+    const jobs = (await read(root + "/jobs.json"))?.value || [];
+    const match = (j) => {
+      requireValue(
+        j &&
+          j.lease === data.lease &&
+          (j.state === "done" ||
+            j.state === "failed" ||
+            (j.state === "running" && j.until > Date.now())),
+        409,
+        "작업 소유 시간이 끝났습니다.",
+      );
+    };
+    const j = jobs.find((row) => row.id === data.id);
+    match(j);
+    if (j.state !== "running") return res.json({ ok: true });
+    let resultPath;
+    if (!data.error) {
+      requireValue(
+        data.actual === j.sha &&
+          Array.isArray(data.result?.items) &&
+          data.result.items.length > 0,
+        422,
+        "실행 버전과 결과를 확인하세요.",
+      );
+      requireValue(
+        data.result.items.every(
+          (x) =>
+            typeof x.image === "string" &&
+            /^data:image\/webp;base64,/.test(x.image),
+        ),
+        422,
+        "결과 이미지를 확인하세요.",
+      );
+      resultPath = root + "/results/" + j.id + "/" + j.lease;
+      await write(resultPath, data.result, { allowOverwrite: true });
+    }
+    await changeJobs(root, (rows) => {
+      const row = rows.find((r) => r.id === data.id);
+      match(row);
+      if (row.state !== "running") return { value: null };
+      row.state = data.error ? "failed" : "done";
+      row.error = data.error ? String(data.error).slice(0, 250) : undefined;
+      row.resultPath = resultPath;
+      row.actual = data.actual === j.sha ? data.actual : null;
+      return { write: true };
+    });
+    return res.json({ ok: true });
+  } catch (e) {
+    if (!e.status)
+      console.error("lab", e.name, String(e.message).slice(0, 240));
+    return res
+      .status(e.status || 503)
+      .json({ error: e.status ? e.message : "시험 저장소 연결을 확인하세요." });
+  }
+}

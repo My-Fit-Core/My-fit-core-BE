@@ -24,7 +24,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'GPU setup did not finish. Read the first error above.' }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup-team-model.ps1 -Photo $photo
     if ($LASTEXITCODE -ne 0) { throw 'Team model registration did not finish. Read the first error above.' }
-    Write-Host 'Installation complete. Run 02-start-team.cmd.'
+    & .\.venv\Scripts\python.exe -c "from PIL import Image,ImageOps; import sys; ImageOps.exif_transpose(Image.open(sys.argv[1])).convert('RGB').save('data/vercel-reference.jpg',quality=94)" $photo
+    if ($LASTEXITCODE -ne 0) { throw 'Could not save the local reference photo.' }
+    Write-Host 'Installation complete. Run 03-start-vercel.cmd for the Vercel test page.'
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1

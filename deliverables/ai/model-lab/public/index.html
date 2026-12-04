@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>모델 시험실 · MAFICO</title>
+    <link rel="stylesheet" href="/lab.css" />
+    <script type="module" src="/lab.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar"><b>MAFICO</b><span>AI 팀</span></div>
+    </header>
+    <main>
+      <h1>모델 시험실</h1>
+      <p class="intro">같은 옷 사진으로 모델 버전별 결과를 비교하세요.</p>
+      <section class="status">
+        <div>
+          <small>4060 PC</small><strong id="worker">연결 확인 중</strong>
+        </div>
+        <div>
+          <small>시험 대상 · develop</small><code id="target">조회 중</code>
+        </div>
+        <div><small>모델 갱신</small><strong id="update">대기</strong></div>
+      </section>
+      <section class="card">
+        <h2>사진 분석</h2>
+        <form id="trial">
+          <div class="grid">
+            <label class="drop" id="drop"
+              ><input
+                type="file"
+                id="photo"
+                accept="image/jpeg,image/png,image/webp"
+              /><img id="preview" alt="선택한 옷 사진" hidden /><span id="pick"
+                >옷 사진 선택</span
+              ><small>JPG · PNG · WebP</small></label
+            >
+            <div class="controls">
+              <label for="model">시험할 모델</label
+              ><select id="model">
+                <option value="">준비된 버전을 확인하세요</option></select
+              ><label for="memo">시험 메모 <small>선택</small></label
+              ><input
+                id="memo"
+                maxlength="100"
+                placeholder="예: 겹친 소매가 남는지 확인"
+              /><button id="run" disabled>분석 실행</button>
+              <p id="help" role="status">
+                사진을 고르면 원본을 확인할 수 있습니다.
+              </p>
+            </div>
+          </div>
+        </form>
+      </section>
+      <section class="card">
+        <div class="row">
+          <h2>내 시험 기록</h2>
+          <button class="minor" id="refresh">새로고침</button>
+        </div>
+        <div id="history">저장한 시험이 없습니다.</div>
+      </section>
+    </main>
+  </body>
+</html>
