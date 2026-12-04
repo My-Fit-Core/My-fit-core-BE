@@ -4,9 +4,11 @@
 
 ## 배포 경로
 
-- 웹 프로젝트는 Vercel 팀 `iscream`의 `mafico-model-lab`이다. 이 폴더에서 `npm ci`를 실행한다. 화면이나 API를 변경하면 연결된 프로젝트에 `vercel deploy --prod --scope iscream`으로 배포한다.
+- Vercel 팀 `iscream`의 테스트 프로젝트는 `mafico-demo`이다. 앱 시연과 Swagger는 기존 경로를 사용한다. 모델 시험은 `/model-lab/index.html`, 모델 API는 `/api/lab`, 웹 옷장은 `/web-closet/index.html`, 초기 시안은 `/preview/index.html`에서 제공한다.
+- 기존 모델 도메인은 같은 프로젝트에 연결한다. 데모의 모델 탭은 이 도메인에서 열어 브라우저별 시험 기록을 유지한다. 기존 4060 워커는 같은 주소로 요청한다. 웹 옷장과 초기 시안의 기존 도메인은 해당 경로로 이동한다.
+- 배포하려면 Flutter, APK, Swagger, 검토 API를 담은 데모 배포 폴더를 먼저 준비한다. 이 파일 옆의 `assemble-demo.py`에 배포 폴더 경로를 인수로 넘긴다. 이 스크립트는 현재 모델 API와 화면, 보관한 웹 옷장 배포본, 초기 시안을 합친다. 그 배포 폴더에서 `vercel link --project mafico-demo --scope iscream` 후 `vercel deploy --prod --archive=tgz --scope iscream`을 실행한다.
 - AI 소스는 `My-Fit-Core/My-fit-core-ai`의 `develop`을 사용한다. 4060은 Git으로 병합한 커밋을 조회한다. GPU 검사에 성공한 모델을 등록한다. 모델만 바뀌면 같은 웹 주소에서 시험한다.
-- 시험 파일과 작업 목록은 이 프로젝트에 연결한 비공개 Vercel Blob에 보관한다. 팀과 배포 검증은 별도 저장 경로를 사용한다. 제품 옷장에 시험 사진을 등록하는 경로는 별개다.
+- 시험 파일과 작업 목록은 이 프로젝트에 연결한 기존 비공개 Vercel Blob에 보관한다. 모델 API는 이 프로젝트에 발급된 MAFICO_READ_WRITE_TOKEN으로 접근한다. 팀과 배포 검증은 별도 저장 경로를 사용한다. 제품 옷장에 시험 사진을 등록하는 경로는 별개다.
 
 ## 접근 권한
 

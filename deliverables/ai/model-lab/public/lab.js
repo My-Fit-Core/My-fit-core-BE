@@ -53,11 +53,37 @@ function enable() {
     (!pending && unsupported) || !photos.length ||
     !versions.includes(el("model").value);
 }
-el("photo").onchange = () => {
-  for (const file of el("photo").files) photos.push({file, url:URL.createObjectURL(file), truth:""});
-  el("photo").value = "";
+const dropZone = document.querySelector(".drop");
+function addPhotos(files) {
+  if (el("photo").disabled) return;
+  let skipped = 0;
+  for (const file of files) {
+    const supported = /^(image\/jpeg|image\/png|image\/webp)$/i.test(file.type) ||
+      (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name));
+    if (!supported || !file.size) { skipped++; continue; }
+    photos.push({file, url:URL.createObjectURL(file), truth:""});
+  }
+  el("photo-feedback").textContent = skipped ? `지원하지 않거나 비어 있는 파일 ${skipped}개를 제외했습니다.` : "";
   renderPhotos();
   enable();
+}
+el("photo").onchange = () => {
+  addPhotos(el("photo").files);
+  el("photo").value = "";
+};
+dropZone.ondragover = event => {
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = el("photo").disabled ? "none" : "copy";
+  dropZone.classList.toggle("dragging", !el("photo").disabled);
+};
+dropZone.ondragleave = event => {
+  if (!dropZone.contains(event.relatedTarget)) dropZone.classList.remove("dragging");
+};
+dropZone.ondrop = event => {
+  event.preventDefault();
+  dropZone.classList.remove("dragging");
+  addPhotos(event.dataTransfer.files);
 };
 function renderPhotos() {
   el("photo-count").textContent = photos.length + "장";

@@ -81,7 +81,19 @@ def check(keys, chrome):
         page.keyboard.press("Escape")
         page.locator("#photo").set_input_files({"name":"fixture.jpg","mimeType":"image/jpeg","buffer":photo})
         page.get_by_label("fixture.jpg 소재 정답").select_option("linen")
-        page.locator("#photo").set_input_files({"name":"second.jpg","mimeType":"image/jpeg","buffer":second})
+        files = page.evaluate_handle("""bytes => {
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([Uint8Array.from(bytes)], "second.jpg", {type:"image/jpeg"}));
+          transfer.items.add(new File(["other"], "note.txt", {type:"text/plain"}));
+          return transfer;
+        }""", list(second))
+        zone = page.locator(".drop")
+        zone.dispatch_event("dragover", {"dataTransfer":files})
+        assert "dragging" in zone.get_attribute("class").split()
+        zone.dispatch_event("drop", {"dataTransfer":files})
+        assert "dragging" not in zone.get_attribute("class").split()
+        assert page.locator("#photo-count").inner_text() == "2장"
+        assert "1개" in page.locator("#photo-feedback").inner_text()
         page.get_by_label("second.jpg 소재 정답").select_option("denim")
         page.locator("#model").select_option(base)
         assert page.locator("#worker").get_attribute("data-online") == "true"

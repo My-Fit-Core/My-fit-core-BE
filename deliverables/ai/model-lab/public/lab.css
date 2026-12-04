@@ -254,3 +254,5 @@ tbody th {font-size:14px;font-weight:500}
 
 #worker::before{content:"";display:inline-block;width:.65em;height:.65em;margin-right:.5em;border-radius:50%;background:#818995;vertical-align:.05em}
 #worker[data-online="true"]::before{background:#188044}
+
+.drop.dragging {outline:2px solid #28587a;background:#e6f2fa}

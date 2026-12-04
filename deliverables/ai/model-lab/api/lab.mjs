@@ -4,7 +4,9 @@ import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 const shaPattern = /^[a-f0-9]{40}$/;
 const idPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const storageToken = process.env.MAFICO_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN;
 const common = {
+  token: storageToken,
   access: "private",
   addRandomSuffix: false,
   contentType: "application/json",
@@ -29,6 +31,7 @@ function auth(req) {
 async function read(path) {
   // 목록이 커져도 조건부 쓰기에 원본 객체의 ETag를 사용한다.
   const blob = await get(path, {
+    token: storageToken,
     access: "private",
     useCache: false,
     headers: { "Accept-Encoding": "identity" },
