@@ -19,7 +19,7 @@
 |---|---|---|
 | [#25 로그인](https://github.com/My-Fit-Core/My-fit-core-BE/pull/25) | `3547674` | 계정·프로필 로컬 시험과 Swagger 동기화. React 실계정 로그인부터 프로필 조회까지는 배포 환경에서 확인한다. |
 | [#26 의류 분류](https://github.com/My-Fit-Core/My-fit-core-BE/pull/26) | `5f2edf4` | 로컬 검수·확정·모자 필터, 기존 기록 이관, 프론트 분류표와 표시명. 실기기에서 상세 화면을 확인한다. |
-| [#27 SNS 링크](https://github.com/My-Fit-Core/My-fit-core-BE/pull/27) | `7b892a9` | 로컬 API와 DB에서 순서 유지, 수정, 삭제, 오류 처리를 확인했다. React는 복수 입력 목업을 사용한다. Flutter 시연 화면은 [#28](https://github.com/My-Fit-Core/My-fit-core-BE/issues/28)에서 추적한다. |
+| [#27 SNS 링크](https://github.com/My-Fit-Core/My-fit-core-BE/pull/27) | `f2c8f1a` | [로컬 API와 DB의 저장·재조회 시험](architecture/README.md)에서 순서 유지, 수정, 삭제, 300자 제한을 확인했다. React는 복수 입력 목업을 사용한다. Flutter 시연 화면은 [#28](https://github.com/My-Fit-Core/My-fit-core-BE/issues/28)에서 추적한다. |
 
 팀 OpenAPI는 개발 기준 `d42ad4d`에 위 세 변경을 합친 검토본이다. Swagger UI는 이 파일을 읽는다. 공개 데모는 별도 릴리스로 갱신한다.
 

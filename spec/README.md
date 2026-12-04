@@ -18,6 +18,8 @@
 
 ## 전체 흐름과 파트별 도면
 
+[팀 공유용 서비스 구조도와 블로그 저장 시험 결과](architecture/README.md)
+
 [브라우저에서 도면 열기](diagrams/index.html) · [개정 계획과 2차 검토 결과](https://github.com/My-Fit-Core/My-fit-core-BE/blob/0d537cb1166869040b8bb7d4098b4b8291d14da4/backend/worklogs/2026-12-02_%ED%8C%80%EB%AA%85%EC%84%B8_%EA%B0%9C%EC%A0%95_PLAN.md)
 
 ## 옷 등록 흐름 예시
