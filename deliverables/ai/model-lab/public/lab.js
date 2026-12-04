@@ -5,6 +5,12 @@ if (invite) {
   history.replaceState(null, "", location.pathname);
 }
 const token = localStorage.getItem("lab.invite");
+let browserKey = localStorage.getItem("lab.browser");
+if (token && !browserKey) {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  browserKey = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  localStorage.setItem("lab.browser", browserKey);
+}
 let photoUrl,
   busy = false,
   versions = [];
@@ -13,7 +19,7 @@ async function api(action, data) {
     method: data ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(token ? { Authorization: "Bearer " + token, "X-Lab-Browser": browserKey } : {}),
     },
     ...(data ? { body: JSON.stringify(data) } : {}),
     cache: "no-store",
@@ -134,7 +140,7 @@ async function sync(historyToo = false) {
     if (versions.includes(selected)) el("model").value = selected;
     if (!busy)
       el("help").textContent = !token
-        ? "팀 초대 링크로 열면 시험을 저장할 수 있습니다."
+        ? "팀 시험 링크로 열면 사진을 분석할 수 있습니다."
         : !versions.length
           ? "4060에서 기준 사진 시험을 마치면 실행할 수 있습니다."
           : "같은 사진을 유지하고 모델을 바꿔 다시 실행할 수 있습니다.";

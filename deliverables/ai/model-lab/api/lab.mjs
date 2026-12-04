@@ -20,7 +20,11 @@ function auth(req) {
   if (!key) return {};
   const hash = digest(key);
   const config = JSON.parse(process.env.LAB_ACCESS || "{}");
-  return config[hash] ? { ...config[hash], owner: hash } : {};
+  if (config[hash]) return { ...config[hash], owner: hash };
+  const realm = JSON.parse(process.env.LAB_SHARED_ACCESS || "{}")[hash];
+  const browserKey = req.headers["x-lab-browser"];
+  if (!["team", "check"].includes(realm) || !/^[a-f0-9]{64}$/.test(browserKey || "")) return {};
+  return { role: "tester", realm, owner: digest("browser:" + hash + ":" + browserKey) };
 }
 async function read(path) {
   // 목록이 커져도 조건부 쓰기에 원본 객체의 ETag를 사용한다.
@@ -114,7 +118,7 @@ export default async function handler(req, res) {
       requireValue(
         identity.role === "tester",
         401,
-        "개인 초대 링크를 다시 여세요.",
+        "팀 시험 링크를 다시 여세요.",
       );
     if (workerActions.includes(action))
       requireValue(
