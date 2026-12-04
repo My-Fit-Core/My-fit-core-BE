@@ -88,6 +88,10 @@ test('notification settings preserve disabled time, validate quarter hours and r
 test('SNS URLs reject spoofed hosts and profile PATCH sends only supplied keys, then returns nullable services',async()=>{
  for(const links of [{instagram:'https://instagram.com.evil/x'},{youtube:'http://youtube.com/x'},{blog:'https://user:pass@example.com'},{youtube:'https://youtube.com\\@evil/x'},{unknown:null}])assert.equal(validLinks(links),false);
  assert.equal(validLinks({instagram:'https://www.instagram.com/x',youtube:'https://youtu.be/a',blog:'https://example.com/a'}),true);
+ const prefix='https://example.com/';
+ const maxUrl=prefix+'🧥'.repeat(300-prefix.length);
+ assert.equal(validLinks({blogs:[maxUrl]}),true);
+ assert.equal(validLinks({blogs:[maxUrl+'a']}),false);
  let args;
  const request=async(url,opts)=>auth(url)??(String(url).includes('/rpc/')?(args=JSON.parse(opts.body),response(null,204)):response([{id:userId,display_name:null,timezone:'Asia/Seoul',default_tpo:null,onboarding_completed:false,avatar_object_key:null,ai_notice_accepted_at:null,training_consent:false,preferences:[],links:[{service:'blog',url:'https://example.com/a'}]}]));
  const r=await invoke(me,request,{method:'PATCH',body:{sns_links:{instagram:null,blog:'https://example.com/a'}}});assert.equal(r.statusCode,200);assert.deepEqual(args.p_sns_links,{instagram:null,blog:'https://example.com/a'});assert.deepEqual(r.body.sns_links,{instagram:null,youtube:null,blog:'https://example.com/a',blogs:['https://example.com/a']});

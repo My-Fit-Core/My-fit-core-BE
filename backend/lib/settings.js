@@ -11,7 +11,7 @@ export function validLinks(links) {
    continue;
   }
   if (value === null) continue;
-  if (typeof value !== 'string' || value.length > 300 || /[\s\\]/.test(value)) return false;
+  if (typeof value !== 'string' || [...value].length > 300 || /[\s\\]/.test(value)) return false;
   let url;try { url = new URL(value); } catch { return false; }
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname || !/^https:\/\//i.test(value)) return false;
   if (key === 'instagram' && !/^https:\/\/(www\.)?instagram\.com([/?#]|$)/i.test(value)) return false;
