@@ -96,7 +96,11 @@ function summary(j) {
   const { id, memo, created, sha, actual, state, error } = j;
   return { id, memo, created, sha, actual, state, error, label:j.label, pair:j.pair, side:j.side,
     profile:j.profile, parallel:j.parallel, slots:j.slots, batch:j.batch, photoName:j.photoName, truth:j.truth, predicted:j.predicted, seconds:j.seconds,
-    load_seconds:j.load_seconds, analysis_seconds:j.analysis_seconds };
+    load_seconds:j.load_seconds, analysis_seconds:j.analysis_seconds, device:j.device, itemCount:j.itemCount };
+}
+function resultFacts(result) {
+  return {device: typeof result.device === "string" ? result.device.slice(0, 120) : null,
+    itemCount: result.items.length};
 }
 function keyForImage(image) {
   requireValue(
@@ -110,7 +114,7 @@ function keyForImage(image) {
 }
 const materials = new Set(["denim","knit","cotton_jersey","leather","suede","fur","wool_tweed","linen","chiffon_satin","nylon_padding","other"]);
 const profiles = ["A","B","AB"];
-const userActions = ["history", "batch", "result", "submit"];
+const userActions = ["history", "batch", "result", "preview", "submit"];
 const workerActions = ["pulse", "claim", "finish"];
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
@@ -137,7 +141,7 @@ export default async function handler(req, res) {
         401,
         "4060 연결 파일을 확인하세요.",
       );
-    const reads = ["status", "history", "batch", "result"];
+    const reads = ["status", "history", "batch", "result", "preview"];
     requireValue(
       req.method === (reads.includes(action) ? "GET" : "POST"),
       405,
@@ -229,6 +233,11 @@ export default async function handler(req, res) {
           new Set(choices).size === choices.length && choices.every(p => profiles.includes(p) &&
           pulse.value.profiles?.[data.sha]?.includes(p)), 409, "4060에서 검증한 모델 구성을 선택하세요.");
       }
+      if (data.thumbnail) {
+        requireValue(data.thumbnail.length < 24000, 400, "미리보기 크기를 확인하세요.");
+        keyForImage(data.thumbnail);
+        await write(root + "/thumbs/" + identity.owner + "/" + imageKey, data.thumbnail, { allowOverwrite: true });
+      }
       await write(
         root + "/photos/" + identity.owner + "/" + imageKey,
         data.image,
@@ -255,7 +264,7 @@ export default async function handler(req, res) {
           sha: data.sha,
           label: pulse.value.labels?.[data.sha],
           compare,
-          batch, truth, photoName,
+          batch, truth, photoName, hasThumbnail: Boolean(data.thumbnail),
           memo: data.memo,
           created: new Date().toISOString(),
           state: "queued",
@@ -277,7 +286,7 @@ export default async function handler(req, res) {
       });
       return res.status(202).json(job);
     }
-    if (action === "history" || action === "batch" || action === "result") {
+    if (["history", "batch", "result", "preview"].includes(action)) {
       const jobs = (await read(root + "/jobs.json"))?.value || [];
       const mine = jobs.filter((j) => j.owner === identity.owner);
       if (action === "history")
@@ -285,6 +294,18 @@ export default async function handler(req, res) {
       if (action === "batch")
         return res.json(mine.filter(j => j.batch === req.query.id).map(summary));
       const j = mine.find((row) => row.id === req.query.id);
+      if (action === "preview") {
+        requireValue(j, 404, "사진 기록을 확인하세요.");
+        const path = j.hasThumbnail ? "/thumbs/" : "/photos/";
+        const image = await read(root + path + j.owner + "/" + j.imageKey);
+        const group = mine.filter(row => (row.pair || row.id) === (j.pair || j.id));
+        const legacy = group.filter(row => row.state === "done" && row.itemCount == null);
+        const facts = await Promise.all(legacy.map(async row => {
+          const stored = await read(row.resultPath);
+          return [row.id, resultFacts(stored.value)];
+        }));
+        return res.json({image:image.value, facts:Object.fromEntries(facts)});
+      }
       requireValue(j?.state === "done", 404, "완료한 작업을 확인하세요.");
       const [result, original] = await Promise.all([
         read(j.resultPath),
@@ -371,6 +392,7 @@ export default async function handler(req, res) {
       row.resultPath = resultPath;
       if (!data.error) {
         const items = data.result.items;
+        Object.assign(row, resultFacts(data.result));
         const material = items.length === 1 ? items[0].prediction?.material : null;
         row.predicted = materials.has(material) ? material : null;
         row.seconds = Number.isFinite(data.result.seconds) && data.result.seconds >= 0 ? data.result.seconds : null;

@@ -100,7 +100,9 @@ def check(keys, chrome):
         page.locator("#parallel").check()
         page.locator("#memo").fill(stamp)
         page.locator("#run").click()
-        page.locator("article").filter(has_text=stamp).nth(5).wait_for(timeout=45000)
+        expect(page.locator("#batch option:checked")).to_contain_text(stamp, timeout=45000)
+        expect(page.locator("#history tr")).to_have_count(6)
+        expect(page.locator("#history .photo-cell")).to_have_count(2)
         rows = [j for j in api(a,"history") if j["memo"] == stamp]
         assert len(rows) == 6 and len({j["pair"] for j in rows}) == 2
         batch = rows[0]["batch"]
@@ -120,8 +122,7 @@ def check(keys, chrome):
             side = entry["side"]
             assert job["sha"] == base and job["profile"] == side
             assert images.setdefault(filename, job["image"]) == job["image"]
-            row = page.locator("article").filter(has_text=stamp).filter(has_text=filename)
-            row = row.filter(has=page.get_by_text(re.compile("^"+re.escape("A+B" if side == "AB" else side)+" · 병렬 요청")))
+            row = page.locator(f'#history tr[data-job="{job["id"]}"]')
             result = worker.execute(job,fixture_runner)
             material = "linen" if side == "A" else entry["truth"]
             result["result"]["items"][0]["prediction"]["material"] = material
@@ -130,14 +131,18 @@ def check(keys, chrome):
             assert api(gpu,"finish",result)["ok"]
             assert api(gpu,"finish",result)["ok"]
             denied(404,b,"result&id="+job["id"])
+            denied(404,b,"preview&id="+job["id"])
+            expect(row.locator("small")).to_have_text("완료", timeout=45000)
             if job != claimed[0]:
-                row.get_by_role("button",name="결과 보기").click(timeout=40000)
+                row.get_by_role("button").click(timeout=40000)
             pane = page.locator("#result-body")
-            expect(page.locator("#result-job")).to_have_value(job["id"], timeout=40000)
+            expect(row).to_have_attribute("data-selected", "true", timeout=40000)
+            assert row.locator("td").all_text_contents()[-6:-3] == ["—", f'{result["result"]["seconds"]:.2f}초', "1벌"]
             pane.get_by_alt_text("시험 도형").wait_for(timeout=40000)
             assert pane.get_by_alt_text("원본").count()==1
             assert pane.get_by_text("CPU 시험 대역",exact=False).count()
         assert len(set(images.values())) == 2
+        page.locator("#aggregate summary").first.click()
         def cells(label):
             return page.locator("#metrics tr").filter(has_text=label).locator("td").all_text_contents()
         assert cells("모델 로딩 시간") == ["0.25초 · 2장"] * 3

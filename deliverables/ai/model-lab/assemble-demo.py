@@ -32,7 +32,19 @@ def assemble(out):
         page.write_text(html.replace("<head>", f'<head><base href="/{directory}/">', 1), encoding="utf-8")
     index = out / "model-lab/index.html"
     index.write_text(index.read_text(encoding="utf-8").replace('"/lab.css"', '"/model-lab/lab.css"')
-                     .replace('"/lab.js"', '"/model-lab/lab.js"'), encoding="utf-8")
+                     .replace('"/lab.js"', '"/model-lab/lab.js"')
+                     .replace('"./trial-menu.js"', '"/model-lab/trial-menu.js"'), encoding="utf-8")
+
+    for route, current, host in [
+        ("web-closet", "closet", ".closet .mast"),
+        ("web-closet/closet-next", "closet-next", ".brand"),
+        ("preview", "preview", "#main > header"),
+    ]:
+        page = out / route / "index.html"
+        script = (f'<script type="module" src="/model-lab/trial-menu.js" '
+                  f'data-current="{current}" data-trial-host="{host}"></script>')
+        html = page.read_text(encoding="utf-8")
+        page.write_text(html.replace("</head>", script + "</head>"), encoding="utf-8")
 
     # 앱의 기존 검토 탭 옆에서 확장 프로그램 시험 화면으로 이동한다.
     shell = out / "review-swagger.js"

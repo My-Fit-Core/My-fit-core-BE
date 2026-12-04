@@ -261,3 +261,28 @@ tbody th {font-size:14px;font-weight:500}
 .result-gallery img {display:block;width:100%;height:clamp(155px,32vw,260px);object-fit:contain;background:#f5f6f8;border-radius:8px}
 .result-gallery figcaption {font-weight:650;margin-top:6px}
 .result-gallery p,.result-gallery details {margin:5px 0;overflow-wrap:anywhere}
+[hidden] {display:none !important}
+.bar mafico-trial-menu {margin-left:auto}
+#show-tour {margin:0;padding:7px 12px}
+.results-heading h2 {margin:0}
+.results-heading {margin-bottom:12px}
+#results label,.hint,#selected-name,#job-meta {font-size:14px;color:#515d6c}
+#batch {margin-left:8px}
+.table-scroll {overflow:auto;border:1px solid #dce0e6;border-radius:8px}
+.history-scroll {max-height:370px}
+.history-table {min-width:730px}
+.history-table thead th {position:sticky;top:0;background:#f1f4f8;z-index:1}
+.history-table td,.history-table th {vertical-align:middle;font-size:14px;padding:8px;text-align:right}
+.history-table :is(td,th):nth-last-child(7),.history-table th:first-child,.history-table .photo-cell {text-align:left}
+.photo-cell {width:100px;max-width:120px;overflow-wrap:anywhere}
+.photo-cell img {width:48px;height:56px;display:block;background:#f1f4f8;border-radius:5px;object-fit:contain}
+.photo-cell span,.history-table small {display:block;font-size:12px}
+.model-link {padding:4px 0;background:transparent;color:#264f80;font-size:14px;text-align:left}
+.model-link:hover {text-decoration:underline}
+.history-table tr[data-selected="true"] td:not(.photo-cell) {background:#edf4fa}
+#detail-pane {border-top:1px solid #e0e4ea;margin:18px 0;padding-top:12px}
+#detail-pane h3 {margin:0}
+#results > details {border-top:1px solid #e0e4ea;padding-top:12px}
+#bench table {min-width:560px}
+#bench td,#bench th {font-size:14px}
+@media(max-width:480px){.bar{gap:8px;padding:0 12px}.bar span{font-size:13px;padding-left:8px}#show-tour{padding:6px 8px}}
