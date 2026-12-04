@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Icons / closet">
+<mask id="mask0_0_225" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+<rect id="Bounding box" x="-1.59442e-06" width="24" height="24" fill="#D9D9D9"/>
+</mask>
+<g mask="url(#mask0_0_225)">
+<path id="dresser" d="M3.38138 20.5119V4.5661C3.38138 4.01797 3.57673 3.54873 3.96743 3.15839C4.35814 2.76805 4.82781 2.57288 5.37646 2.57288H17.347C17.8956 2.57288 18.3653 2.76805 18.756 3.15839C19.1467 3.54873 19.3421 4.01797 19.3421 4.5661V20.5119H17.347V18.5186H5.37646V20.5119H3.38138ZM5.37646 10.5458H10.3642V4.5661H5.37646V10.5458ZM12.3593 6.55932H17.347V4.5661H12.3593V6.55932ZM12.3593 10.5458H17.347V8.55254H12.3593V10.5458ZM9.36663 15.5288H13.3568V13.5356H9.36663V15.5288ZM5.37646 12.539V16.5254H17.347V12.539H5.37646Z" fill="#1C1B1F"/>
+</g>
+</g>
+</svg>

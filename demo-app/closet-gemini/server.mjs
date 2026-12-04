@@ -1,0 +1,91 @@
+import http from 'node:http';
+import {pathToFileURL} from 'node:url';
+import fields from '../chrome-closet/garment-fields.js';
+
+const visualKeys = ['subtype','garmentType','colorName','seasons','occasions','materials','patterns','styles','necklines','fit','sleeve','length','features'];
+const schema = {type:'OBJECT', properties:{}};
+const categories = ['아우터','상의','하의','신발','가방','액세서리'];
+schema.properties.category = {type:'STRING', enum:categories};
+for (const key of visualKeys) {
+  const field = fields.garmentFields[key];
+  const entry = {type:'STRING', ...(field.options ? {enum:field.options} : {})};
+  schema.properties[key] = field.multi ? {type:'ARRAY',items:entry} : entry;
+}
+function normalize(data) {
+  const values = {};
+  if (categories.includes(data?.category)) values.category = data.category;
+  for (const key of visualKeys) {
+    const field = fields.garmentFields[key], raw = data?.[key];
+    if (field.multi && Array.isArray(raw)) {
+      const list = [...new Set(raw.filter(v => field.options.includes(v)))];
+      if (list.length) values[key] = list;
+    } else if (!field.multi && typeof raw === 'string' && raw.trim() && (!field.options || field.options.includes(raw))) {
+      values[key] = raw.trim().slice(0,160);
+    }
+  }
+  return values;
+}
+const messages = {
+  attributes:'선택된 옷 한 벌을 보고 의류 속성을 한국어로 제안하세요. 계절과 TPO는 착용 제안입니다. 불분명한 항목은 생략하세요. 소재는 시각적 추정이며 혼용률은 추측하지 마세요. 브랜드, 가격, 사이즈는 추측하지 마세요.',
+  portrait:'Create one centered front-facing product photo of only the isolated garment shown. Remove people and accessories. Preserve its actual color, texture, markings, collar, silhouette, cuffs, and fasteners. Reconstruct occluded fabric conservatively. Use a plain near-white background. No text overlay.'
+};
+function send(res, code, value) {
+  res.writeHead(code, {'Content-Type':'application/json','Cache-Control':'no-store'});
+  res.end(JSON.stringify(value));
+}
+export function createClosetServer(config, request = fetch) {
+  const origin = 'chrome-extension://' + config.extensionId;
+  if (!/^[a-p]{32}$/.test(config.extensionId)) throw Error('Chrome 확장 ID를 확인하세요.');
+  let busy = false;
+  return http.createServer(async (req,res) => {
+    if (req.headers.origin !== origin) return send(res,403,{error:'허용되지 않은 확장입니다.'});
+    res.setHeader('Access-Control-Allow-Origin',origin);
+    res.setHeader('Vary','Origin');
+    const task = {'/attributes':'attributes','/portrait':'portrait'}[req.url];
+    if (!Object.hasOwn(messages,task)) return send(res,404,{error:'경로를 확인하세요.'});
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204,{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Private-Network':'true'});
+      return res.end();
+    }
+    if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') return send(res,400,{error:'요청 형식을 확인하세요.'});
+    if (!config.key || !config[task]) return send(res,503,{error:'서버의 Gemini 키와 모델 설정을 확인하세요.'});
+    if (busy) return send(res,429,{error:'앞선 요청이 끝난 뒤 다시 시도하세요.'});
+    busy = true;
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 3_000_000) return send(res,413,{error:'사진 용량이 너무 큽니다.'});
+        chunks.push(chunk);
+      }
+      let body;
+      try { body=JSON.parse(Buffer.concat(chunks).toString()); } catch { return send(res,400,{error:'사진 요청을 확인하세요.'}); }
+      const match = typeof body?.image === 'string' && /^data:(image\/(?:png|webp|jpeg));base64,([A-Za-z0-9+/]+=*)$/.exec(body.image);
+      if (!match) return send(res,400,{error:'선택한 의류 사진을 확인하세요.'});
+      const model = encodeURIComponent(config[task]);
+      const result = await request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent', {
+        method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':config.key},
+        signal:AbortSignal.timeout(85000),
+        body:JSON.stringify({contents:[{role:'user',parts:[{text:messages[task]},{inlineData:{mimeType:match[1],data:match[2]}}]}],
+          generationConfig:task==='attributes' ? {responseMimeType:'application/json',responseSchema:schema} : {responseModalities:['TEXT','IMAGE']}})
+      });
+      if (!result.ok) return send(res,502,{error:'Gemini 요청을 완료하지 못했습니다. 모델 접근 권한과 사용 한도를 확인하세요.'});
+      const parts = (await result.json()).candidates?.[0]?.content?.parts || [];
+      if (task==='attributes') {
+        const raw = parts.filter(p => !p.thought && p.text).map(p=>p.text).join('');
+        return send(res,200,{attributes:normalize(JSON.parse(raw))});
+      }
+      const photo = parts.filter(p=>!p.thought).map(p=>p.inlineData).find(p=>p?.data && ['image/jpeg','image/webp','image/png'].includes(p.mimeType));
+      if (!photo) return send(res,422,{error:'생성한 단독컷이 없습니다.'});
+      return send(res,200,{image:'data:'+photo.mimeType+';base64,'+photo.data});
+    } catch {
+      return send(res,502,{error:'응답 시간이 지났거나 결과를 읽을 수 없습니다.'});
+    } finally {busy=false;}
+  });
+}
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  createClosetServer({extensionId:process.env.CLOSET_EXTENSION_ID||'mmkgjbahelbcpfklhiakmhjbbacmkcgf',
+    key:process.env.GEMINI_API_KEY,attributes:process.env.GEMINI_ATTRIBUTE_MODEL||'gemini-2.5-flash',
+    portrait:process.env.GEMINI_IMAGE_MODEL||'gemini-2.5-flash-image'}).listen(4179,'127.0.0.1',()=>console.log('웹 옷장 Gemini 시험 서버가 127.0.0.1:4179에서 대기합니다.'));
+}

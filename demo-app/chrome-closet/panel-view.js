@@ -1,0 +1,60 @@
+// 웹 초안과 확장은 같은 패널을 사용한다.
+document.querySelector('.closet').innerHTML = `
+  <header class="mast"><strong>MAFICO</strong><span>웹 옷장</span></header>
+  <nav class="dock" aria-label="웹 옷장 메뉴">
+    <button data-view="pick" aria-pressed="true">수집</button>
+    <button data-view="owned" aria-pressed="false">옷장</button>
+    <button data-view="wish" aria-pressed="false">위시리스트</button>
+  </nav>
+  <div class="pages">
+    <section id="pick">
+      <section class="capture">
+        <div id="emptyHint">
+          <div class="finder" aria-hidden="true"><i class="glyph gallery"></i></div>
+          <h1>옷 사진 수집</h1>
+          <p>쇼핑 페이지에서 옷 사진을 골라<br>내 옷장에 보관하세요.</p>
+        </div>
+        <h1 class="editing-title">옷 편집</h1>
+        <button id="start" class="primary"><i class="glyph gallery"></i><span>상품 사진 고르기</span></button>
+      </section>
+      <label id="queue" hidden>등록 후보<select id="drafts"></select></label>
+      <div id="preview" hidden>
+        <section class="studio" aria-label="대표 사진">
+          <img id="photo" class="photo" alt="선택한 대표 사진">
+          <small id="sourceNote"></small>
+          <div class="tools"><button id="extract">의상 추출</button><button id="revert" hidden>원본으로 복원</button></div>
+          <section id="review" hidden>
+            <h2>사진 비교</h2>
+            <label>대상 의류<select id="pieces"></select></label>
+            <small id="localFinding"></small>
+            <div class="compare">
+              <figure><img id="compareOriginal" alt="선택한 원본"><figcaption>원본</figcaption></figure>
+              <figure><img id="result" alt="추출한 의류"><figcaption>추출 결과</figcaption></figure>
+            </div>
+            <div class="tools"><button id="use" class="primary">이 의류 적용</button><button id="dismiss">취소</button></div>
+          </section>
+          <section id="aiStudio" class="ai-studio" hidden>
+            <h2>선택한 한 벌</h2>
+            <p id="aiNotice">선택한 옷의 추출 사진을 Google Gemini로 보냅니다. 결과는 저장 전에 확인할 수 있습니다.</p>
+            <label id="consentRow"><input type="checkbox" id="aiConsent">이 사진 전송에 동의</label>
+            <div class="tools"><button id="analyze">속성 제안받기</button><button id="portrait">단독컷 만들기</button></div>
+            <section id="generated" hidden><div class="compare">
+              <figure><img id="aiBefore" alt="선택한 옷"><figcaption>선택한 옷</figcaption></figure>
+              <figure><img id="aiAfter" alt="단독컷 결과"><figcaption>단독컷</figcaption></figure>
+            </div><div class="tools"><button id="applyPortrait" class="primary">대표 사진으로 적용</button><button id="cancelPortrait">취소</button></div></section>
+          </section>
+        </section>
+        <section class="inspector"><h2>옷 정보</h2>
+          <label>이름<input id="name" maxlength="100"></label>
+          <label>대분류<input id="category" maxlength="40" list="categories"><datalist id="categories"><option>상의</option><option>하의</option><option>아우터</option><option>가방</option><option>신발</option><option>액세서리</option></datalist></label>
+          <label>대표 색<input id="color" type="color" value="#808080"></label>
+          <label>저장 위치<select id="destination"><option value="owned">옷장</option><option value="wish" selected>위시리스트</option></select></label>
+          <div id="garmentDetails" class="garment-details"></div>
+          <datalist id="closetNames"></datalist>
+        </section>
+      </div>
+    </section>
+    <section id="collection" hidden><h1 id="heading"></h1><div id="items"></div></section>
+  </div>
+  <p role="status" id="status"></p>
+  <footer class="save-bar"><button id="discard">후보 삭제</button><button class="primary" id="save">저장</button></footer>`;
