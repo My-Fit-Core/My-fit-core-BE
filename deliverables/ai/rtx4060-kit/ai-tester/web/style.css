@@ -1,0 +1,284 @@
+:root {
+  font-family: Pretendard, "Malgun Gothic", sans-serif;
+  color-scheme: light;
+  --paper: #f4f5f7;
+  --sheet: white;
+  --ink: #16171a;
+  --dim: #535762;
+  --line: #d2d5db;
+  --pri: #5561cc;
+  --sel: #eef0fb;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b0c0e;
+  --sheet: #141518;
+  --ink: #f2f3f5;
+  --dim: #b4b8c3;
+  --line: #40434b;
+  --pri: #4755b8;
+  --sel: #292c48;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  margin: 0;
+}
+header,
+nav,
+.row,
+.tools,
+#photos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header {
+  background: var(--sheet);
+  min-height: 56px;
+  padding: 8px max(16px, 4vw);
+  border-bottom: 1px solid var(--line);
+}
+header b {
+  color: #6974dc;
+  letter-spacing: 0.08em;
+}
+header span {
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--dim);
+}
+main {
+  max-width: 1320px;
+  margin: auto;
+  padding: 20px clamp(12px, 3vw, 40px) 60px;
+}
+h1 {
+  font-size: clamp(1.65rem, 3vw, 2.55rem);
+  margin: 26px 0 10px;
+}
+h2 {
+  font-size: 1.18rem;
+  margin: 0 0 14px;
+}
+p {
+  color: var(--dim);
+  line-height: 1.6;
+}
+#msg:not(:empty) {
+  padding: 12px;
+  background: var(--sel);
+  border-left: 4px solid var(--pri);
+}
+button,
+.button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+.button,
+select {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 9px 13px;
+  min-height: 44px;
+  cursor: pointer;
+}
+button:hover,
+.button:hover {
+  background: var(--sel);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary,
+.active {
+  background: var(--pri) !important;
+  color: white;
+}
+.panel,
+.card,
+#records button {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+  margin: 12px 0;
+}
+.card,
+#records button {
+  display: block;
+  text-align: left;
+  width: 100%;
+}
+.card strong,
+.card small {
+  display: block;
+}
+.card small {
+  margin-top: 8px;
+  color: var(--dim);
+}
+#cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+.card {
+  margin: 0;
+  border-top: 3px solid var(--pri);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  gap: 12px;
+}
+.row {
+  justify-content: space-between;
+}
+.tools {
+  margin: 10px 0;
+}
+.viewport {
+  overflow: auto;
+  max-height: 62vh;
+  background: #24262b;
+  border-radius: 6px;
+}
+canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  touch-action: none;
+}
+#editor {
+  max-width: none;
+  width: 100%;
+}
+#boxCanvas {
+  max-height: 55vh;
+  width: auto;
+  max-width: 100%;
+}
+#video {
+  width: min(420px, 100%);
+}
+input[type="file"] {
+  display: none;
+}
+label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px;
+}
+label:has(textarea) {
+  display: grid;
+}
+textarea {
+  width: 100%;
+}
+summary {
+  cursor: pointer;
+}
+#items button {
+  margin: 3px;
+}
+.preview {
+  background: repeating-conic-gradient(#ddd 0 25%, white 0 50%) 0/16px 16px;
+}
+.preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 250px;
+  margin: auto;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 3px solid #8790ef;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 780px) {
+  .layout {
+    display: block;
+  }
+  .panel {
+    padding: 14px;
+  }
+  header {
+    gap: 6px;
+  }
+  header strong {
+    font-size: 0.9rem;
+  }
+  header select {
+    max-width: 98px;
+  }
+  #cards {
+    grid-template-columns: 1fr;
+  }
+  .viewport {
+    max-height: 54vh;
+  }
+}
+
+#inputPhoto,
+.resultThumb {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border-radius: 6px;
+  margin: 12px 0;
+}
+#shared a {
+  display: block;
+  padding: 12px;
+}
+#evaluation select {
+  max-width: 100%;
+}
+.panel {
+  min-width: 0;
+}
+
+.resultGallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.resultGallery figure {
+  margin: 0;
+}
+.resultGallery img {
+  display: block;
+  width: 100%;
+  height: clamp(88px, 16vw, 190px);
+  object-fit: contain;
+  background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0/16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.resultGallery figcaption {
+  font-size: 0.85rem;
+  margin-top: 6px;
+  color: var(--dim);
+}
+
+#editor {
+  margin-inline: auto;
+}
+.viewport {
+  background: var(--paper);
+}
