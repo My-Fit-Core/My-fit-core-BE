@@ -1,4 +1,4 @@
-﻿import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 
 const shaPattern = /^[a-f0-9]{40}$/;
@@ -23,7 +23,12 @@ function auth(req) {
   return config[hash] ? { ...config[hash], owner: hash } : {};
 }
 async function read(path) {
-  const blob = await get(path, { access: "private", useCache: false });
+  // 목록이 커져도 조건부 쓰기에 원본 객체의 ETag를 사용한다.
+  const blob = await get(path, {
+    access: "private",
+    useCache: false,
+    headers: { "Accept-Encoding": "identity" },
+  });
   if (!blob) return null;
   return {
     value: await new Response(blob.stream).json(),
