@@ -11,7 +11,7 @@ const FAILURE_CODES = new Set(['DEADLINE_EXCEEDED', 'ATTEMPTS_EXHAUSTED', 'SOURC
   'CANDIDATE_SNAPSHOT_CHANGED', 'MODEL_UNAVAILABLE', 'WORKER_TIMEOUT', 'MIMIC_FAILED']);
 const RESULT_KEYS = new Set(['id', 'post_id', 'status', 'matches', 'model_version', 'coverage', 'grade', 'error']);
 const MATCH_KEYS = new Set(['source_item_key', 'post_item_id', 'category', 'garment_id', 'grade', 'reason']);
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+const CATEGORIES = categorySet();
 // Display grades only (2026-10-10 decision: 높음·보통·낮음). Scores stay internal; thresholds live in
 // SQL g10_mimic_grade (high >= 0.75, medium >= 0.5, else low; overall = mean over linked items).
 const GRADES = new Set(['high', 'medium', 'low']);

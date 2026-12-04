@@ -97,7 +97,7 @@ do $$ begin
  update public.garments set attributes=attributes||'{"subcategory":"long_dress","fit":"slim","off_shoulder":true,"material":"linen"}'
   where id='7c600000-0000-4000-8000-000000000002';
  update public.garments set category='accessory',attributes='{"subcategory":"scarf"}' where id='7c600000-0000-4000-8000-000000000001';
- update public.garments set attributes='{"subcategory":"muffler"}' where id='7c600000-0000-4000-8000-000000000001';
+ update public.garments set attributes='{"subcategory":"jewelry"}' where id='7c600000-0000-4000-8000-000000000001';
  begin update public.garments set category='top',attributes='{"subcategory":"mini_dress"}' where id='7c600000-0000-4000-8000-000000000001';
   raise exception 'FAIL dress subcategory on top'; exception when invalid_parameter_value then if sqlerrm<>'invalid_garment_subcategory' then raise; end if; end;
  begin update public.garments set attributes=attributes||'{"sleeve":"sideways"}' where id='7c600000-0000-4000-8000-000000000002';

@@ -61,6 +61,16 @@ function stub(calls, { dispatch = dispatchRow, inspect, job = {} } = {}) {
 const noNetwork = async url => assert.fail(`network ${url}`);
 const rpcArgs = (calls, name) => JSON.parse(calls.find(call => call.url.endsWith(`/rpc/${name}`)).options.body);
 
+test('AI의 모자 판정은 세부 종류를 비운 모자 초안으로 저장한다', async () => {
+  const calls = [];
+  const value = payload({ items: [item({ category: 'accessory', subcategory: 'hat', category_candidates: [] })] });
+  const result = await invoke({ value, request: stub(calls) });
+  assert.equal(result.statusCode, 200);
+  const { attributes } = rpcArgs(calls, 'apply_analysis_ai_result').p_items[0];
+  assert.equal(attributes.category, 'hat');
+  assert.equal(attributes.subcategory, null);
+});
+
 test('AI v1 callback: valid signed result is mapped server-side and applied through the service-only RPC', async () => {
   const calls = []; const result = await invoke({ request: stub(calls) });
   assert.equal(result.statusCode, 200); assert.deepEqual(result.body, { job_id: aiJobId, applied: true });

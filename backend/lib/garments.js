@@ -6,7 +6,7 @@ import { ALL_SUBCATEGORIES, WARMTH_LEVELS, categorySet, subcategoryAllowed } fro
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIMESTAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+const CATEGORIES = categorySet();
 const QUERY_KEYS = new Set(['cursor', 'limit', 'category', 'subcategory']);
 const PATCH_KEYS = new Set(['expected_version', 'attributes']);
 const ATTRIBUTE_KEYS = new Set(['category', 'subcategory', 'note', 'name', 'warmth']);

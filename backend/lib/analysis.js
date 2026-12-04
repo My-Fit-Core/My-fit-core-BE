@@ -4,7 +4,7 @@ import { readGarmentsByIds } from './garments.js';
 import { authenticatedUser } from './profile.js';
 import { dispatchAnalysisJob, expireStaleDispatch } from './analysis-dispatch.js';
 import { projectUrl, signedStorageUrl } from './supabase-user.js';
-import { ALL_SUBCATEGORIES, WARMTH_LEVELS, categorySet, subcategoryAllowed } from './taxonomy.js';
+import { ALL_SUBCATEGORIES, WARMTH_LEVELS, categorySet, productPrediction, subcategoryAllowed } from './taxonomy.js';
 import { OVERLAP_ERROR, overlapRegionsDto } from './analysis-overlaps.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,7 +14,7 @@ const RETRYABLE_ANALYSIS_ERRORS = new Set([
   'WORKER_TIMEOUT', 'MODEL_UNAVAILABLE', 'STORAGE_UNAVAILABLE', 'INTERNAL_ERROR', 'CALLBACK_TIMEOUT'
 ]);
 const DRAFT_STATUSES = new Set(['predicted', 'edited', 'confirmed', 'rejected']);
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+const CATEGORIES = categorySet();
 const PATCH_KEYS = new Set(['expected_version', 'attributes']);
 const ATTRIBUTE_KEYS = new Set(['category', 'subcategory', 'note', 'name', 'warmth']);
 const CONFIRM_KEYS = new Set(['draft_ids', 'draft_versions']);
@@ -66,13 +66,13 @@ async function readJob(client, userId, jobId, requestId) {
   return job ? { data: job } : { error: failure(500, 'INTERNAL_ERROR', requestId) };
 }
 function safeAttributes(value, requireNote) {
-  // category null = AI label outside the seven; the user must pick one before confirming.
+  // category null = AI label outside the product categories; the user must pick one before confirming.
   if (!value || typeof value !== 'object' || Array.isArray(value) || (value.category !== null && !CATEGORIES.has(value.category)) ||
       (value.subcategory !== null && (typeof value.subcategory !== 'string' || codePoints(value.subcategory) > 80)) ||
       (requireNote && value.note !== null && (typeof value.note !== 'string' || codePoints(value.note) > 1000))) return null;
   return requireNote ? { category: value.category, subcategory: value.subcategory, name: value.name ?? null, note: value.note,
       warmth: WARMTH_LEVELS.includes(value.warmth) ? value.warmth : null }
-    : { category: value.category, subcategory: value.subcategory };
+    : productPrediction(value.category, value.subcategory);
 }
 function draftDto(row) {
   const predicted = safeAttributes(row?.predicted_attributes, false);
