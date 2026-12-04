@@ -1,5 +1,7 @@
 # MAFICO(MyFit:Core) · 마피코
 
+12월 4일 개발 검토본은 [로그인·의류 분류·SNS 변경 자료](spec/frontend-handoff.md)에서 확인한다.
+
 [팀 명세](spec/README.md) · [기능별 API](spec/API.md) · [도면 19개](spec/diagrams/README.md) · [데모 열기](https://mafico-demo.vercel.app/)
 
 [![옷 등록, 분석 작업 조회, 검수와 저장으로 이어지는 팀 데모의 기능 지도](spec/assets/demo-feature-map.png)](https://mafico-demo.vercel.app/)

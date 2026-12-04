@@ -1,5 +1,7 @@
 # MAFICO Backend API Docs
 
+프론트 검토용 Swagger UI는 팀 OpenAPI를 읽는다. 세 PR의 예시와 배포 전 확인 사항은 [프론트 인계표](../../../spec/frontend-handoff.md)를 참조한다.
+
 Swagger UI에서 기능을 선택하면 요청과 응답을 확인할 수 있습니다. 작업할 계약을 먼저 선택하세요.
 
 | 목적 | 로컬 주소 | 명세 파일 |
