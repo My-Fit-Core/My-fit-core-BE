@@ -10,5 +10,5 @@
 <path d="M437 73l66 39-66 39-66-39z" fill="#f6efdf" stroke="#986b14"/><text x="437" y="117">검수 가능?</text>
 <text x="545" y="101" class="small">결과 있음</text><rect x="594" y="89" width="152" height="46" rx="6" fill="#e5ecfa" stroke="#3a6fd0"/><text x="670" y="118">화면 · 사용자 검수</text>
 <text x="484" y="177" class="small">대기 상한</text><rect x="358" y="193" width="158" height="46" rx="6" fill="#e5ecfa" stroke="#3a6fd0"/><text x="437" y="222">화면 · 재조회 안내</text>
-<path d="M606 193h145l-16 46H590z" fill="#e2f0ef" stroke="#1f8a85"/><text x="670" y="222">확정한 옷 저장</text>
-<text x="25" y="278" class="small" style="text-anchor:start">범례　캡슐 = 시작　·　사각형 = 행동 또는 화면　·　마름모 = 판단　·　평행사변형 = 데이터</text></svg>
+<path d="M606 193h145l-16 46H590z" fill="#e2f0ef" stroke="#1f8a85"/><text x="670" y="222">비니 확정·저장</text>
+<text x="25" y="278" class="small" style="text-anchor:start">범례　캡슐 = 시작　·　사각형 = 행동 또는 화면　·　마름모 = 판단　·　평행사변형 = 데이터</text><text x="400" y="280" class="small">이름 생략 → hat / beanie 검수 → 확정 → 모자 필터로 조회</text></svg>

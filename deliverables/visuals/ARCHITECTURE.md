@@ -1,5 +1,7 @@
 # 마피코 시스템 아키텍처
 
+12월 4일 개발 검토본은 [로그인·의류 분류·SNS 변경 자료](../../spec/diagrams/README.md)에서 확인한다.
+
 2026-10-02 저장소 확인 기준. 모바일 웹 우선 방향은 사용자 채팅에서 정했으며 네이티브 앱·PWA 출시는 확정하지 않았다. 이 문서는 코드와 계약의 연결을 설명하는 검토본이며 배포 완료 그림이 아니다.
 
 현재 G1~G8의 OpenAPI operation 49/50은 `implemented-local`이다. 탈퇴 요청은 `planned`이며 실제 AI 워커, hosted Supabase Auth·Storage·RPC 및 날씨 공급자 연동은 미검증이다. 로컬 테스트는 Auth/Storage 스텁과 embedded PostgreSQL을 포함한다. 22개 테이블의 원래 MVP 범위에 G8 snapshot 2개가 추가되어 현재 migration에는 public 테이블 24개가 있다.
