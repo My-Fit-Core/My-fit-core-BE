@@ -15,6 +15,7 @@ if (!browserKey) {
 let busy = false,
   versions = [], labels = {}, inventory = {};
 let canTest = false;
+let pollWhileActive = 5000;
 const photos = [];
 const materials = {denim:"데님",knit:"니트",cotton_jersey:"면·저지",leather:"가죽",suede:"스웨이드",fur:"퍼·무스탕",wool_tweed:"울·트위드",linen:"린넨",chiffon_satin:"시폰·새틴",nylon_padding:"나일론·패딩",other:"기타"};
 let pending = null;
@@ -446,6 +447,7 @@ async function listJobs() {
 async function sync(historyToo = false) {
   try {
     const state = await api("status");
+    pollWhileActive = state.backend === "local" ? 500 : 5000;
     canTest = state.canTest === true;
     el("worker").dataset.online = String(state.online === true);
     el("worker").textContent = state.online
@@ -523,7 +525,7 @@ el("trial").onsubmit = async (event) => {
     el("help").textContent =
       "접수했습니다. 분석 결과에서 진행 상태를 확인하세요.";
     activeJobs=true;
-    schedulePoll(5000);
+    schedulePoll(pollWhileActive);
     await listJobs();
     el("results").scrollIntoView({block:"start"});
   } catch (e) {
@@ -563,7 +565,7 @@ function schedulePoll(delay) {
 }
 async function poll() {
   if (!document.hidden) await refresh();
-  schedulePoll(activeJobs ? 5000 : 30000);
+  schedulePoll(activeJobs ? pollWhileActive : 30000);
 }
 poll();
 

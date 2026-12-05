@@ -20,6 +20,7 @@ def assemble(out):
             raise ValueError(f"데모의 {path}에 모델 API 의존성을 먼저 통합하세요.")
         shutil.copy2(LAB / path, target)
     shutil.copy2(LAB / "api/lab.mjs", out / "api/lab.mjs")
+    shutil.copytree(LAB / "shared", out / "shared", dirs_exist_ok=True)
     for source, route in [(LAB / "public", "model-lab"), (LAB / "review-sites/web-closet", "web-closet"),
                           (REPO / "backend/demo/frontend-preview/public", "preview")]:
         shutil.copytree(source, out / route, dirs_exist_ok=True)
