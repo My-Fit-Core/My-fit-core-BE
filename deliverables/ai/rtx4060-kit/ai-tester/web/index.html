@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>의류 실험실 · MAFICO</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/main.js"></script>
+  </head>
+  <body>
+    <header>
+      <b>MAFICO</b><strong>의류 실험실</strong><span id="mode"></span
+      ><select id="theme" aria-label="화면 테마">
+        <option value="auto">시스템 테마</option>
+        <option value="light">밝게</option>
+        <option value="dark">어둡게</option>
+      </select>
+    </header>
+    <main>
+      <nav>
+        <button id="homeBtn">실험 선택</button
+        ><button id="histBtn">내 기록</button>
+      </nav>
+      <p id="msg" role="status" aria-live="polite"></p>
+      <section id="home">
+        <h1>어떤 실험을 할까요?</h1>
+        <p>조합을 선택하고 옷 사진으로 결과를 확인하세요.</p>
+        <div id="cards"></div>
+      </section>
+      <section id="input" hidden>
+        <h1 id="experimentName"></h1>
+        <div class="panel">
+          <h2>사진 선택</h2>
+          <div class="tools">
+            <button id="shoot">카메라 열기</button
+            ><label class="button"
+              >앨범에서 선택<input
+                type="file"
+                accept="image/*"
+                multiple
+                id="files" /></label
+            ><label id="nativeCamera" class="button" hidden
+              >기기 카메라 사용<input
+                id="capture"
+                type="file"
+                accept="image/*"
+                capture="environment" /></label
+            ><button id="cancelUpload" hidden>업로드 취소</button
+            ><button id="sample">예제로 시작</button>
+          </div>
+          <video id="video" hidden autoplay muted playsinline></video
+          ><button id="snap" hidden>촬영</button
+          ><button id="stopCam" hidden>카메라 닫기</button>
+          <p>JPEG · PNG · WebP / 최대 10장</p>
+          <div id="photos"></div>
+          <img id="inputPhoto" alt="선택한 사진" hidden />
+        </div>
+        <div class="panel" id="cropPanel" hidden>
+          <h2>대상 박스</h2>
+          <p>사진마다 옷의 두 모서리를 드래그하세요.</p>
+          <canvas id="boxCanvas"></canvas>
+        </div>
+        <details class="panel" id="experimentSettings">
+          <summary>실험 설정</summary>
+          <label
+            >검출 임계값
+            <input
+              id="threshold"
+              type="number"
+              value="0.50"
+              min="0"
+              max="1"
+              step=".05" /></label
+          ><label><input id="parts" type="checkbox" /> 옷의 부위도 표시</label
+          ><label>후보 목록 불러오기
+            <select id="candidateSet"><option value="">목록 선택</option></select>
+          </label><label
+            >속성 후보 문구 (JSON)<textarea id="groups" rows="5"></textarea>
+          </label>
+        </details>
+        <button id="run" class="primary">실험 실행</button>
+      </section>
+      <section id="history" hidden>
+        <h1>내 실험 기록</h1>
+        <div id="records"></div>
+        <h2>팀 공유 기록</h2>
+        <div id="shared"></div>
+      </section>
+      <section id="job" hidden>
+        <h1 id="jobName"></h1>
+        <p id="jobState" role="status"></p>
+        <div id="jobTools" class="tools"></div>
+        <div id="results"></div>
+        <div id="review" hidden>
+          <div class="layout">
+            <article class="panel">
+              <div class="row">
+                <h2>의류 사진</h2>
+                <select id="assetSelect" aria-label="사진 선택"></select>
+              </div>
+              <div class="viewport"><canvas id="editor"></canvas></div>
+              <div class="tools" id="palette"></div>
+              <div class="tools">
+                <label
+                  >브러시
+                  <input
+                    id="radius"
+                    type="range"
+                    min="1"
+                    max="60"
+                    value="10" /></label
+                ><label
+                  >확대
+                  <input
+                    id="zoom"
+                    type="range"
+                    min="1"
+                    max="4"
+                    step=".25"
+                    value="1"
+                /></label>
+              </div>
+              <div class="tools">
+                <button id="undo">실행 취소</button
+                ><button id="redo">다시 실행</button
+                ><button id="segment">SAM 재분할</button
+                ><button id="applyCandidate" hidden>새 마스크 적용</button
+                ><button id="rejectCandidate" hidden>새 마스크 버리기</button
+                ><button id="saveBox" hidden>박스 저장</button
+                ><button id="saveMask" class="primary">마스크 저장</button>
+              </div>
+            </article>
+            <aside>
+              <div class="panel">
+                <h2>검출 의류</h2>
+                <div id="items"></div>
+                <button id="addItem">그린 박스로 의류 추가</button>
+              </div>
+              <div class="panel" id="inspector">
+                <h2>선택 의류 검수</h2>
+                <p id="originalLabel"></p>
+                <label
+                  >저장 분류
+                  <select id="category">
+                    <option value="">선택하세요</option>
+                    <option>아우터</option>
+                    <option>상의</option>
+                    <option>하의</option>
+                    <option>원피스</option>
+                    <option>신발</option>
+                    <option>가방</option>
+                    <option>액세서리</option>
+                  </select></label
+                ><label
+                  ><input type="checkbox" id="excluded" /> 결과에서 제외</label
+                ><label
+                  >누끼 평가
+                  <select id="quality">
+                    <option>미검수</option>
+                    <option>사용 가능</option>
+                    <option>옷 조각이 남음</option>
+                    <option>옷 일부가 잘림</option>
+                    <option>두 오류 모두</option>
+                  </select></label
+                ><button id="nextItem">다음 의류</button>
+                <div id="tags"></div>
+                <div id="evaluation"></div>
+                <button id="similar" hidden>유사 의류 찾기</button>
+                <div id="hits"></div>
+                <div class="preview">
+                  <img id="cutout" alt="현재 누끼 미리보기" />
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+:host {display:inline-block;vertical-align:middle;color:#304c70;font:600 14px/1.5 system-ui,sans-serif}
+details {position:relative}
+summary {cursor:pointer;white-space:nowrap;background:#edf1f6;padding:7px 10px;border-radius:8px}
+nav {position:absolute;right:0;top:calc(100% + 4px);z-index:12;min-width:140px;padding:5px;border:1px solid #dce0e6;border-radius:9px;background:white}
+a {display:block;padding:8px;color:inherit;text-decoration:none;text-align:left}
+a:hover,a:focus-visible {background:#edf1f6}

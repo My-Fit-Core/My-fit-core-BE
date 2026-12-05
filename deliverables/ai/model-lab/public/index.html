@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>의류 모델 비교 · MAFICO</title><link rel="stylesheet" href="/lab.css"><script type="module" src="/lab.js"></script><script type="module" src="./trial-menu.js"></script></head>
+<body><header><div class="bar"><b>MAFICO</b><span>AI 팀 시험실</span><mafico-trial-menu current="model"></mafico-trial-menu><button class="minor" id="show-tour">사용법</button></div></header>
+<main><h1>의류 모델 비교</h1><p class="intro">같은 사진에서 단독 모델과 조합의 결과를 비교하세요.</p>
+<section class="status" aria-label="시험 서버 상태"><div><small>RTX 4060</small><strong id="worker" role="status" data-online="false">연결 확인 중</strong></div><div><small>대상 커밋</small><code id="target">조회 중</code></div><div><small>모델 상태</small><strong id="update">대기</strong></div></section>
+<details class="card" id="install"><summary>4060 설치와 소스 코드</summary>
+<p>이미 설치한 4060에서 로컬 시험실을 시작하려면 <a target="_blank" rel="noopener" href="https://github.com/My-Fit-Core/My-fit-core-BE/blob/feat/rtx4060-team-kit/deliverables/ai/model-lab/local/README.md">로컬 전환 안내</a>를 여세요.</p><ol><li>Windows PC에 <a target="_blank" rel="noopener" href="https://www.nvidia.com/en-us/drivers/">NVIDIA 드라이버</a>, <a target="_blank" rel="noopener" href="https://www.python.org/downloads/release/python-3119/">Python 3.11 64비트와 py 실행기</a>, <a target="_blank" rel="noopener" href="https://git-scm.com/downloads/win">Git</a>을 설치하세요.</li>
+<li><a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/My-Fit-Core/My-fit-core-BE/feat/rtx4060-team-kit/deliverables/ai/MAFICO-RTX4060-Team-Kit.zip">4060 설치 ZIP 받기</a>를 눌러 압축을 푸세요. PC 담당자가 받은 <code>4060-connection.json</code>을 <code>01-install.cmd</code> 옆에 두세요. 전용 ZIP에는 연결 파일이 들어 있습니다.</li>
+<li><code>01-install.cmd</code>를 실행하고 옷 한 벌이 보이는 사진을 고르세요. 모델 다운로드와 기준 사진 검사를 기다리세요.</li>
+<li><code>03-start-vercel.cmd</code>를 실행하고 창을 열어 두세요. 이 페이지에서 ‘연결됨’과 사용할 모델을 확인하세요. PC가 HTTPS로 작업을 가져옵니다.</li></ol>
+<p><a target="_blank" rel="noopener" href="https://github.com/My-Fit-Core/My-fit-core-BE/pull/30">설치 PR</a> · <a target="_blank" rel="noopener" href="https://github.com/My-Fit-Core/My-fit-core-BE/tree/feat/rtx4060-team-kit/deliverables/ai/rtx4060-kit">4060 코드</a> · <a target="_blank" rel="noopener" href="https://github.com/My-Fit-Core/My-fit-core-BE/tree/feat/rtx4060-team-kit/deliverables/ai/model-lab">Vercel 화면과 API 코드</a> · <a target="_blank" rel="noopener" href="https://github.com/My-Fit-Core/My-fit-core-ai/tree/develop">AI 팀 코드</a></p></details>
+<form id="trial"><section class="card"><h2>시험할 모델</h2>
+<div id="profile-list" class="profile-list">
+<label><input type="checkbox" name="profile" value="A" checked><b>A · FashionCLIP</b><small>속성과 추구미를 판정합니다.</small></label>
+<label><input type="checkbox" name="profile" value="B" checked><b>B · Marqo-FashionSigLIP</b><small>같은 문장으로 속성과 추구미를 판정합니다. 추구미 보정은 끕니다.</small></label>
+<label><input type="checkbox" name="profile" value="AB" checked><b>A+B · 역할 분담</b><small>SigLIP은 속성을, FashionCLIP은 추구미를 판정합니다.</small></label></div>
+<label for="model">실행할 AI 코드 버전</label><select id="model"><option value="">4060 등록 대기</option></select>
+<label class="tick"><input type="checkbox" id="parallel"> 병렬 실행 · 4060 한 대에서 최대 두 작업 동시 실행</label>
+<small>처리 시간을 비교할 때는 순차 실행을 사용하세요. 병렬 실행은 GPU 메모리를 공유합니다.</small>
+<details><summary>PR 커밋끼리 비교</summary><label class="tick"><input id="legacy" type="checkbox"> 각 커밋의 기본 모델 사용</label><label for="compare">두 번째 커밋 (선택)</label><select id="compare"></select></details></section>
+<section class="card"><div class="row"><h2>분석할 사진</h2><span id="photo-count">0장</span></div>
+<label class="drop"><input id="photo" type="file" multiple accept="image/jpeg,image/png,image/webp"><strong>＋ 사진 추가</strong><small>여기에 사진을 끌어다 놓거나 클릭하세요. JPG · PNG · WebP</small></label>
+<small id="photo-feedback" role="status"></small><div id="photos"></div><div class="controls"><label for="memo">시험 메모 <small>선택</small></label><input id="memo" maxlength="100" placeholder="예: 울과 린넨을 구분하는지 확인"><button id="run" disabled>분석 실행</button><button type="button" id="cancel-pending" class="minor" hidden>남은 접수 취소</button><p id="help" role="status"></p></div></section></form>
+<section class="card" id="results">
+<div class="row results-heading"><h2>사진별 기록</h2><button type="button" class="minor" id="refresh">새로고침</button></div>
+<label for="batch">시험 묶음</label><select id="batch"><option value="">최근 기록 전체</option></select>
+<p class="hint">한 행은 사진 한 장의 결과입니다. 체감 시간은 분석 실행부터 각 행에 첫 의상 이미지가 표시될 때까지입니다. 작업 대기는 서버 접수부터 4060의 첫 작업 수신 요청까지입니다. 새 시험부터 기록합니다. 대시(—)는 측정값이 없다는 뜻입니다. 모델 이름을 누르면 의상과 예측값을 볼 수 있습니다.</p>
+<p id="history-empty" role="status">시험 기록을 확인하고 있습니다.</p>
+<div id="history-scroll" class="table-scroll history-scroll" role="region" aria-label="사진별 모델 비교" tabindex="0" hidden>
+<table class="history-table"><thead><tr><th>사진</th><th>모델 · 상태</th><th>체감 시간</th><th>작업 대기</th><th>GPU 서버 처리</th><th>CPU 서버 처리</th><th>검출</th><th>사진 분석</th><th>모델 로딩</th><th>실행 방식</th></tr></thead><tbody id="history"></tbody></table></div>
+<div id="detail-pane" hidden><h3>선택한 결과</h3><p id="selected-name"></p><p id="result-status" role="status"></p><div id="result-body"></div><details id="job-info"><summary>실행 정보</summary><p id="job-meta"></p><p>사진 접수 왕복 <b id="timing-submit">—</b> · 결과 조회 왕복 <b id="timing-result">—</b></p><p>왕복 시간에는 브라우저와 시험 서버 간 통신 및 서버 처리가 들어갑니다. 한 번에 접수한 모델들은 사진 접수 시간을 공유합니다.</p></details></div>
+<details id="aggregate" hidden><summary>시험 묶음 통계</summary><p id="sample-count"></p>
+<table><thead><tr><th scope="col">측정 항목</th><th scope="col" id="col-a">A</th><th scope="col" id="col-b">B</th><th scope="col" id="col-ab">A+B</th></tr></thead><tbody id="metrics"></tbody></table>
+<details><summary>측정 기준</summary><p>모델 로딩 시간은 이 사진에 사용한 검출·태깅 모델을 처음 불러오는 시간입니다. 사진 분석 시간은 이 로딩을 제외하고 사진 준비, 검출, 속성 판정, 누끼 처리를 마칠 때까지입니다. 보조 누끼 도구의 초기화도 사진 분석에 포함합니다. 작업마다 프로세스를 실행하는 구조에서는 그 시작과 종료 시간도 사진당 처리 시간에 들어갑니다. 대기와 네트워크 전송은 제외합니다. 표에는 완료한 사진의 중앙값을 표시합니다. 여러 구성을 시험하면 선택한 구성 모두 완료한 사진으로 시간을 비교합니다.</p><p>소재 Macro-F1은 정답 소재별 F1의 평균입니다. 옷 한 벌 사진에 라벨이나 상품 설명으로 확인한 소재를 입력하세요. 정답이 있는 사진만 채점합니다. 미판정·검출 실패는 해당 정답을 놓친 것으로 셉니다. 판정률도 함께 확인하세요.</p></details></details>
+<details id="layers"><summary>화면 시간의 구성 · 기존 구조와 상주 구조</summary>
+<p>팀이 제공한 기준 사진의 측정값입니다. ①~③은 아래 단계가 위 단계의 작업을 포함합니다. 세 값을 더하면 시간이 중복됩니다.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="화면 시간의 구성"><table><thead><tr><th>단계</th><th>포함하는 작업</th><th>기존 구조</th><th>상주 구조</th><th>선택한 시험</th></tr></thead><tbody>
+<tr><th>① 모델 계산</th><td>검출과 FashionCLIP·SigLIP 계산</td><td>39 ms</td><td>39 ms</td><td>미측정</td></tr>
+<tr><th>② AI 처리 전체</th><td>①과 누끼 저장·색 추출·이미지 읽기 및 자르기</td><td>95 ms</td><td>95 ms</td><td>미측정</td></tr>
+<tr><th>③ 시험 서버 처리</th><td>②와 입력·마스크 변환</td><td>139 ms</td><td>139 ms</td><td>미측정</td></tr>
+<tr><th>④ 첫 실행 준비</th><td>라이브러리 로딩과 CUDA 준비</td><td>매번 +4.5초</td><td>시작할 때 한 번</td><td>미측정</td></tr>
+<tr><th>⑤ 모델 불러오기</th><td>가중치를 읽고 GPU에 올리기</td><td>매번 +6~11초</td><td>시작할 때 한 번</td><td><span id="layer-load">—</span></td></tr>
+<tr><th>⑥ 프로세스 시작·종료</th><td>Python·torch 실행 환경</td><td>매번 +3.7초</td><td>사진마다 추가 실행 없음</td><td>미측정</td></tr>
+<tr><th>웹에 표시한 서버 처리 시간</th><td>워커가 보고한 처리 시간</td><td>14.4~19.3초</td><td>0.45~0.49초</td><td><span id="layer-worker">—</span></td></tr>
+<tr><th>⑦ 작업 대기</th><td>워커의 작업 조회 주기와 앞선 작업</td><td colspan="2">기준 실험에서 0~18초 + 앞선 작업 시간</td><td><span id="layer-queue">—</span></td></tr>
+<tr><th>⑧ 전송</th><td>브라우저 ↔ Vercel ↔ 4060</td><td>미측정</td><td>미측정</td><td>구간별 미측정</td></tr>
+</tbody></table></div>
+<p>새 시험의 체감 시간에는 사진 준비, 접수, 작업 대기, 서버 처리, 결과 조회와 브라우저 표시가 포함됩니다. 결과가 나오기 전에 페이지를 닫거나 새로고침하면 체감 시간은 미측정으로 남습니다. 작업 대기는 서버에 보존됩니다.</p></details>
+<details id="bench"><summary>모델 단계별 GPU · CPU 기준 시간</summary>
+<p>팀 제공 벤치마크입니다. 사진 1번을 한 장씩 처리했습니다. 모델을 미리 로딩한 뒤 20회 측정한 중앙값입니다.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="모델 단계별 기준 시간"><table><thead><tr><th>모델 단계</th><th>GPU · RTX 4060</th><th>CPU · 같은 PC</th><th>실행 단위</th></tr></thead><tbody>
+<tr><th>YOLOv8s-seg 검출</th><td>13 ms</td><td>119 ms</td><td>사진마다</td></tr>
+<tr><th>FashionCLIP 이미지</th><td>14 ms</td><td>60 ms</td><td>옷마다</td></tr>
+<tr><th>Marqo-FashionSigLIP 이미지</th><td>11 ms</td><td>123 ms</td><td>옷마다</td></tr>
+<tr><th>FashionCLIP 판정 문장 32개</th><td>11 ms</td><td>79 ms</td><td>프로세스당 한 번</td></tr>
+<tr><th>Marqo-FashionSigLIP 판정 문장 32개</th><td>51 ms</td><td>1,090 ms</td><td>프로세스당 한 번</td></tr>
+<tr><th>YOLOS 액세서리 검출</th><td>70 ms</td><td>362 ms</td><td>조건부 · CPU에서 실행</td></tr>
+</tbody></table></div></details></section></main><div id="shade" hidden></div><aside id="guide" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden><small id="guide-step"></small><h2 id="guide-title"></h2><p id="guide-text"></p><div><button class="minor" id="skip">닫기</button><button class="minor" id="back">이전</button><button id="next">다음</button></div></aside></body></html>
