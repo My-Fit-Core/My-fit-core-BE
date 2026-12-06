@@ -24,11 +24,14 @@ function resetRemote(){
   remoteRequest=null;
   generatedPhoto=null;
   el('aiConsent').checked=false;
+  el('outlineConsent').checked=false;
   el('generated').hidden=true;
   el('aiAfter').removeAttribute('src');
   remoteControls();
 }
 function remoteControls(){
+  el('outlineTools').hidden=!preview?.point || Boolean(preview?.applied);
+  el('findOutline').disabled=!el('outlineConsent').checked || Boolean(remoteRequest) || Boolean(job);
   el('aiStudio').hidden=!selectedPhoto();
   for(const id of ['analyze','portrait']) el(id).disabled=!el('aiConsent').checked || Boolean(remoteRequest);
 }
@@ -171,7 +174,7 @@ el('start').onclick=async()=>{
 };
 let processor;
 function finish(){
-  job=null;cancelExtraction=null;el('extract').disabled=false;
+  job=null;cancelExtraction=null;el('extract').disabled=false;remoteControls();
 }
 el('extract').onclick=()=>{
   if(!preview||job)return;
@@ -195,7 +198,10 @@ el('extract').onclick=()=>{
     el('pieces').replaceChildren(...choices.map((v,i)=>new Option(v.label,String(i))));
     el('result').src=choices[0].src;el('review').hidden=false;
     el('localFinding').textContent=choices[0].label+' · 대표 색 '+choices[0].color;
-    resetRemote();el('pieces').focus();status('대상을 고른 뒤 적용하거나 AI 속성 제안을 확인하세요.');
+    resetRemote();el('pieces').focus();
+    status(data.pointMatched===false
+      ? '누른 위치에서 의류를 찾지 못했습니다. 원본에서 옷을 다시 누르거나 목록에서 대상을 고르세요.'
+      : '대상을 고른 뒤 적용하거나 AI 속성 제안을 확인하세요.');
   };
   processor.postMessage({id:request,src:preview.src,point:preview.point});
 };
@@ -213,7 +219,7 @@ el('photo').onclick=el('compareOriginal').onclick=async e=>{
 };
 el('pieces').onchange=()=>{
   const piece=choices[el('pieces').value];
-  el('result').src=piece.src;el('localFinding').textContent=piece.label+' · 대표 색 '+piece.color;resetRemote();
+  el('result').src=piece.src;el('localFinding').textContent=piece.color ? piece.label+' · 대표 색 '+piece.color : piece.label;resetRemote();
 };
 el('dismiss').onclick=()=>{clearResults();resetRemote();status('기존 대표 사진을 유지합니다.');};
 el('use').onclick=async()=>{
@@ -225,22 +231,56 @@ el('use').onclick=async()=>{
 };
 el('revert').onclick=async()=>{await updateDraft({applied:null});show(preview);};
 el('aiConsent').onchange=()=>{if(!el('aiConsent').checked)resetRemote();else remoteControls();};
+el('outlineConsent').onchange=()=>{if(!el('outlineConsent').checked)resetRemote();else remoteControls();};
+async function renderOutline(source,{outer,holes}){
+  const image=new Image();image.src=source;await image.decode();
+  const canvas=document.createElement('canvas');
+  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const sx=(canvas.width-1)/1000,sy=(canvas.height-1)/1000;
+  function fillPolygons(polygons){
+    for(const poly of polygons){
+      ctx.beginPath();ctx.moveTo(poly[0][0]*sx,poly[0][1]*sy);
+      for(const [x,y] of poly.slice(1))ctx.lineTo(x*sx,y*sy);
+      ctx.closePath();ctx.fill();
+    }
+  }
+  fillPolygons(outer);ctx.globalCompositeOperation='destination-out';fillPolygons(holes);
+  ctx.globalCompositeOperation='source-in';ctx.drawImage(image,0,0);
+  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  if(!rgba.some((value,index)=>index%4===3 && value>=128))throw Error('보이는 의류 영역이 없습니다. 원본에서 옷을 다시 고르세요.');
+  return canvas.toDataURL('image/webp',.9);
+}
 async function requestGemini(task){
-  const target=selectedPhoto(), id=preview?.id;
-  if(!target || !el('aiConsent').checked || remoteRequest)return;
+  const isOutline=task==='outline';
+  const target=isOutline ? preview?.src : selectedPhoto(), id=preview?.id;
+  const consent=el(isOutline?'outlineConsent':'aiConsent');
+  if(!target || !consent.checked || remoteRequest || (isOutline && (!preview?.point || preview.applied || job)))return;
   const controller=new AbortController();
   remoteRequest=controller;remoteControls();el('generated').hidden=true;generatedPhoto=null;
-  const current=()=>!controller.signal.aborted && preview?.id===id && selectedPhoto()===target && view==='pick';
-  status(task==='attributes'?'선택한 옷의 속성을 분석합니다.':'선택한 한 벌의 단독컷을 만듭니다.');
+  const current=()=>!controller.signal.aborted && preview?.id===id && (isOutline ? preview.src : selectedPhoto())===target && view==='pick';
+  const notices={outline:'원본에서 누른 옷의 윤곽을 찾습니다.',attributes:'선택한 옷의 속성을 분석합니다.',portrait:'선택한 한 벌의 단독컷을 만듭니다.'};
+  status(notices[task]);
   try{
     const response=await fetch('http://127.0.0.1:4179/'+task,{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:target,productName:preview.name}),
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:target,productName:preview.name,...(isOutline ? {point:preview.point} : {})}),
       signal:controller.signal
     });
     const result=await response.json();
     if(!current())return;
     if(!response.ok)throw Error(result.error || 'AI 요청을 완료하지 못했습니다.');
-    if(task==='attributes'){
+    if(isOutline){
+      const src=await renderOutline(target,result);
+      if(!current())return;
+      const label='Gemini · 누른 옷의 윤곽';
+      choices=choices.filter(v=>v.label!==label);
+      choices.push({label,src,category:'',color:null});
+      el('pieces').replaceChildren(...choices.map((v,i)=>new Option(v.label,String(i))));
+      el('pieces').value=String(choices.length-1);el('result').src=src;
+      el('review').hidden=false;el('localFinding').textContent=label;
+      el('aiConsent').checked=false;el('outlineConsent').checked=false;
+      status('원본과 윤곽을 비교하고 맞으면 이 의류 적용을 누르세요.');
+    }else if(task==='attributes'){
       const {attributes,attributeSources}=detailsForTarget();
       for(const key of Object.keys(attributeSources)){
         if(attributeSources[key]==='gemini'){delete attributes[key];delete attributeSources[key];}
@@ -273,6 +313,7 @@ async function requestGemini(task){
   }finally{if(remoteRequest===controller){remoteRequest=null;remoteControls();}}
 }
 el('analyze').onclick=()=>requestGemini('attributes');
+el('findOutline').onclick=()=>requestGemini('outline');
 el('portrait').onclick=()=>requestGemini('portrait');
 el('cancelPortrait').onclick=()=>{resetRemote();status('현재 대표 사진을 유지합니다.');};
 el('applyPortrait').onclick=async()=>{

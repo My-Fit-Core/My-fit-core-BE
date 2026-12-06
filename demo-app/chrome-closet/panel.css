@@ -92,8 +92,10 @@ body { margin: 0; }
 .attribute-options input { text-align:left; border-color:var(--line); }
 .ai-studio { border-top:1px solid var(--line); padding-top:14px; margin-top:16px; }
 .ai-studio p { color:var(--muted); font-size:12px; }
-.closet #consentRow { display:flex; min-height:30px; }
-#aiConsent { width:16px; height:16px; }
+.closet #consentRow,.closet #outlineTools label { display:flex; min-height:30px; }
+#aiConsent,#outlineConsent { width:16px; height:16px; flex-shrink:0; }
+#outlineTools { margin-top:12px; }
+#outlineTools summary { cursor:pointer; padding:6px 0; }
 #generated { margin-top:12px; }
 #items article:has(.saved-details[open]) { grid-column:1/-1; }
 .saved-details > summary { cursor:pointer; padding:8px 0; }

@@ -72,10 +72,11 @@ async function extract(bitmap,logits,point) {
   const validPoint=point && point.x>=0 && point.x<1 && point.y>=0 && point.y<1;
   const start=validPoint ? Math.floor(point.y*height)*width+Math.floor(point.x*width) : -1;
   const clicked=ids[start];
-  if(parts.includes(clicked)) parts.unshift(...parts.splice(parts.indexOf(clicked),1));
+  const pointMatched=parts.includes(clicked);
+  if(pointMatched) parts.unshift(...parts.splice(parts.indexOf(clicked),1));
   const groups=parts.map(id=>({group:[id],label:labels[id],width,height}));
   if(parts.includes(4)&&parts.includes(7)) groups.push({group:[4,7],label:'상의 + 원피스 영역 합치기',width,height});
-  if(parts.includes(clicked)) {
+  if(pointMatched) {
     const {region,size}=componentAt(ids,width,height,start);
     if(size>=area*0.003 && counts[clicked]-size>=area*0.003) {
       groups.unshift({group:[clicked],label:labels[clicked]+' · 선택한 영역',width,height,region});
@@ -122,7 +123,7 @@ async function extract(bitmap,logits,point) {
     const name=labels[group[0]];
     results.push({label,category:combined?'':name,color:'#'+hex,src:new FileReaderSync().readAsDataURL(blob)});
   }
-  return results;
+  return {choices:results,pointMatched:validPoint ? pointMatched : null};
 }
 self.onmessage=async ({data})=>{
   let bitmap,input,output;
@@ -131,8 +132,8 @@ self.onmessage=async ({data})=>{
     bitmap=await createImageBitmap(await (await fetch(data.src)).blob());
     input=modelInput(bitmap);
     output=await session.run({[session.inputNames[0]]:input});
-    const choices=await extract(bitmap,output[session.outputNames[0]],data.point);
-    self.postMessage({id:data.id,choices});
+    const result=await extract(bitmap,output[session.outputNames[0]],data.point);
+    self.postMessage({id:data.id,...result});
   } catch(error){self.postMessage({id:data.id,error:error.message});}
   finally{bitmap?.close();input?.dispose();Object.values(output||{}).forEach(t=>t.dispose());}
 };

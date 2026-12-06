@@ -33,6 +33,11 @@ document.querySelector('.closet').innerHTML = `
             </div>
             <div class="tools"><button id="use" class="primary">이 의류 적용</button><button id="dismiss">취소</button></div>
           </section>
+          <details id="outlineTools" hidden>
+            <summary>겹친 옷 다시 찾기</summary>
+            <label><input type="checkbox" id="outlineConsent">수집한 원본 사진·클릭 위치·옷 이름을 Google Gemini에 전송하는 데 동의</label>
+            <button id="findOutline" disabled>누른 옷의 윤곽 찾기</button>
+          </details>
           <section id="aiStudio" class="ai-studio" hidden>
             <h2>선택한 한 벌</h2>
             <p id="aiNotice">선택한 옷 사진과 입력한 옷 이름을 Google Gemini로 보냅니다. 이름이 상품과 맞는지 확인하세요.</p>
