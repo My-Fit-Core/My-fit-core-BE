@@ -7,6 +7,7 @@ const garmentPalette = {
   마젠타:'#ce3286', 골드:'#c39d42', 실버:'#aeb5bf', 다채색:null
 };
 const garmentFields = {
+  listedMaterial:{label:'상품 페이지 표기 소재',type:'text'},
   closetName:{label:'옷장 선택',type:'text'},
   rating: {label:'내 평가', options:['1','2','3','4','5']},
   seasons: {label:'계절', multi:true, options:'봄 여름 가을 겨울'.split(' ')},

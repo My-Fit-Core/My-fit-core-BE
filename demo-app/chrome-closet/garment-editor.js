@@ -4,7 +4,7 @@ function renderGarmentEditor(host, item, commit) {
   const sources = {...item.attributeSources};
   const groups = [
     ['분류와 착용', ['subtype','garmentType','seasons','occasions','rating','closetName']],
-    ['색상과 원단', ['colorName','materials','patterns']],
+    ['색상과 원단', ['colorName','listedMaterial','materials','patterns']],
     ['형태와 디자인', ['styles','necklines','fit','sleeve','length','features']],
     ['상품과 구매', ['brand','size','price','currency','purchaseDate','purchaseUrl','productCode','note']]
   ];
@@ -25,7 +25,8 @@ function renderGarmentEditor(host, item, commit) {
       function display() {
         const raw = values[key];
         const label = Array.isArray(raw) ? raw.join(', ') : raw;
-        value.textContent = (label || '미입력') + (label && sources[key] === 'gemini' ? ' · AI 추정' : '');
+        const sourceLabel={gemini:' · AI 추정',seller:' · 판매자 표기'}[sources[key]] || '';
+        value.textContent = (label || '미입력') + (label ? sourceLabel : '');
         for (const button of body.querySelectorAll('button')) {
           const selected = Array.isArray(raw) ? raw.includes(button.value) : raw === button.value;
           button.setAttribute('aria-pressed', String(selected));

@@ -19,6 +19,27 @@
     const pathImage = e.composedPath().find(node => node instanceof HTMLImageElement);
     return pathImage || document.elementsFromPoint(e.clientX,e.clientY).find(node => node instanceof HTMLImageElement);
   }
+  function listedMaterial(imageUrl) {
+    // 여러 상품이 한 페이지에 있으면 클릭한 사진과 일치하는 상품 표기만 사용한다.
+    function absolute(value) {
+      try { return new URL(value, location.href).href; } catch { return ''; }
+    }
+    const matches=new Set();
+    function visit(entry) {
+      if (!entry || typeof entry!=='object') return;
+      if (Array.isArray(entry)) {entry.forEach(visit);return;}
+      if (entry['@graph']) visit(entry['@graph']);
+      if (![entry['@type']].flat().includes('Product')) return;
+      const urls=[entry.image].flat().map(im=>typeof im==='string'?im:im?.contentUrl||im?.url);
+      if (!urls.some(u=>typeof u==='string' && absolute(u)===imageUrl)) return;
+      const material=[entry.material].flat().filter(v=>typeof v==='string' && v.trim()).join(', ').trim();
+      if (material && material.length<=160) matches.add(material);
+    }
+    for(const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+      try {visit(JSON.parse(script.textContent));} catch { /* 다음 상품 정보 확인 */ }
+    }
+    return matches.size===1 ? [...matches][0] : null;
+  }
   window.addEventListener('pointermove', e => {
     const image = hit(e);
     frame.style.display = image ? 'block' : 'none';
@@ -51,6 +72,13 @@
     const bounds=image.getBoundingClientRect();
     const crop={left:Math.max(0,bounds.left),top:Math.max(0,bounds.top),right:Math.min(innerWidth,bounds.right),bottom:Math.min(innerHeight,bounds.bottom),width:innerWidth,height:innerHeight};
     const item = {src, imageUrl:image.currentSrc || image.src, name:(image.alt.trim()||document.title||'선택한 옷').slice(0,100), url:location.href};
+    item.point=src.startsWith('data:') ? globalThis.closetImagePoint(image,e) :
+      {x:(e.clientX-crop.left)/(crop.right-crop.left),y:(e.clientY-crop.top)/(crop.bottom-crop.top)};
+    const material=listedMaterial(item.imageUrl);
+    if(material) {
+      item.attributes={listedMaterial:material};
+      item.attributeSources={listedMaterial:'seller'};
+    }
     stop();
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
     await chrome.runtime.sendMessage({type:'selection',item,crop});

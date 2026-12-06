@@ -37,7 +37,25 @@ function modelInput(bitmap) {
   }
   return new ort.Tensor('float32',values,[1,3,size,size]);
 }
-async function extract(bitmap,logits) {
+function componentAt(ids,width,height,start) {
+  const region = new Uint8Array(ids.length);
+  const queue = [start], label = ids[start];
+  region[start] = 1;
+  function visit(next) {
+    if (region[next] || ids[next] !== label) return;
+    region[next] = 1;
+    queue.push(next);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const pos = queue[i], x = pos % width, y = Math.floor(pos / width);
+    if (x > 0) visit(pos - 1);
+    if (x + 1 < width) visit(pos + 1);
+    if (y > 0) visit(pos - width);
+    if (y + 1 < height) visit(pos + width);
+  }
+  return {region,size:queue.length};
+}
+async function extract(bitmap,logits,point) {
   const [,classes,height,width]=logits.dims;
   const area=width*height, ids=new Uint8Array(area), counts={};
   for(let i=0;i<area;i++) {
@@ -48,12 +66,25 @@ async function extract(bitmap,logits) {
   }
   const results=[];
   const parts=Object.keys(labels).map(Number).filter(id=>counts[id]>=area*0.003).sort((a,b)=>counts[b]-counts[a]);
+  const validPoint=point && point.x>=0 && point.x<1 && point.y>=0 && point.y<1;
+  const start=validPoint ? Math.floor(point.y*height)*width+Math.floor(point.x*width) : -1;
+  const clicked=ids[start];
+  if(parts.includes(clicked)) parts.unshift(...parts.splice(parts.indexOf(clicked),1));
   const groups=parts.map(id=>[id]);
   if(parts.includes(4)&&parts.includes(7)) groups.push([4,7]);
+  let selectedRegion=null;
+  if(parts.includes(clicked)) {
+    const {region,size}=componentAt(ids,width,height,start);
+    if(size>=area*0.003 && counts[clicked]-size>=area*0.003) {
+      selectedRegion=region;
+      groups.unshift([clicked]);
+    }
+  }
   for(const group of groups) {
+    const selected=selectedRegion && group===groups[0];
     const mask=canvas(width,height), pixels=mask.createImageData(width,height);
     let left=width,right=0,top=height,bottom=0;
-    for(let i=0;i<area;i++) if(group.includes(ids[i])) {
+    for(let i=0;i<area;i++) if(selected ? selectedRegion[i] : group.includes(ids[i])) {
       pixels.data[i*4+3]=255;
       const x=i%width,y=Math.floor(i/width);
       left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
@@ -76,7 +107,9 @@ async function extract(bitmap,logits) {
     const hex=[color>>6,(color>>3)&7,color&7].map(v=>(v*32+16).toString(16).padStart(2,'0')).join('');
     const blob=await thumb.canvas.convertToBlob({type:'image/webp',quality:.9});
     const combined=group.length>1;
-    results.push({label:combined?'상의 + 원피스 영역 합치기':labels[group[0]],category:combined?'':labels[group[0]],color:'#'+hex,src:new FileReaderSync().readAsDataURL(blob)});
+    const name=labels[group[0]];
+    const label=selected ? name+' · 선택한 영역' : combined ? '상의 + 원피스 영역 합치기' : name;
+    results.push({label,category:combined?'':name,color:'#'+hex,src:new FileReaderSync().readAsDataURL(blob)});
   }
   return results;
 }
@@ -87,7 +120,7 @@ self.onmessage=async ({data})=>{
     bitmap=await createImageBitmap(await (await fetch(data.src)).blob());
     input=modelInput(bitmap);
     output=await session.run({[session.inputNames[0]]:input});
-    const choices=await extract(bitmap,output[session.outputNames[0]]);
+    const choices=await extract(bitmap,output[session.outputNames[0]],data.point);
     self.postMessage({id:data.id,choices});
   } catch(error){self.postMessage({id:data.id,error:error.message});}
   finally{bitmap?.close();input?.dispose();Object.values(output||{}).forEach(t=>t.dispose());}

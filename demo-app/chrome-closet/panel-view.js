@@ -28,15 +28,15 @@ document.querySelector('.closet').innerHTML = `
             <label>대상 의류<select id="pieces"></select></label>
             <small id="localFinding"></small>
             <div class="compare">
-              <figure><img id="compareOriginal" alt="선택한 원본"><figcaption>원본</figcaption></figure>
+              <figure><img id="compareOriginal" alt="선택한 원본"><figcaption>원본 · 눌러서 대상 변경</figcaption></figure>
               <figure><img id="result" alt="추출한 의류"><figcaption>추출 결과</figcaption></figure>
             </div>
             <div class="tools"><button id="use" class="primary">이 의류 적용</button><button id="dismiss">취소</button></div>
           </section>
           <section id="aiStudio" class="ai-studio" hidden>
             <h2>선택한 한 벌</h2>
-            <p id="aiNotice">선택한 옷의 추출 사진을 Google Gemini로 보냅니다. 결과는 저장 전에 확인할 수 있습니다.</p>
-            <label id="consentRow"><input type="checkbox" id="aiConsent">이 사진 전송에 동의</label>
+            <p id="aiNotice">추출 사진과 입력한 옷 이름을 Google Gemini로 보냅니다. 이름이 상품과 맞는지 확인하세요.</p>
+            <label id="consentRow"><input type="checkbox" id="aiConsent">사진과 옷 이름 전송에 동의</label>
             <div class="tools"><button id="analyze">속성 제안받기</button><button id="portrait">단독컷 만들기</button></div>
             <section id="generated" hidden><div class="compare">
               <figure><img id="aiBefore" alt="선택한 옷"><figcaption>선택한 옷</figcaption></figure>

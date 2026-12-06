@@ -10,9 +10,9 @@ function selectedPhoto(){
 function targetLabel(){
   return choices[Number(el('pieces').value)]?.label || preview?.cutoutLabel || '';
 }
-function detailsForTarget(){
+function detailsForTarget(clearSuggestions = preview.analysisLabel !== targetLabel()){
   const attributes={...preview.attributes}, attributeSources={...preview.attributeSources};
-  if(preview.analysisLabel!==targetLabel()){
+  if(clearSuggestions){
     for(const key of Object.keys(attributeSources)){
       if(attributeSources[key]==='gemini'){delete attributes[key];delete attributeSources[key];}
     }
@@ -59,7 +59,7 @@ function show(item){
   el('destination').value=item.group||'wish';
   el('revert').hidden=!item.applied;
   el('extract').disabled=Boolean(job);
-  el('sourceNote').textContent=item.captured?'화면에 보인 상품 영역을 가져왔습니다.':'선택한 상품 사진을 가져왔습니다.';
+  el('sourceNote').textContent=item.applied?'적용한 대표 사진입니다.':'원하는 옷을 사진에서 누르면 그 위치에서 다시 추출합니다.';
 }
 async function refresh(id=preview?.id, autoExtract=false){
   const token=++revision;
@@ -152,6 +152,7 @@ el('drafts').onchange=()=>{cancelExtraction?.();refresh(el('drafts').value);};
 for(const [field,key] of [['name','name'],['destination','group'],['category','category'],['color','color']]){
   el(field).onchange=async()=>{
     const patch={[key]:el(field).value};
+    if(key==='name')resetRemote();
     if(key==='color'||key==='category')patch[key+'Edited']=true;
     await updateDraft(patch);
     if(field==='name'&&el('drafts').selectedOptions.length)el('drafts').selectedOptions[0].text=el('name').value;
@@ -163,7 +164,7 @@ async function activeTab(){
 }
 el('start').onclick=async()=>{
   try{
-    await activeTab();await chrome.scripting.executeScript({target:{tabId},files:['pick.js']});
+    await activeTab();await chrome.scripting.executeScript({target:{tabId},files:['image-point.js','pick.js']});
     status('쇼핑 페이지에서 상품 사진을 클릭하세요. Esc로 취소합니다.');
   }catch{status('쇼핑 페이지의 툴바에서 확장 아이콘을 다시 누르세요.');}
 };
@@ -195,7 +196,19 @@ el('extract').onclick=()=>{
     el('localFinding').textContent=choices[0].label+' · 대표 색 '+choices[0].color;
     resetRemote();el('pieces').focus();status('대상을 고른 뒤 적용하거나 AI 속성 제안을 확인하세요.');
   };
-  processor.postMessage({id:request,src:preview.src});
+  processor.postMessage({id:request,src:preview.src,point:preview.point});
+};
+el('photo').onclick=el('compareOriginal').onclick=async e=>{
+  if(!preview || preview.applied || job)return;
+  const id=preview.id,point=globalThis.closetImagePoint(e.currentTarget,e);
+  if(!point)return;
+  resetRemote();
+  const {attributes,attributeSources}=detailsForTarget(true);
+  try {
+    await updateDraft({point,cutout:null,cutoutLabel:'',analysisLabel:'',attributes,attributeSources});
+    if(preview?.id===id){editFields();el('extract').click();}
+  }
+  catch {status('선택 위치를 저장하지 못했습니다.');}
 };
 el('pieces').onchange=()=>{
   const piece=choices[el('pieces').value];
@@ -220,7 +233,7 @@ async function requestGemini(task){
   status(task==='attributes'?'선택한 옷의 속성을 분석합니다.':'선택한 한 벌의 단독컷을 만듭니다.');
   try{
     const response=await fetch('http://127.0.0.1:4179/'+task,{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:target}),
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:target,productName:preview.name}),
       signal:controller.signal
     });
     const result=await response.json();
@@ -232,7 +245,7 @@ async function requestGemini(task){
         if(attributeSources[key]==='gemini'){delete attributes[key];delete attributeSources[key];}
       }
       for(const [key,value] of Object.entries(result.attributes)){
-        if(Object.hasOwn(garmentFields,key) && attributeSources[key]!=='user'){
+        if(key!=='listedMaterial' && Object.hasOwn(garmentFields,key) && attributeSources[key]!=='user'){
           attributes[key]=value;attributeSources[key]='gemini';
         }
       }
@@ -242,7 +255,9 @@ async function requestGemini(task){
       await updateDraft(patch);
       if(!current())return;
       el('category').value=preview.category||'';el('color').value=preview.color||'#808080';editFields();
-      status('AI 제안을 확인하세요. 소재는 사진을 바탕으로 한 추정입니다.');
+      status(Object.keys(result.attributes).length
+        ? 'AI 제안을 확인하세요. 소재는 사진을 바탕으로 한 추정입니다.'
+        : '이 사진에서 속성을 확인하지 못했습니다. 옷 이름과 선택 영역을 확인하세요.');
     }else{
       const image=new Image();image.src=result.image;await image.decode();
       if(!current())return;
