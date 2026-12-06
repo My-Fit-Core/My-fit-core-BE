@@ -35,7 +35,7 @@ document.querySelector('.closet').innerHTML = `
           </section>
           <section id="aiStudio" class="ai-studio" hidden>
             <h2>선택한 한 벌</h2>
-            <p id="aiNotice">추출 사진과 입력한 옷 이름을 Google Gemini로 보냅니다. 이름이 상품과 맞는지 확인하세요.</p>
+            <p id="aiNotice">선택한 옷 사진과 입력한 옷 이름을 Google Gemini로 보냅니다. 이름이 상품과 맞는지 확인하세요.</p>
             <label id="consentRow"><input type="checkbox" id="aiConsent">사진과 옷 이름 전송에 동의</label>
             <div class="tools"><button id="analyze">속성 제안받기</button><button id="portrait">단독컷 만들기</button></div>
             <section id="generated" hidden><div class="compare">

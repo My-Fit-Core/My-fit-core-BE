@@ -56,6 +56,7 @@
     const image = hit(e);
     if (!image) {hint.textContent='이 위치에서 이미지를 찾지 못했어요. 다른 사진을 고르거나 Esc를 누르세요.';return;}
     let src = image.currentSrc || image.src;
+    let transparentBackground = false;
     // 같은 출처이거나 CORS를 허용한 이미지는 작은 사본을 저장한다.
     try {
       const scale = Math.min(1,900/Math.max(image.naturalWidth,image.naturalHeight));
@@ -63,15 +64,23 @@
       canvas.width = Math.max(1,Math.round(image.naturalWidth*scale));
       canvas.height = Math.max(1,Math.round(image.naturalHeight*scale));
       const context = canvas.getContext('2d');
-      context.fillStyle = 'white';
-      context.fillRect(0,0,canvas.width,canvas.height);
       context.drawImage(image,0,0,canvas.width,canvas.height);
-      src = canvas.toDataURL('image/jpeg',0.8);
+      const rgba = context.getImageData(0,0,canvas.width,canvas.height).data;
+      let hasAlpha = false, clearPixels = 0;
+      for (let i = 3; i < rgba.length; i += 4) {
+        if (rgba[i] < 255) hasAlpha = true;
+        if (rgba[i] === 0) clearPixels++;
+      }
+      const pixelCount = canvas.width * canvas.height;
+      const corners = [0,canvas.width-1,pixelCount-canvas.width,pixelCount-1];
+      transparentBackground = clearPixels >= pixelCount * 0.08 && clearPixels < pixelCount && corners.every(p=>rgba[p*4+3]===0);
+      src = hasAlpha ? canvas.toDataURL('image/webp',0.9) : canvas.toDataURL('image/jpeg',0.8);
     } catch { /* 다른 출처의 상품 사진은 원본 이미지 주소로 표시한다. */ }
-    if (!/^(https?:\/\/|data:image\/jpeg;base64,)/i.test(src)) {hint.textContent='이 이미지를 저장할 수 없어요. 다른 사진을 골라 주세요.';return;}
+    if (!/^(https?:\/\/|data:image\/(?:jpeg|webp);base64,)/i.test(src)) {hint.textContent='이 이미지를 저장할 수 없어요. 다른 사진을 골라 주세요.';return;}
     const bounds=image.getBoundingClientRect();
     const crop={left:Math.max(0,bounds.left),top:Math.max(0,bounds.top),right:Math.min(innerWidth,bounds.right),bottom:Math.min(innerHeight,bounds.bottom),width:innerWidth,height:innerHeight};
     const item = {src, imageUrl:image.currentSrc || image.src, name:(image.alt.trim()||document.title||'선택한 옷').slice(0,100), url:location.href};
+    if (transparentBackground && src.startsWith('data:image/webp;')) item.transparent = true;
     item.point=src.startsWith('data:') ? globalThis.closetImagePoint(image,e) :
       {x:(e.clientX-crop.left)/(crop.right-crop.left),y:(e.clientY-crop.top)/(crop.bottom-crop.top)};
     const material=listedMaterial(item.imageUrl);

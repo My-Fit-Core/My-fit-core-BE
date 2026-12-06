@@ -25,7 +25,7 @@ async function collect(message,tab) {
   const id=Array.from(new Uint8Array(fingerprint),v=>v.toString(16).padStart(2,'0')).join('');
   const key='draft-'+id;
   if (!(await chrome.storage.local.get(key))[key]) {
-    const captured=!item.src.startsWith('data:image/jpeg;');
+    const captured=!/^data:image\/(?:jpeg|webp);base64,/.test(item.src);
     if(captured) item.src=await visibleImage(tab,message.crop);
     if(!/^https?:/.test(item.imageUrl)) delete item.imageUrl;
     await chrome.storage.local.set({[key]:{...item,id,captured,created:Date.now()}});

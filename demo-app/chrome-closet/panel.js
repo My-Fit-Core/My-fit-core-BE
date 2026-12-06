@@ -5,10 +5,10 @@ let view='pick',preview=null,tabId,revision=0,job=null,choices=[];
 const draftKey=id=>'draft-'+id;
 let cancelExtraction, remoteRequest, generatedPhoto;
 function selectedPhoto(){
-  return choices[Number(el('pieces').value)]?.src || preview?.cutout || preview?.applied;
+  return choices[Number(el('pieces').value)]?.src || preview?.cutout || preview?.applied || (preview?.transparent && preview.src);
 }
 function targetLabel(){
-  return choices[Number(el('pieces').value)]?.label || preview?.cutoutLabel || '';
+  return choices[Number(el('pieces').value)]?.label || preview?.cutoutLabel || (preview?.transparent ? '투명 배경 원본' : '');
 }
 function detailsForTarget(clearSuggestions = preview.analysisLabel !== targetLabel()){
   const attributes={...preview.attributes}, attributeSources={...preview.attributeSources};
@@ -60,6 +60,7 @@ function show(item){
   el('revert').hidden=!item.applied;
   el('extract').disabled=Boolean(job);
   el('sourceNote').textContent=item.applied?'적용한 대표 사진입니다.':'원하는 옷을 사진에서 누르면 그 위치에서 다시 추출합니다.';
+  if(item.transparent && !item.applied) el('sourceNote').textContent='투명 배경 원본입니다. 그대로 저장하거나 사진 속 옷을 눌러 추출하세요.';
 }
 async function refresh(id=preview?.id, autoExtract=false){
   const token=++revision;
@@ -73,7 +74,7 @@ async function refresh(id=preview?.id, autoExtract=false){
   const item=drafts.find(v=>v.id===id)||drafts[0];
   if(item)el('drafts').value=item.id;
   show(item);
-  if(autoExtract && item && !item.applied) el('extract').click();
+  if(autoExtract && item && !item.applied && !item.transparent) el('extract').click();
 }
 async function updateDraft(patch){
   if(!preview)return;

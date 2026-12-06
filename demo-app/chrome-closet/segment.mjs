@@ -29,6 +29,8 @@ function canvas(width,height) {
 }
 function modelInput(bitmap) {
   const size = 512, area = size*size, ctx = canvas(size,size);
+  ctx.fillStyle='white';
+  ctx.fillRect(0,0,size,size);
   ctx.drawImage(bitmap,0,0,size,size);
   const rgba = ctx.getImageData(0,0,size,size).data;
   const values = new Float32Array(area*3);
@@ -85,6 +87,8 @@ async function extract(bitmap,logits,point) {
     const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));
     const sw=Math.max(1,Math.round(bitmap.width*scale)),sh=Math.max(1,Math.round(bitmap.height*scale));
     const sample=canvas(sw,sh);
+    sample.fillStyle='white';
+    sample.fillRect(0,0,sw,sh);
     sample.drawImage(bitmap,0,0,sw,sh);
     const region=studioMask(sample.getImageData(0,0,sw,sh).data,sw,sh,ids,width,height,target,validPoint ? point : null);
     if(region) groups.push({group:[target],label:'단색 배경에서 추출',width:sw,height:sh,region});
