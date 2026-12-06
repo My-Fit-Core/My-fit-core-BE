@@ -246,7 +246,7 @@ async function requestGemini(task){
         if(attributeSources[key]==='gemini'){delete attributes[key];delete attributeSources[key];}
       }
       for(const [key,value] of Object.entries(result.attributes)){
-        if(key!=='listedMaterial' && Object.hasOwn(garmentFields,key) && attributeSources[key]!=='user'){
+        if(Object.hasOwn(garmentFields,key) && !garmentFields[key].sellerField && attributeSources[key]!=='user'){
           attributes[key]=value;attributeSources[key]='gemini';
         }
       }

@@ -19,26 +19,38 @@
     const pathImage = e.composedPath().find(node => node instanceof HTMLImageElement);
     return pathImage || document.elementsFromPoint(e.clientX,e.clientY).find(node => node instanceof HTMLImageElement);
   }
-  function listedMaterial(imageUrl) {
+  function listedAttributes(imageUrl) {
     // 여러 상품이 한 페이지에 있으면 클릭한 사진과 일치하는 상품 표기만 사용한다.
     function absolute(value) {
       try { return new URL(value, location.href).href; } catch { return ''; }
     }
-    const matches=new Set();
+    const materials=new Set(), colors=new Set();
     function visit(entry) {
       if (!entry || typeof entry!=='object') return;
       if (Array.isArray(entry)) {entry.forEach(visit);return;}
       if (entry['@graph']) visit(entry['@graph']);
-      if (![entry['@type']].flat().includes('Product')) return;
+      const types=[entry['@type']].flat();
+      if (types.includes('ProductGroup')) visit(entry.hasVariant);
+      if (!types.includes('Product')) return;
       const urls=[entry.image].flat().map(im=>typeof im==='string'?im:im?.contentUrl||im?.url);
       if (!urls.some(u=>typeof u==='string' && absolute(u)===imageUrl)) return;
       const material=[entry.material].flat().filter(v=>typeof v==='string' && v.trim()).join(', ').trim();
-      if (material && material.length<=160) matches.add(material);
+      if (material && material.length<=160) materials.add(material);
+      const options=[entry.color].flat();
+      if (!options.length) colors.add('');
+      for (const option of options) {
+        const value=typeof option==='string' ? option.trim() : '';
+        colors.add(value.length<=160 ? value : '');
+      }
     }
     for(const script of document.querySelectorAll('script[type="application/ld+json"]')) {
       try {visit(JSON.parse(script.textContent));} catch { /* 다음 상품 정보 확인 */ }
     }
-    return matches.size===1 ? [...matches][0] : null;
+    const attributes={};
+    if (materials.size===1) attributes.listedMaterial=[...materials][0];
+    const [color]=colors;
+    if (colors.size===1 && color) attributes.listedColor=color;
+    return attributes;
   }
   window.addEventListener('pointermove', e => {
     const image = hit(e);
@@ -83,10 +95,10 @@
     if (transparentBackground && src.startsWith('data:image/webp;')) item.transparent = true;
     item.point=src.startsWith('data:') ? globalThis.closetImagePoint(image,e) :
       {x:(e.clientX-crop.left)/(crop.right-crop.left),y:(e.clientY-crop.top)/(crop.bottom-crop.top)};
-    const material=listedMaterial(item.imageUrl);
-    if(material) {
-      item.attributes={listedMaterial:material};
-      item.attributeSources={listedMaterial:'seller'};
+    const attributes=listedAttributes(item.imageUrl);
+    if(Object.keys(attributes).length) {
+      item.attributes=attributes;
+      item.attributeSources=Object.fromEntries(Object.keys(attributes).map(key=>[key,'seller']));
     }
     stop();
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));

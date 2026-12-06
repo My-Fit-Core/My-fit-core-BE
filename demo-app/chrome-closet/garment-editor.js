@@ -4,7 +4,7 @@ function renderGarmentEditor(host, item, commit) {
   const sources = {...item.attributeSources};
   const groups = [
     ['분류와 착용', ['subtype','garmentType','seasons','occasions','rating','closetName']],
-    ['색상과 원단', ['colorName','listedMaterial','materials','patterns']],
+    ['색상과 원단', ['colorName','listedColor','listedMaterial','materials','patterns']],
     ['형태와 디자인', ['styles','necklines','fit','sleeve','length','features']],
     ['상품과 구매', ['brand','size','price','currency','purchaseDate','purchaseUrl','productCode','note']]
   ];
@@ -14,6 +14,7 @@ function renderGarmentEditor(host, item, commit) {
     host.append(heading);
     for (const key of keys) {
       const field = garmentFields[key];
+      if (field.readOnly && !values[key]) continue;
       const row = document.createElement('details');
       const summary = document.createElement('summary');
       const value = document.createElement('span');
@@ -59,6 +60,7 @@ function renderGarmentEditor(host, item, commit) {
       } else {
         const input = document.createElement('input');
         input.type = field.type;
+        input.readOnly = Boolean(field.readOnly);
         input.setAttribute('aria-label', field.label);
         if(key==='closetName'){
           input.setAttribute('list','closetNames');
