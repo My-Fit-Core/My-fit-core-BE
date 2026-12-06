@@ -97,21 +97,28 @@ do $$ declare ai uuid:=(select id from v1_ids where name='main'); items jsonb; e
   jsonb_build_object('item_index',1,'client_item_key','item-1','mask_object_key',k1,'content_type','image/png','byte_size',322,
    'storage_object_id',f1->>'object_id','storage_updated_at',f1->>'object_updated_at','bbox',jsonb_build_array(0.2,0.2,0.7,0.9),'confidence',null,
    'attributes',jsonb_build_object('category','bottom','subcategory','jeans')));
- emb:=jsonb_build_object('0',(select jsonb_agg(0.04) from generate_series(1,512)),'1',(select jsonb_agg(-0.04) from generate_series(1,512)));
- begin perform public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1","embedding":"fashion-clip-vitb32"}',items,'[]',
-  'fashion-clip-vitb32',jsonb_build_object('0',(select jsonb_agg(0.04) from generate_series(1,511))));
+ emb:=jsonb_build_object('0',(select jsonb_agg(0.04) from generate_series(1,768)),'1',(select jsonb_agg(-0.04) from generate_series(1,768)));
+ begin perform public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1","embedding":"marqo-fashion-siglip"}',items,'[]',
+  'marqo-fashion-siglip',jsonb_build_object('0',(select jsonb_agg(0.04) from generate_series(1,512))));
   raise exception 'FAIL short embedding accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1"}',items,'[]',null,emb);
   raise exception 'FAIL embedding without model accepted'; exception when invalid_parameter_value then null; end;
+ begin perform public.apply_analysis_ai_result(ai,hash,'succeeded','{"embedding":"fashion-clip-vitb32"}',items,'[]','fashion-clip-vitb32',emb);
+  raise exception 'FAIL wrong embedding model accepted'; exception when invalid_parameter_value then null; end;
+ begin perform public.apply_analysis_ai_result(ai,hash,'succeeded','{"embedding":"marqo-fashion-siglip"}',items,'[]','marqo-fashion-siglip',
+  jsonb_set(emb,'{0,767}','1.0005'));
+  raise exception 'FAIL out-of-range component accepted'; exception when invalid_parameter_value then null; end;
+ begin perform public.apply_analysis_ai_result(ai,hash,'succeeded','{"embedding":"other"}',items,'[]','marqo-fashion-siglip',emb);
+  raise exception 'FAIL conflicting model ids accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.apply_analysis_ai_result(gen_random_uuid(),hash,'succeeded','{"model":"m1"}',items,'[]',null,'{}');
   raise exception 'FAIL unknown ai job accepted'; exception when no_data_found then null; end;
- applied:=public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1","embedding":"fashion-clip-vitb32"}',items,'[]','fashion-clip-vitb32',emb);
+ applied:=public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1","embedding":"marqo-fashion-siglip"}',items,'[]','marqo-fashion-siglip',emb);
  if applied->>'applied'<>'true' or (applied->>'ai_job_id')::uuid<>ai then raise exception 'FAIL apply %',applied; end if;
  if (select status from public.analysis_jobs where id='b1320000-0000-4000-8000-000000000001')<>'succeeded'
  or (select status from public.garment_batches where id='b1310000-0000-4000-8000-000000000001')<>'review'
  or (select status from public.analysis_ai_dispatches where ai_job_id=ai)<>'completed'
  or (select count(*) from public.garment_draft_embeddings e join public.garment_drafts d on d.id=e.draft_id
-     where d.job_id='b1320000-0000-4000-8000-000000000001' and e.model_version='fashion-clip-vitb32' and cardinality(e.embedding)=512)<>2
+     where d.job_id='b1320000-0000-4000-8000-000000000001' and e.model_version='marqo-fashion-siglip' and cardinality(e.embedding)=768)<>2
  then raise exception 'FAIL applied state'; end if;
  if (select raw_prediction->'aesthetic_scores' from public.garment_drafts where job_id='b1320000-0000-4000-8000-000000000001' and item_index=0)
   <>jsonb_build_array(jsonb_build_object('aesthetic_id',(select id from public.aesthetics where style_id=1),'score',0.31),
@@ -119,7 +126,7 @@ do $$ declare ai uuid:=(select id from v1_ids where name='main'); items jsonb; e
  or (select raw_prediction?'style_scores' or raw_prediction?'embedding' from public.garment_drafts where job_id='b1320000-0000-4000-8000-000000000001' and item_index=0)
  or (select model_version from public.garment_drafts where job_id='b1320000-0000-4000-8000-000000000001' and item_index=0)<>'m1'
  then raise exception 'FAIL style score mapping'; end if;
- applied:=public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1","embedding":"fashion-clip-vitb32"}',items,'[]','fashion-clip-vitb32',emb);
+ applied:=public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1","embedding":"marqo-fashion-siglip"}',items,'[]','marqo-fashion-siglip',emb);
  if applied->>'applied'<>'false' or (select count(*) from public.garment_draft_embeddings)<>2 then raise exception 'FAIL replay %',applied; end if;
  begin perform public.apply_analysis_ai_result(ai,repeat('c',64),'succeeded','{"model":"m1"}',items,'[]',null,'{}');
   raise exception 'FAIL different payload accepted'; exception when raise_exception then if sqlerrm<>'callback_conflict' then raise; end if; end;
@@ -155,7 +162,7 @@ do $$ declare g public.garments; begin
  if g.attributes->>'subcategory'<>'knit' or g.attributes->>'fit'<>'oversized' or g.attributes?'embedding' or g.color_hex<>'#F2EDE4'
  then raise exception 'FAIL garment attributes %',g.attributes; end if;
  if (select count(*) from public.garment_embeddings)<>1
- or not exists(select 1 from public.garment_embeddings where garment_id=g.id and model_version='fashion-clip-vitb32' and cardinality(embedding)=512)
+ or not exists(select 1 from public.garment_embeddings where garment_id=g.id and model_version='marqo-fashion-siglip' and cardinality(embedding)=768)
  then raise exception 'FAIL garment embedding link'; end if;
  if exists(select 1 from public.garment_draft_embeddings) then raise exception 'FAIL draft embeddings kept after confirm/reject'; end if;
  if (select count(*) from public.garment_aesthetic_scores where garment_id=g.id)<>2

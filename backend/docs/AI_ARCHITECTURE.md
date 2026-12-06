@@ -90,7 +90,7 @@ flowchart TD
 | 단계 | 현재 백엔드 (2026-12-02 이슈 #3, 로컬 구현) | 남은 일 |
 |---|---|---|
 | 작업 전달 | 설정 4개(`AI_SERVER_BASE_URL`·`AI_SERVER_SECRET`·`PUBLIC_API_BASE_URL`·`AI_CALLBACK_V1_SECRET`)가 있으면 백엔드가 작업을 임대하고 AI `POST /v1/analyze`를 `X-AI-Server-Secret`으로 부른다. 요청 키와 콜백 키는 다르다. 설정이 없으면 기존 worker가 작업을 가져간다. | 실제 Storage signed upload와 배포 주소로 시험한다. |
-| 분석 결과 수신 | `POST /api/internal/ai/analysis-result`가 `X-AI-Timestamp`·`X-AI-Signature: sha256=`를 원본 바이트로 검사한다. 항목은 보낸 업로드 대상(`client_item_key`·`path`)과 맞춘다. 항목마다 `embedding`(512차원)을 받고 결과 전체의 `embedding_model`을 한 번 받는다. | 실제 모델이 낸 결과로 시험한다(로컬 AI는 ML 패키지 없이 실행). |
+| 분석 결과 수신 | `POST /api/internal/ai/analysis-result`가 `X-AI-Timestamp`·`X-AI-Signature: sha256=`를 원본 바이트로 검사한다. 항목은 보낸 업로드 대상(`client_item_key`·`path`)과 맞춘다. 항목마다 `embedding`(768차원)을 받고 결과 전체의 `embedding_model`을 한 번 받는다. | 실제 모델이 낸 결과로 시험한다(로컬 AI는 ML 패키지 없이 실행). |
 | 검수와 저장 | 벡터는 비공개 초안(`garment_draft_embeddings`)에 붙는다. 사용자가 확정한 옷에만 `garment_embeddings`로 옮긴다. 제외한 초안의 벡터는 지운다. 같은 콜백을 다시 받으면 `applied=false`로 한 번만 적용한다. | 원격 DB 적용. pgvector 전환 여부. |
 | 추천 | 백엔드가 날씨와 옷 카테고리에 따라 코디를 구성한다. | 백엔드는 요청 사용자 소유의 추천 후보만 선택한다. AI 서버에 옷 ID와 호환되는 임베딩을 보낸다. AI 서버는 후보 ID로 조합을 반환한다. 백엔드는 반환된 ID가 보낸 후보에 속하는지 확인한다. |
 | 모델 교체 | 기존 따라입기 SQL은 같은 모델 버전의 벡터를 비교한다. | 다른 버전의 벡터는 함께 비교하지 않는다. 백엔드는 재계산할 옷을 식별한다. AI 서버가 새 벡터를 계산한다. |
@@ -123,7 +123,7 @@ flowchart TD
 | 결과 서명과 본문 | `X-AI-Timestamp`, `X-AI-Signature`에 `sha256=` 접두사를 쓴다. 본문에 `result_status`, `model_version`, `cutout_path`를 쓴다. | 분석 콜백은 `X-Worker-Timestamp`, `X-Worker-Signature`와 접두사 없는 64자리 16진수를 검사한다. `event_id`, `attempt`, `lease_token`, `status`, `model_versions`, 항목별 `item_index`, `mask_object_key`, `attributes`, `confidence`가 필요하다. 재전송과 만료된 작업을 시험한다. |
 | 추구미 | AI 설정은 7종과 정수 ID 1~7을 확정으로 기록한다. 태거가 스타일별 독립 점수를 계산한다. | 현재 5종과 UUID를 쓴다. 콜백은 각 점수의 0~1 범위를 검사한다. 번호 대응표와 기존 선호·착용 기록의 이관 규칙이 필요하다. |
 | 옷 분류와 속성 | AI 설정에는 원피스와 미디스커트가 있다. 소분류 후보와 숨은 속성 필드가 있다. 가방은 4종이며 모자는 액세서리에 속한다. | 6종 밖의 AI 분류는 초안의 `ai_category`에 보존한다. 사용자가 분류를 선택한 뒤 확정한다. 새 분류와 숨은 속성의 보존·수정 규칙은 미합의다. 가방 8종, 모자 5종, 액세서리 8종은 팀 제안이다. |
-| 임베딩 | FashionCLIP 태거는 512차원 L2 정규화 벡터를 만든다. 결과의 `embedding_model`로 모델을 식별한다. | DB는 `real[]`를 사용한다. 분석 콜백은 항목의 `embedding`을 거절한다. 검수 전 임시 저장, 확정 시 연결, 버전 불일치 처리를 연결해야 한다. |
+| 임베딩 | FashionSigLIP은 768차원 L2 정규화 벡터를 만든다. 결과의 `embedding_model`로 모델을 식별한다. | DB는 `real[]`를 사용한다. v1 콜백은 marqo-fashion-siglip 벡터를 초안에 저장한다. 검수에서 확정한 옷에만 연결한다. 기존 512차원 자료를 보존한다. |
 | 추천 | AI에는 동기 추천과 아이템 교체 경로가 있다. 따뜻함 입력은 `thin/normal/warm`이다. | 앱의 `POST /api/v1/recommendations`는 백엔드 규칙을 실행한다. 콜백의 `warmth`는 0~1 숫자다. 사용자 선택값과 추론값의 관계, 원피스 단독 조합, 후보 부족 응답을 합의해야 한다. |
 
 근거는 [AI 스키마](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/app/schemas.py), [AI 콜백](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/app/callback.py), [스타일 번호](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/configs/style_ids.yaml), [백엔드 콜백](../lib/analysis-callback.js), [백엔드 추천](../lib/recommendations.js), [OpenAPI](openapi.yaml)에서 확인한다.

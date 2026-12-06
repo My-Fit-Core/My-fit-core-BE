@@ -15,9 +15,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CATEGORIES = categorySet();
 const STATUSES = new Set(['succeeded', 'partial_failed', 'failed']);
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
-const MODEL_ID = /^[A-Za-z0-9._:-]{1,100}$/;
-export const EMBEDDING_DIMENSIONS = 512;
-export const MAX_V1_BODY = 262144; // 옷 6벌 × 512차원 숫자 ≈ 80KB
+const EMBEDDING_MODEL = 'marqo-fashion-siglip';
+export const EMBEDDING_DIMENSIONS = 768;
+export const MAX_V1_BODY = 262144;
 
 function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function unit(value) { return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1; }
@@ -67,7 +67,7 @@ function itemAttributes(item) {
 
 function validEmbedding(value) {
   return Array.isArray(value) && value.length === EMBEDDING_DIMENSIONS &&
-    value.every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1.001);
+    value.every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1);
 }
 
 // 결과: { body } 또는 null(422). 항목 키·경로는 보낸 업로드 대상과 정확히 맞아야 한다.
@@ -75,7 +75,7 @@ export function parseV1Payload(value) {
   if (!object(value) || typeof value.job_id !== 'string' || !UUID.test(value.job_id) || !STATUSES.has(value.result_status) ||
       typeof value.model_version !== 'string' || value.model_version.length < 1 || value.model_version.length > 100 ||
       /[\u0000-\u001f\u007f]/.test(value.model_version) ||
-      (value.embedding_model !== undefined && value.embedding_model !== null && (typeof value.embedding_model !== 'string' || !MODEL_ID.test(value.embedding_model)))) return null;
+      (value.embedding_model !== undefined && value.embedding_model !== null && value.embedding_model !== EMBEDDING_MODEL)) return null;
   const items = value.items ?? []; const errors = value.errors ?? [];
   if (!Array.isArray(items) || items.length > 6 || !Array.isArray(errors) || errors.length > 12) return null;
   const status = value.result_status;

@@ -16,7 +16,7 @@ const timestamp = '1790823600';
 const env = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'publishable-test',
   SUPABASE_SECRET_KEY: service, AI_CALLBACK_V1_SECRET: secret, AI_CALLBACK_HMAC_SECRET: 'old-worker-secret-that-is-at-least-32-bytes' };
 const cutout = n => `${userId}/${batchId}/cutouts/item-${n}.png`;
-const embedding = Array.from({ length: 512 }, (_, i) => (i % 2 ? -1 : 1) / Math.sqrt(512));
+const embedding = Array.from({ length: 768 }, (_, i) => (i % 2 ? -1 : 1) / Math.sqrt(768));
 
 // AI app/schemas.py AnalyzedItem을 model_dump_json한 모양(모든 키가 있다).
 function item(overrides = {}) {
@@ -28,8 +28,8 @@ function item(overrides = {}) {
     fit: 'oversized', off_shoulder: true, sleeve: 'long', material: 'knit', details: ['button', 'Bad Detail'], embedding, ...overrides };
 }
 function payload(overrides = {}) {
-  return { job_id: aiJobId, result_status: 'succeeded', model_version: 'fashion-clip-vitb32+deepfashion2-yolov8s-seg',
-    embedding_model: 'fashion-clip-vitb32', items: [item()], errors: [], ...overrides };
+  return { job_id: aiJobId, result_status: 'succeeded', model_version: 'marqo-fashion-siglip+deepfashion2-yolov8s-seg',
+    embedding_model: 'marqo-fashion-siglip', items: [item()], errors: [], ...overrides };
 }
 function response(status, body, headers = {}) { const bytes = body instanceof Uint8Array ? body : null; return { status,
   headers: { get: name => headers[name.toLowerCase()] ?? null }, async json() { if (bytes) throw Error('no json'); return body; },
@@ -68,9 +68,9 @@ test('AI v1 callback: valid signed result is mapped server-side and applied thro
   assert.equal(rpcArgs(calls, 'inspect_analysis_callback').p_attempt, 1);
   const args = rpcArgs(calls, 'apply_analysis_ai_result');
   assert.equal(args.p_ai_job_id, aiJobId); assert.equal(args.p_status, 'succeeded'); assert.match(args.p_payload_hash, /^[0-9a-f]{64}$/);
-  assert.deepEqual(args.p_model_versions, { model: 'fashion-clip-vitb32+deepfashion2-yolov8s-seg', embedding: 'fashion-clip-vitb32' });
-  assert.equal(args.p_embedding_model, 'fashion-clip-vitb32'); assert.deepEqual(Object.keys(args.p_embeddings), ['0']);
-  assert.equal(args.p_embeddings['0'].length, 512);
+  assert.deepEqual(args.p_model_versions, { model: 'marqo-fashion-siglip+deepfashion2-yolov8s-seg', embedding: 'marqo-fashion-siglip' });
+  assert.equal(args.p_embedding_model, 'marqo-fashion-siglip'); assert.deepEqual(Object.keys(args.p_embeddings), ['0']);
+  assert.equal(args.p_embeddings['0'].length, 768);
   const stored = args.p_items[0];
   assert.equal(stored.mask_object_key, cutout(0)); assert.equal(stored.item_index, 0); assert.equal(stored.content_type, 'image/png');
   assert.equal(stored.byte_size, 321); assert.equal(stored.confidence, null); assert.equal('embedding' in stored, false);
@@ -138,6 +138,9 @@ test('AI v1 callback: a wrong embedding length, non-finite values or a missing m
   for (const value of [payload({ items: [item({ embedding: embedding.slice(1) })] }),
     payload({ items: [item({ embedding: [...embedding.slice(1), 2] })] }),
     payload({ items: [item({ embedding: [...embedding.slice(1), 'x'] })] }),
+    payload({ items: [item({ embedding: embedding.slice(0, 512) })] }),
+    payload({ items: [item({ embedding: [...embedding.slice(1), 1.0005] })] }),
+    payload({ embedding_model: 'fashion-clip-vitb32' }),
     payload({ embedding_model: null })]) {
     const result = await invoke({ value, request: noNetwork });
     assert.equal(result.statusCode, 422);
