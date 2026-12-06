@@ -1,4 +1,5 @@
 import * as ort from './vendor/ort.wasm.min.mjs';
+import {studioMask} from './studio-mask.mjs';
 
 const revision = 'cb6ac44e641faa309f29561c1afe08d87ef52631';
 const modelUrl = 'https://huggingface.co/Xenova/segformer_b2_clothes/resolve/' + revision + '/onnx/model_quantized.onnx';
@@ -70,30 +71,37 @@ async function extract(bitmap,logits,point) {
   const start=validPoint ? Math.floor(point.y*height)*width+Math.floor(point.x*width) : -1;
   const clicked=ids[start];
   if(parts.includes(clicked)) parts.unshift(...parts.splice(parts.indexOf(clicked),1));
-  const groups=parts.map(id=>[id]);
-  if(parts.includes(4)&&parts.includes(7)) groups.push([4,7]);
-  let selectedRegion=null;
+  const groups=parts.map(id=>({group:[id],label:labels[id],width,height}));
+  if(parts.includes(4)&&parts.includes(7)) groups.push({group:[4,7],label:'상의 + 원피스 영역 합치기',width,height});
   if(parts.includes(clicked)) {
     const {region,size}=componentAt(ids,width,height,start);
     if(size>=area*0.003 && counts[clicked]-size>=area*0.003) {
-      selectedRegion=region;
-      groups.unshift([clicked]);
+      groups.unshift({group:[clicked],label:labels[clicked]+' · 선택한 영역',width,height,region});
     }
   }
-  for(const group of groups) {
-    const selected=selectedRegion && group===groups[0];
-    const mask=canvas(width,height), pixels=mask.createImageData(width,height);
-    let left=width,right=0,top=height,bottom=0;
-    for(let i=0;i<area;i++) if(selected ? selectedRegion[i] : group.includes(ids[i])) {
+  const skinArea=[2,11,12,13,14,15].reduce((sum,id)=>sum+(counts[id]||0),0);
+  const target=parts[0];
+  if ([4,5,6,7].includes(target) && skinArea < area * 0.015) {
+    const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));
+    const sw=Math.max(1,Math.round(bitmap.width*scale)),sh=Math.max(1,Math.round(bitmap.height*scale));
+    const sample=canvas(sw,sh);
+    sample.drawImage(bitmap,0,0,sw,sh);
+    const region=studioMask(sample.getImageData(0,0,sw,sh).data,sw,sh,ids,width,height,target,validPoint ? point : null);
+    if(region) groups.push({group:[target],label:'단색 배경에서 추출',width:sw,height:sh,region});
+  }
+  for(const {group,label,width:mw,height:mh,region} of groups) {
+    const mask=canvas(mw,mh), pixels=mask.createImageData(mw,mh);
+    let left=mw,right=0,top=mh,bottom=0;
+    for(let i=0;i<mw*mh;i++) if(region ? region[i] : group.includes(ids[i])) {
       pixels.data[i*4+3]=255;
-      const x=i%width,y=Math.floor(i/width);
+      const x=i%mw,y=Math.floor(i/mw);
       left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
     }
     mask.putImageData(pixels,0,0);
     const cut=canvas(bitmap.width,bitmap.height);
     cut.drawImage(bitmap,0,0);cut.globalCompositeOperation='destination-in';
     cut.drawImage(mask.canvas,0,0,bitmap.width,bitmap.height);
-    const sx=bitmap.width/width,sy=bitmap.height/height;
+    const sx=bitmap.width/mw,sy=bitmap.height/mh;
     const w=Math.ceil((right-left+1)*sx),h=Math.ceil((bottom-top+1)*sy);
     const size=Math.min(640,Math.max(w,h)+24),thumb=canvas(size,size);
     const ratio=(size-20)/Math.max(w,h);
@@ -108,7 +116,6 @@ async function extract(bitmap,logits,point) {
     const blob=await thumb.canvas.convertToBlob({type:'image/webp',quality:.9});
     const combined=group.length>1;
     const name=labels[group[0]];
-    const label=selected ? name+' · 선택한 영역' : combined ? '상의 + 원피스 영역 합치기' : name;
     results.push({label,category:combined?'':name,color:'#'+hex,src:new FileReaderSync().readAsDataURL(blob)});
   }
   return results;
