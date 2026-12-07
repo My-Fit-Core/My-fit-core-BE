@@ -31,18 +31,34 @@ function invoke(create, request, { method = 'GET', query = {}, body, headers = {
 const auth = url => String(url).includes('/auth/v1/user') ? response(200, { id: userId }) : null;
 
 test('saved outfit create uses narrow RPC then overlays unavailable garments in the safe DTO', async () => {
-  let rpcBody; const result = await invoke(savedCollection, async (url, options) => {
+  let rpcBody; const request = async (url, options) => {
     const a = auth(url); if (a) return a; const value = String(url);
     if (value.includes('/rpc/create_my_saved_outfit')) { rpcBody = JSON.parse(options.body); return response(200, { saved_outfit_id: savedId, replayed: false }); }
-    if (value.includes('/rest/v1/saved_outfits')) return response(200, [savedRow]);
+    if (value.includes('/rest/v1/saved_outfits')) return response(200, [{ ...savedRow, title: rpcBody.p_title }]);
     if (value.includes('/rest/v1/saved_outfit_items')) return response(200, [
       { saved_outfit_id: savedId, garment_id: topId, position: 0 }, { saved_outfit_id: savedId, garment_id: bottomId, position: 1 }]);
     if (value.includes('/rest/v1/garment_assets')) return response(200, [{ id: topAssetId }]);
     if (value.includes('/rest/v1/garments')) return response(200, [{ id: topId, asset_id: topAssetId }, { id: bottomId, asset_id: bottomAssetId }]);
     assert.fail(`unexpected ${value}`);
-  }, { method: 'POST', headers: { 'idempotency-key': 'saved-one' }, body: { title: 'Office', garment_ids: [topId, bottomId] } });
-  assert.equal(result.statusCode, 201); assert.deepEqual(result.body.unavailable_garment_ids, [bottomId]);
-  assert.deepEqual(rpcBody.p_garment_ids, [topId, bottomId]); assert.equal(JSON.stringify(result).includes('user_id'), false);
+  };
+  for (const [fields, expected] of [[{ title: 'Office' }, 'Office'], [{}, '내 코디']]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await invoke(savedCollection, request, { method: 'POST',
+        headers: { 'idempotency-key': fields.title ? 'saved-explicit' : 'saved-default' },
+        body: { ...fields, garment_ids: [topId, bottomId] } });
+      assert.equal(result.statusCode, 201);
+      assert.equal(result.body.title, expected);
+      assert.equal(rpcBody.p_title, expected);
+      assert.deepEqual(result.body.unavailable_garment_ids, [bottomId]);
+      assert.deepEqual(rpcBody.p_garment_ids, [topId, bottomId]);
+      assert.equal(JSON.stringify(result).includes('user_id'), false);
+    }
+  }
+  for (const title of [null, '', ' ']) {
+    const result = await invoke(savedCollection, request, { method: 'POST',
+      headers: { 'idempotency-key': 'saved-invalid' }, body: { title, garment_ids: [topId] } });
+    assert.equal(result.statusCode, 422);
+  }
 });
 
 test('saved outfit patch preserves null presence and delete is a bodyless 204', async () => {

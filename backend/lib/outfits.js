@@ -227,7 +227,7 @@ function savedBody(req, requestId, patch) {
   const parsed = readJsonObject(req); if (parsed.error) return { error: failure(400, parsed.error, requestId) }; const body = parsed.data;
   const allowed = new Set([...SAVED_FIELDS, ...(patch ? ['expected_version'] : ['folder_ids', 'source_mimic_job_id'])]);
   if (!hasOnlyKeys(body, allowed) || (patch ? !Number.isInteger(body.expected_version) || body.expected_version < 1 || Object.keys(body).length < 2
-    : !Object.hasOwn(body, 'title') || !Object.hasOwn(body, 'garment_ids'))) return { error: validation(requestId) };
+    : !Object.hasOwn(body, 'garment_ids'))) return { error: validation(requestId) };
   if (Object.hasOwn(body, 'title') && (typeof body.title !== 'string' || textLength(body.title.trim()) < 1 || textLength(body.title) > 100 || body.title.includes('\0'))) return { error: validation(requestId) };
   if (Object.hasOwn(body, 'note') && !okNullableText(body.note)) return { error: validation(requestId) };
   if (Object.hasOwn(body, 'garment_ids') && !okIds(body.garment_ids)) return { error: validation(requestId) };
@@ -240,7 +240,7 @@ function savedBody(req, requestId, patch) {
 export async function createSavedOutfitResponse(req, d) {
   const parsed = savedBody(req, d.requestId, false); if (parsed.error) return parsed.error; const key = idempotencyKey(req); if (!key) return validation(d.requestId);
   const auth = await authenticatedUser(req, d); if (auth.error) return auth.error; const b = parsed.data;
-  const write = await auth.client.rpc('create_my_saved_outfit', { p_title: b.title, p_note: b.note ?? null, p_garment_ids: b.garment_ids,
+  const write = await auth.client.rpc('create_my_saved_outfit', { p_title: b.title ?? '내 코디', p_note: b.note ?? null, p_garment_ids: b.garment_ids,
     p_folder_ids: b.folder_ids?.map(x => x.toLowerCase()) ?? [], p_source_mimic_job_id: b.source_mimic_job_id ?? null,
     p_source_recommendation_id: b.source_recommendation_id ?? null, p_idempotency_key: key }); if (write.error) return write.error;
   const id = write.data?.saved_outfit_id; if (!UUID.test(id ?? '')) return failure(500, 'INTERNAL_ERROR', d.requestId);

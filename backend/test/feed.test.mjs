@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler as feedCollection } from '../api/v1/feed/index.js';
@@ -52,6 +53,8 @@ test('public feed uses bound keyset pagination and never exposes raw feed paths'
     (String(url).includes('/rest/v1/feed_posts') ? response(200, [{ id: postId, created_at: rawPost.created_at },
       { id: second, created_at: '2026-10-01T02:00:00.000Z' }]) : assert.fail(`unexpected ${url}`));
   const page = await invoke(feedCollection, request, { query: { limit: '1', weather_tag: 'hot' } });
+  assert.equal(page.body.items[0].media[0].width, null);
+  assert.equal(page.body.items[0].media[0].height, null);
   assert.equal(page.statusCode, 200); assert.equal(page.body.items.length, 1); assert.equal(typeof page.body.next_cursor, 'string');
   assert.equal(JSON.stringify(page.body).includes('object_key'), false); assert.match(page.body.items[0].media[0].url, /token=read-token/);
   const rebound = await invoke(feedCollection, async () => assert.fail('network'), { query: { limit: '1', weather_tag: 'rain', cursor: page.body.next_cursor } });
@@ -222,4 +225,39 @@ test('v0.5 feed source copy passes presence flags and refuses explicit null aest
   const missingSourceAesthetic = await invoke(feedCollection, async url => auth(url) ?? response(400, { code: '22023', message: 'invalid_feed_post' }),
     { method: 'POST', body: base, headers: { 'idempotency-key': 'source-null-test' } });
   assert.equal(missingSourceAesthetic.statusCode, 422);
+});
+
+test('피드 사진 완료·목록·상세는 회전을 반영한 같은 크기를 제공한다', async () => {
+  for (const [format, orientation] of [['jpeg', 6], ['png', 1], ['webp', 1]]) {
+    const bytes = Uint8Array.from(await sharp({ create: { width: 32, height: 16, channels: 3, background: 'red' } })
+      .withMetadata({ orientation }).toFormat(format).toBuffer());
+    const expected = orientation === 6 ? [16, 32] : [32, 16];
+    const media = { id: mediaId, user_id: userId, post_id: postId, bucket_id: 'feed-private',
+      object_key: objectKey, content_type: 'image/' + format, byte_size: bytes.length, verified_at: null, deleted_at: null };
+    let dimensions;
+    const request = async (url, options) => {
+      const path = String(url);
+      if (auth(url)) return auth(url);
+      if (path.includes('/rpc/get_feed_media_fence')) return response(200, {
+        post: { id: postId, user_id: userId, visibility: 'private', deleted_at: null }, media,
+        storage: { id: storageId, updated_at: rawPost.created_at }
+      });
+      if (path.includes('/object/authenticated/')) return response(200, null, { 'content-type': media.content_type }, bytes);
+      if (path.includes('/rpc/complete_my_feed_media')) {
+        const rpc = JSON.parse(options.body);
+        assert.equal(rpc.p_outcome, 'valid');
+        dimensions = { width: rpc.p_width, height: rpc.p_height };
+        return response(200, { invalid: false });
+      }
+      if (path.includes('/rest/v1/feed_posts')) return response(200, [{ id: postId, created_at: rawPost.created_at }]);
+      return projection(url, { ...rawPost, media: [{ ...rawPost.media[0], ...dimensions }] }) ?? sign(url) ?? assert.fail(path);
+    };
+    const done = await invoke(completeMedia, request, { method: 'POST', query: { postId, mediaId },
+      headers: { 'idempotency-key': 'dimensions-test' } });
+    const list = await invoke(feedCollection, request);
+    const detail = await invoke(feedItem, request, { query: { postId } });
+    for (const post of [done.body, list.body.items[0], detail.body]) {
+      assert.deepEqual([post.media[0].width, post.media[0].height], expected);
+    }
+  }
 });

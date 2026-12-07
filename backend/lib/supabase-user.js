@@ -281,7 +281,7 @@ export function createUserClient({ env, token, request = fetch, requestId }) {
     },
     async readStoragePrefix(bucket, path, maxBytes = 65536) {
       if (!STORAGE_BUCKETS.has(bucket) || typeof path !== 'string' || path.length < 1 || path.length > 1024 ||
-          !Number.isInteger(maxBytes) || maxBytes < 16 || maxBytes > 65536) {
+          !Number.isInteger(maxBytes) || maxBytes < 16 || maxBytes > (bucket === 'feed-private' ? 20971520 : 65536)) {
         return { error: failure(500, 'INTERNAL_ERROR', requestId) };
       }
       const encoded = [bucket, ...path.split('/')].map(encodeURIComponent).join('/');

@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { categorySet } from './taxonomy.js';
 import { baseHeaders, failure } from './errors.js';
 import { readJsonObject, hasOnlyKeys } from './json-body.js';
@@ -121,7 +122,7 @@ export async function projectAndSign(actorId, postIds, d) {
   return { data: first.data.map(row => ({ id: row.id.toLowerCase(), author: { id: row.author.id.toLowerCase(), display_name: row.author.display_name },
     caption: row.caption, aesthetic_id: row.aesthetic_id.toLowerCase(), weather_code: row.weather_code, weather_tag: row.weather_tag,
     temperature_c: row.temperature_c === null ? null : Number(row.temperature_c), visibility: row.visibility,
-    media: row.media.map(item => signed.get(item.object_key)),
+    media: row.media.map(item => ({ ...signed.get(item.object_key), width: item.width ?? null, height: item.height ?? null })),
     linked_items: row.linked_items.map(item => ({ id: item.id.toLowerCase(), position: item.position, category: item.category })),
     liked_by_me: row.liked_by_me, saved_by_me: row.saved_by_me,
     like_count: Number(row.like_count), created_at: row.created_at })) };
@@ -272,12 +273,27 @@ export async function completeFeedMediaResponse(req, d) {
   }
   if (!usableFence(fence.data)) return failure(404, 'FEED_MEDIA_NOT_FOUND', d.requestId);
   let outcome = 'valid';
+  let width = null;
+  let height = null;
   if (fence.data.media.verified_at === null) {
-    const read = await auth.client.readStoragePrefix('feed-private', fence.data.media.object_key, 65536);
+    const read = await auth.client.readStoragePrefix('feed-private', fence.data.media.object_key, Math.max(16, Number(fence.data.media.byte_size)));
     if (read.error) return read.error; if (read.missing) return failure(409, 'UPLOAD_NOT_FOUND', d.requestId, true);
-    outcome = uploadValid(read.data, fence.data.media) ? 'valid' : 'invalid';
+    if (uploadValid(read.data, fence.data.media)) {
+      if (read.data.bytes.length !== Number(fence.data.media.byte_size)) {
+        return failure(503, 'STORAGE_UNAVAILABLE', d.requestId, true);
+      }
+      try {
+        const metadata = await sharp(Buffer.from(read.data.bytes)).metadata();
+        width = metadata.autoOrient.width;
+        height = metadata.autoOrient.height;
+      } catch {
+        outcome = 'invalid';
+      }
+    } else {
+      outcome = 'invalid';
+    }
   }
-  const result = await auth.client.rpc('complete_my_feed_media', { p_post_id: postId, p_media_id: mediaId, p_idempotency_key: key, p_outcome: outcome, ...storageArgs });
+  const result = await auth.client.rpc('complete_my_feed_media', { p_post_id: postId, p_media_id: mediaId, p_idempotency_key: key, p_outcome: outcome, p_width: width, p_height: height, ...storageArgs });
   if (result.error) return result.error; if (result.data?.invalid === true) return validation(d.requestId);
   const post = await projectOne(auth, postId, d, 500); return post.error ?? { status: 200, headers: baseHeaders(d.requestId), body: post.data };
 }
