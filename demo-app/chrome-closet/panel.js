@@ -6,7 +6,21 @@ const draftKey=id=>'draft-'+id;
 let cancelExtraction, remoteRequest, generatedPhoto;
 let signedInOwner, expiryTimer, authRevision=0;
 const entryReady=new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:1500));
-el('signIn').href=closetAccountPage+'#from-closet-panel';
+el('signIn').onclick=async()=>{
+  const button=el('signIn');
+  button.disabled=true;
+  try {
+    const host=await chrome.windows.getCurrent();
+    const opened=await chrome.runtime.sendMessage({type:'open-login-window',hostId:host.id});
+    if (!opened) throw Error();
+  } catch {
+    el('loginStatus').textContent='인증 창을 열지 못했습니다. 다시 눌러 주세요.';
+  } finally { button.disabled=false; }
+};
+function loginNotice(open) {
+  el('loginStatus').textContent=open?'카카오 인증 창에서 계속하세요. 인증을 마치면 이 패널에서 사진을 고를 수 있습니다.':'';
+}
+chrome.storage.session.get('closet-login-window').then(data=>loginNotice(data['closet-login-window']));
 el('accountLink').href=closetAccountPage;
 function belongsHere(item){return !!signedInOwner && !!item && (!item.owner || item.owner===signedInOwner);}
 async function syncPanel(){
@@ -456,6 +470,7 @@ el('save').onclick=async()=>{
   finally{el('save').disabled=false;}
 };
 chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='session' && changes['closet-login-window']) loginNotice(changes['closet-login-window'].newValue);
   if(area==='session' && changes[closetSessionKey]){syncPanel();return;}
   if(!signedInOwner)return;
   const event=changes['selection-'+tabId]?.newValue;

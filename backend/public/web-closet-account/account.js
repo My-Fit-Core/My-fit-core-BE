@@ -174,7 +174,7 @@ async function openAccount() {
   openRegistration({owner,profile,api,action,photo,storageUrl,categories,refresh:async()=>{garmentCursor=null; await garments();}});
   const previous=JSON.parse(sessionStorage.getItem(draftKey())||'null');
   if (previous?.owner===owner) {draft=previous;el('style').value=draft.style;}
-  message(sessionStorage.getItem('mafico-panel-login')?'로그인했습니다. 쇼핑몰 탭으로 돌아가 상품 사진을 고르세요.':'');
+  message(sessionStorage.getItem('mafico-panel-login')?'로그인했습니다. 쇼핑몰의 마피코 패널에서 상품 사진을 고르세요.':'');
   await Promise.all([garments(),posts()]);
 }
 async function start() {

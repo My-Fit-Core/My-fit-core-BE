@@ -179,8 +179,23 @@ def run(representative_jpeg=None, screenshots=None):
                 assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
             panel.set_viewport_size({'width':375,'height':760})
             capture(panel,'02-login')
-            login=ctx.new_page()
-            login.goto(target)
+            original_url=panel.url
+            def open_login():
+                with ctx.expect_page() as opened:
+                    panel.locator('#signIn').click()
+                popup=opened.value
+                popup.wait_for_url(target+'*')
+                expect(panel.locator('#loginStatus')).to_contain_text('인증 창')
+                record=sw.evaluate("async()=> (await chrome.storage.session.get('closet-login-window'))['closet-login-window']")
+                assert sw.evaluate("async id=>(await chrome.windows.get(id)).type",record['windowId'])=='popup'
+                return popup
+            cancelled=open_login()
+            cancelled.close()
+            expect(panel.locator('#loginStatus')).to_be_empty()
+            expect(panel.locator('#start')).to_be_hidden()
+            login=open_login()
+            panel.locator('#signIn').click()
+            assert sw.evaluate("async()=>(await chrome.windows.getAll({windowTypes:['popup']})).length")==1
             login.evaluate("""()=>{localStorage.setItem('mafico-web-closet-auth',JSON.stringify({
                 access_token:'fixture-account',expires_at:Date.now()/1000+3600}));window.dispatchEvent(new Event('mafico-auth-change'))}""")
             assert pending_checked.wait(5)
@@ -188,6 +203,8 @@ def run(representative_jpeg=None, screenshots=None):
             onboarding_ready.set()
             login.evaluate("window.dispatchEvent(new Event('mafico-auth-change'))")
             expect(panel.locator('#start')).to_be_visible()
+            if not login.is_closed(): login.wait_for_event('close')
+            assert panel.url==original_url
             selected_photo=representative_jpeg.read_bytes() if representative_jpeg else PNG
             mime='image/jpeg' if representative_jpeg else 'image/png'
             source='data:'+mime+';base64,'+base64.b64encode(selected_photo).decode()
@@ -208,7 +225,7 @@ def run(representative_jpeg=None, screenshots=None):
             received=account.locator('#file').evaluate('async input=>Array.from(new Uint8Array(await input.files[0].arrayBuffer()))')
             assert bytes(received)==selected_photo
             assert len(writes)==2
-            login.evaluate("""()=>{localStorage.removeItem('mafico-web-closet-auth');window.dispatchEvent(new Event('mafico-auth-change'))}""")
+            account.evaluate("""()=>{localStorage.removeItem('mafico-web-closet-auth');window.dispatchEvent(new Event('mafico-auth-change'))}""")
             expect(panel.locator('#signIn')).to_be_visible()
             expect(panel.locator('#extract')).to_be_hidden()
             ctx.close();server.shutdown()
