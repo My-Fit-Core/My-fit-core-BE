@@ -11,7 +11,7 @@ const OPTIONAL_KEYS = new Set([...KEYS, 'overlaps']);
 const ITEM_KEYS = new Set(['client_item_key', 'bbox', 'mask_object_key', 'attributes', 'confidence', 'item_index']);
 const ATTRIBUTE_KEYS = new Set(['category', 'color_hex', 'pattern', 'formality', 'activity', 'warmth', 'aesthetic_scores']);
 const ERROR_KEYS = new Set(['code', 'message', 'client_item_key']);
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+const CATEGORIES = categorySet();
 const CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BODY = 262144;
 
@@ -26,7 +26,7 @@ export async function rawBody(req, supplied, maxBody = MAX_BODY) {
   return Buffer.concat(chunks);
 }
 function validAttributes(value) {
-  // Any AI label is accepted here; labels outside the seven are moved aside by sixCategoryAttributes.
+  // Any AI label is accepted here; labels outside the product categories are moved aside by productCategoryAttributes.
   if (!only(value, ATTRIBUTE_KEYS) || typeof value.category !== 'string' ||
       [...value.category].length < 1 || [...value.category].length > 40 || /[\u0000-\u001f\u007f]/.test(value.category)) return false;
   if (value.color_hex !== undefined && value.color_hex !== null && (typeof value.color_hex !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(value.color_hex))) return false;
@@ -38,9 +38,9 @@ function validAttributes(value) {
       typeof score.score !== 'number' || !Number.isFinite(score.score) || score.score < 0 || score.score > 1))) return false;
   return true;
 }
-// A label outside the seven (e.g. other) is never stored as a category: the draft gets
+// A label outside the product categories (e.g. other) is never stored as a category: the draft gets
 // category=null and keeps the label as ai_category, so the user must choose before confirming.
-function sixCategoryAttributes(attributes) {
+function productCategoryAttributes(attributes) {
   if (CATEGORIES.has(attributes.category)) return attributes;
   return { ...attributes, category: null, ai_category: attributes.category };
 }
@@ -152,7 +152,7 @@ export function createAnalysisCallbackHandler(dependencies = {}) {
                         items.push({ mask_object_key: item.mask_object_key, storage_object_id: fence.data.object_id.toLowerCase(),
                           storage_updated_at: fence.data.object_updated_at,
                           ...metadata, item_index: item.item_index, client_item_key: item.client_item_key, bbox: item.bbox,
-                          attributes: sixCategoryAttributes(item.attributes), confidence: item.confidence, model_version: modelVersion });
+                          attributes: productCategoryAttributes(item.attributes), confidence: item.confidence, model_version: modelVersion });
                       }
                       if (storageError) result = storageError;
                       else {

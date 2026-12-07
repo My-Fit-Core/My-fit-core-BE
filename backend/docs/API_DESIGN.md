@@ -1,5 +1,7 @@
 # MAFICO(마피코) API 설계 v0.4
 
+현재 제품 분류는 의류 대분류 8종과 소분류 36종이다. [분류표와 비니 등록 예시](../../spec/product-taxonomy.md)를 참조한다. 아래 날짜별 절은 당시 계약을 기록한다.
+
 ### 2026-12-02 옷 겹침 반려 (이슈 #11, 로컬 구현, 원격 미적용)
 
 결과: [겹침반려 RESULT](../worklogs/2026-12-02_겹침반려_RESULT.md). 결정: [DECISIONS](../records/decisions/DECISIONS.md) 맨 위 블록.
