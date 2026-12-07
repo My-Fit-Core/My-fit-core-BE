@@ -18,3 +18,19 @@
 프로젝트에서 접근 가능한 모델 ID로 바꿀 수 있다. 속성 모델은 이미지 입력과 구조화 출력을 지원해야 한다. 이미지 편집 모델은 이미지 출력을 지원해야 한다. [이미지 이해](https://ai.google.dev/gemini-api/docs/image-understanding) · [구조화 출력](https://ai.google.dev/gemini-api/docs/structured-output) · [이미지 생성·편집](https://ai.google.dev/gemini-api/docs/image-generation)
 
 `node --test demo-app/closet-gemini/server.test.mjs`는 Google 호출을 대체한 응답으로 전송 형식과 오류 처리를 확인한다. 팀 배포 전에는 계정 인증, 중복 과금 방지, 작업 재조회, 보관 기간과 비용 한도를 확정한다. [웹 옷장 기능 명세](../../spec/web-closet.md)
+## 팀 모델로 누끼 비교
+
+개발 확장 0.3.0에서 팀 모델을 별도로 시험할 수 있다. 기본 누끼는 브라우저의 SegFormer가 처리한다. **팀 모델로 추출**을 누르면 이 PC의 Python 서버가 YOLOv8s-seg를 실행한다. Gemini 키는 이 단계에 필요하지 않다.
+
+1. AI 저장소의 Python 환경에 PyTorch, ultralytics, OpenCV, Pillow를 설치한다. AI 저장소에서 `python scripts/download_weights.py`를 실행한다.
+2. `chrome://extensions`에서 압축을 푼 개발 확장의 ID를 확인한다.
+3. 아래 명령에서 AI 저장소 경로와 확장 ID를 바꿔 실행한다.
+
+```powershell
+python demo-app/closet-gemini/team_mask_server.py --ai-root "D:/경로/My-fit-core-ai" --extension-id "Chrome에_표시된_확장_ID"
+```
+
+4. 확장 아이콘으로 사이드 패널을 연다. **상품 사진 고르기**를 누른 뒤 상품 사진에서 원하는 옷을 누른다.
+5. **팀 모델로 누끼 비교 → 팀 모델로 추출**을 누른다. 원본과 결과를 확인한다. **이 의류 적용**을 누른 뒤 저장한다.
+
+서버는 이 PC의 `127.0.0.1:4180`에서 지정한 확장의 요청만 받는다. 한 점에 마스크가 여럿 겹치면 해당 점을 포함하는 후보 중 모델 신뢰도가 가장 높은 옷을 보여 준다. 다른 옷을 골랐으면 원본을 다시 누른다. 이후 Gemini 분석을 시험하려면 별도의 속성·단독컷 서버도 실행한다.

@@ -34,6 +34,8 @@ function resetRemote(){
 }
 function remoteControls(){
   el('outlineTools').hidden=!preview?.point || Boolean(preview?.applied);
+  el('teamTools').hidden=el('outlineTools').hidden;
+  el('teamExtract').disabled=Boolean(remoteRequest || job);
   el('findOutline').disabled=!el('outlineConsent').checked || Boolean(remoteRequest) || Boolean(job);
   el('aiStudio').hidden=!selectedPhoto();
   for(const id of ['analyze','portrait']) el(id).disabled=!el('aiConsent').checked || Boolean(remoteRequest);
@@ -182,6 +184,7 @@ function finish(){
 el('extract').onclick=()=>{
   if(!preview||job)return;
   clearResults();resetRemote();job=crypto.randomUUID();
+  remoteControls();
   const candidateId=preview.id,request=job;
   el('extract').disabled=true;status('이 브라우저에서 의류를 찾습니다. 첫 실행 때 모델 29MB를 받습니다.');
   if(!processor)processor=new Worker('segment.mjs',{type:'module'});
@@ -276,11 +279,7 @@ async function requestGemini(task){
       const src=await renderOutline(target,result);
       if(!current())return;
       const label='Gemini · 누른 옷의 윤곽';
-      choices=choices.filter(v=>v.label!==label);
-      choices.push({label,src,category:'',color:null});
-      el('pieces').replaceChildren(...choices.map((v,i)=>new Option(v.label,String(i))));
-      el('pieces').value=String(choices.length-1);el('result').src=src;
-      el('review').hidden=false;el('localFinding').textContent=label;
+      addMaskCandidate(label,src);
       el('aiConsent').checked=false;el('outlineConsent').checked=false;
       status('원본과 윤곽을 비교하고 맞으면 이 의류 적용을 누르세요.');
     }else if(task==='attributes'){
@@ -319,6 +318,35 @@ async function requestGemini(task){
   }finally{if(remoteRequest===controller){remoteRequest=null;remoteControls();}}
 }
 el('analyze').onclick=()=>requestGemini('attributes');
+function addMaskCandidate(label,src){
+  choices=choices.filter(v=>v.label!==label);
+  choices.push({label,src,category:'',color:null});
+  el('pieces').replaceChildren(...choices.map((v,i)=>new Option(v.label,String(i))));
+  el('pieces').value=String(choices.length-1);
+  el('result').src=src;el('review').hidden=false;el('localFinding').textContent=label;
+}
+el('teamExtract').onclick=async()=>{
+  if(!preview?.point || preview.applied || remoteRequest || job)return;
+  resetRemote();
+  const controller=new AbortController(), item=preview;
+  remoteRequest=controller;remoteControls();status('팀 모델이 누른 위치의 옷을 찾습니다.');
+  try{
+    const response=await fetch('http://127.0.0.1:4180/cutout',{
+      method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+      body:JSON.stringify({image:item.src,point:item.point})
+    });
+    const result=await response.json();
+    if(controller.signal.aborted || preview?.id!==item.id)return;
+    if(!response.ok)throw Error(result.error || '팀 모델이 옷을 찾지 못했습니다.');
+    if(typeof result.image!=='string' || !result.image.startsWith('data:image/webp;base64,'))throw Error('팀 모델의 사진을 읽을 수 없습니다.');
+    addMaskCandidate('팀 모델 · '+(result.label || result.category),result.image);
+    status('원본과 팀 모델의 누끼를 확인하세요. 선택한 누끼로 속성을 분석할 수 있습니다.');
+  }catch(error){
+    if(!controller.signal.aborted)status(error instanceof TypeError?'이 PC의 팀 모델 시험 서버 연결을 확인하세요.':error.message);
+  }finally{
+    if(remoteRequest===controller){remoteRequest=null;remoteControls();}
+  }
+};
 el('findOutline').onclick=()=>requestGemini('outline');
 el('portrait').onclick=()=>requestGemini('portrait');
 el('cancelPortrait').onclick=()=>{resetRemote();status('현재 대표 사진을 유지합니다.');};

@@ -1,0 +1,604 @@
+{
+  "info": {
+    "source": "e004535f05a84054a854f345b46a522656aa3984",
+    "weights_sha256": "c319c15e86443ea61f70b40620909d737c47ff2a39381536503ac5c54772f8ac",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.15.0+cpu",
+    "ultralytics": "8.4.228",
+    "cuda": false,
+    "threads": 8,
+    "import_ms": 8386.6,
+    "status": "측정 완료",
+    "load_ms": 426.0,
+    "first_key": "musinsa-7751778",
+    "cold_first_infer_ms": 5397.4,
+    "device": "cpu",
+    "device_name": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD"
+  },
+  "rows": [
+    {
+      "key": "musinsa-7751778",
+      "title": "v lace knit (wine)",
+      "source_sha256": "8638d96d6960e08f7402ca791add468902912a4bf68cfebea8eea5c36d8ac06f",
+      "point": {
+        "x": 0.49,
+        "y": 0.54
+      },
+      "n": 2,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 242.51,
+      "local_ms": 467.05,
+      "cut_sha256": "88a1e1c5dde404a77245230f47840ed9d385787ff1f3525be086288ea1d7cf56",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.947
+        },
+        {
+          "category": "shorts",
+          "confidence": 0.811
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7822973",
+      "title": "로우라이즈 슬림 플레어 부츠컷 데님 팬츠 (진청)",
+      "source_sha256": "4b6e316912e87bcc92aea9492b1709dbe38b0fe38797cf8766fa4ba8c164217b",
+      "point": {
+        "x": 0.4,
+        "y": 0.6
+      },
+      "n": 1,
+      "index": 0,
+      "top1": "trousers",
+      "class": "trousers",
+      "infer_ms": 239.22,
+      "local_ms": 370.24,
+      "cut_sha256": "7cab81ecef15775b92db19be56057c2ce74c01508b45140cb2f075951f6d84f2",
+      "scores": {
+        "mask_iou": 0.9548,
+        "boundary_iou": 0.763
+      },
+      "candidates": [
+        {
+          "category": "trousers",
+          "confidence": 0.929
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7836556",
+      "title": "Fur Collar Shirring Bomber Jacket (Black)",
+      "source_sha256": "b1ea11d864e2dbe9afb45ff0521306c35ad4be3aeeecfaf7acf84deef1a5ab60",
+      "point": {
+        "x": 0.46,
+        "y": 0.53
+      },
+      "n": 2,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 253.19,
+      "local_ms": 409.93,
+      "cut_sha256": "e4d6dcc80f900a7c9bed9b45bb275449732c75a4032adf5e0444a47242c24496",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.913
+        },
+        {
+          "category": "trousers",
+          "confidence": 0.758
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7560933",
+      "title": "알파카 래글런 울 니트 ( 스카이블루 )",
+      "source_sha256": "729589580dc03f52ee93863ea328009b84729330bdfbf7ebef44eddd015a6173",
+      "point": {
+        "x": 0.52,
+        "y": 0.53
+      },
+      "n": 3,
+      "index": 1,
+      "top1": "skirt",
+      "class": "long_sleeved_outwear",
+      "infer_ms": 255.99,
+      "local_ms": 494.55,
+      "cut_sha256": "cf27b3c4426a808d2d5095e5a8079c75204174fd370cb5489b0b47d96b437c1c",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "skirt",
+          "confidence": 0.71
+        },
+        {
+          "category": "long_sleeved_outwear",
+          "confidence": 0.498
+        },
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.481
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7752152",
+      "title": "여성 포레스트 넥워머 헤비 패딩_185(10590-110-803-69)",
+      "source_sha256": "cc5eebd2ed9c31e464803dcc365cecce63d50e84ccabe8364b8d2fb64b037a92",
+      "point": {
+        "x": 0.5,
+        "y": 0.53
+      },
+      "n": 2,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 261.24,
+      "local_ms": 505.5,
+      "cut_sha256": "d83fb49cfc89d04bb683f4fb3dd40e6f27202f57c5a3ecff770b5f9a4fb1070d",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.926
+        },
+        {
+          "category": "trousers",
+          "confidence": 0.73
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7838751",
+      "title": "UNISEX REFINED COTTON SHIRT_UDSH6C101_BUTTER",
+      "source_sha256": "a6852aff376e9acbb630acb448ae8619987fc99c9284451dc970a15d310ba8a8",
+      "point": {
+        "x": 0.44,
+        "y": 0.28
+      },
+      "n": 3,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 267.59,
+      "local_ms": 484.65,
+      "cut_sha256": "f781f5c0f0d0670798244fec158ab8cb9315af3ff525a6f93b14a691607a9c01",
+      "scores": null,
+      "hem_class": "skirt",
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.904
+        },
+        {
+          "category": "skirt",
+          "confidence": 0.293
+        },
+        {
+          "category": "trousers",
+          "confidence": 0.291
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7762982",
+      "title": "베이직 홀가먼트 브이넥 울 니트_블랙",
+      "source_sha256": "bf5060d0fbd8c78054d737ba1c7863127d4d3d7a40536fb2d2a78ebd032fcd0c",
+      "point": {
+        "x": 0.52,
+        "y": 0.53
+      },
+      "n": 2,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 261.12,
+      "local_ms": 422.44,
+      "cut_sha256": "cf175badc18452ed40f992e7427827b21b40de58c7cbe0190b02b4f2b2e6c1f7",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.95
+        },
+        {
+          "category": "skirt",
+          "confidence": 0.715
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7701908",
+      "title": "[커브핏]잔골덴커브팬츠 (GYDP260901)",
+      "source_sha256": "0932c2423213fe48ff308bacb5e20fe41d8227622573843b829056ec0bb94141",
+      "point": {
+        "x": 0.43,
+        "y": 0.64
+      },
+      "n": 3,
+      "index": 1,
+      "top1": "long_sleeved_shirt",
+      "class": "shorts",
+      "infer_ms": 274.39,
+      "local_ms": 535.42,
+      "cut_sha256": "d45b2eed7d77808c4dfe7298581e5e81678e3739d54d348cb04715fc07e8e9e8",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.654
+        },
+        {
+          "category": "shorts",
+          "confidence": 0.368
+        },
+        {
+          "category": "trousers",
+          "confidence": 0.297
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7788164",
+      "title": "[미쏘x지애] [캐시미어블렌드] 브이넥 니트_MIWKAH19AA",
+      "source_sha256": "16e173eb2db6e99880fe9ea1e9c76f899f2dff3af00c0e66a253e2eb92aebea2",
+      "point": {
+        "x": 0.42,
+        "y": 0.53
+      },
+      "n": 2,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 281.32,
+      "local_ms": 496.9,
+      "cut_sha256": "b1aff312e6a022cb0b0227d803aa1c651d0a9197820f6b18aece19f21e5297bc",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.942
+        },
+        {
+          "category": "trousers",
+          "confidence": 0.916
+        }
+      ]
+    },
+    {
+      "key": "musinsa-7859669",
+      "title": "워시드 코튼 스트레이트 팬츠 (카키)",
+      "source_sha256": "df6f0a71e8408fb8de62c15e415838c2eff1c26ec7dab21423f2597e9d372b7e",
+      "point": {
+        "x": 0.4,
+        "y": 0.59
+      },
+      "n": 1,
+      "index": 0,
+      "top1": "trousers",
+      "class": "trousers",
+      "infer_ms": 243.38,
+      "local_ms": 400.91,
+      "cut_sha256": "42e90ba659c880b9b25c3f64537175aa61a56efa69a56f3be9ed5e45e05f3729",
+      "scores": {
+        "mask_iou": 0.969,
+        "boundary_iou": 0.7852
+      },
+      "candidates": [
+        {
+          "category": "trousers",
+          "confidence": 0.928
+        }
+      ]
+    },
+    {
+      "key": "ably-20266189",
+      "title": "pocketgirl [데일리/핫아이템] 버뮤다 데님 팬츠 (s,m) - 에이블리",
+      "source_sha256": "98a321039c7daa0d5e0e54cf0e3a87316f13b8b48c8a46a2a4e25f93fded3799",
+      "point": {
+        "x": 0.47,
+        "y": 0.43
+      },
+      "n": 1,
+      "index": 0,
+      "top1": "shorts",
+      "class": "shorts",
+      "infer_ms": 250.02,
+      "local_ms": 604.04,
+      "cut_sha256": "559efd011bed48c383425193fb61659de27c060347ebfe336e956b783a47c88a",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "shorts",
+          "confidence": 0.957
+        }
+      ]
+    },
+    {
+      "key": "ably-37021596",
+      "title": "드벨라 [🪽가성비짱!!/리얼폭스퍼!!🪽] B 폭스카라 물결 퀼팅 롱 오리털 패딩 - 에이블리",
+      "source_sha256": "ba199c1a86d779c2cd8bd0b555fd199797229bd37ab279da7262380c30646e0a",
+      "point": {
+        "x": 0.5,
+        "y": 0.51
+      },
+      "n": 3,
+      "index": 0,
+      "top1": "trousers",
+      "class": "trousers",
+      "infer_ms": 304.14,
+      "local_ms": 400.54,
+      "cut_sha256": "f0bd8579937fd7559d0a6244f0e514b166417f72945a58f9ab5cafe8bed9ca00",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "trousers",
+          "confidence": 0.72
+        },
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.526
+        },
+        {
+          "category": "long_sleeved_dress",
+          "confidence": 0.505
+        }
+      ]
+    },
+    {
+      "key": "ably-5635539",
+      "title": "에이브 윈드 배색 후드집업 (남여공용) - 에이블리",
+      "source_sha256": "92ed3db4cdd8ccfe3f716085b4f386000f4f51ae6a34f7eeaa0622e23efc12a6",
+      "point": {
+        "x": 0.43,
+        "y": 0.49
+      },
+      "n": 4,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 274.85,
+      "local_ms": 437.24,
+      "cut_sha256": "4d08d61924e5e6455e3e4d171572ba96c0eb43b5176c6f411a308c6b0fa289ad",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.872
+        },
+        {
+          "category": "trousers",
+          "confidence": 0.617
+        },
+        {
+          "category": "shorts",
+          "confidence": 0.276
+        },
+        {
+          "category": "shorts",
+          "confidence": 0.263
+        }
+      ]
+    },
+    {
+      "key": "ably-43418899",
+      "title": "벨라누아 캐주얼 여성 캐주얼 데일리 원피스 필수템 - 에이블리",
+      "source_sha256": "41cb500312567d26facb70b430b1e433161ce4fd958b816f7bf3ff5bfa228e10",
+      "point": {
+        "x": 0.52,
+        "y": 0.57
+      },
+      "n": 1,
+      "index": 0,
+      "top1": "long_sleeved_dress",
+      "class": "long_sleeved_dress",
+      "infer_ms": 342.0,
+      "local_ms": 455.73,
+      "cut_sha256": "78c68b25b7be1c96392316535470dbf51857b0fa83dc972added3a0578fd6087",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_dress",
+          "confidence": 0.949
+        }
+      ]
+    },
+    {
+      "key": "ably-49935296",
+      "title": "매일 원턱 와이드 슬랙스  베이지 (325721LY2A) 여성",
+      "source_sha256": "3a21452727d91ac156bcf520731d5e8f784adcd18ba088a95bbce63a5926b694",
+      "point": {
+        "x": 0.5,
+        "y": 0.56
+      },
+      "n": 3,
+      "index": 0,
+      "top1": "trousers",
+      "class": "trousers",
+      "infer_ms": 294.17,
+      "local_ms": 509.13,
+      "cut_sha256": "bc729a52b0675180edad360687598b3eefd1bf429191a4c4875dd7d77274cdfa",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "trousers",
+          "confidence": 0.908
+        },
+        {
+          "category": "vest",
+          "confidence": 0.485
+        },
+        {
+          "category": "short_sleeved_shirt",
+          "confidence": 0.407
+        }
+      ]
+    },
+    {
+      "key": "ably-58272663",
+      "title": "블루체크 숏 크롭 여성 여름 가디건 레이스 - 에이블리",
+      "source_sha256": "bc9ee26b7008a202de1cc00dfadcebd4e0c8898c9d9aadb21a8a5f5a2fce466b",
+      "point": {
+        "x": 0.71,
+        "y": 0.48
+      },
+      "n": 2,
+      "index": 1,
+      "top1": "shorts",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 295.91,
+      "local_ms": 593.05,
+      "cut_sha256": "61d9c78fd0b199dcea724cfb44e9172c49c41300fb38d664ae82027bbf29910a",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "shorts",
+          "confidence": 0.89
+        },
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.879
+        }
+      ]
+    },
+    {
+      "key": "ably-2743864",
+      "title": "워너비뮤즈 [﻿롱롱기장/핏보장] 찰랑찰랑 와이드 일자 롱 슬랙스 아이보리 블랙 S M - 에이블리",
+      "source_sha256": "dab2c71c26a99b36bc6107592dd228f443da2aaa75ac648640ba4a74b77c624d",
+      "point": {
+        "x": 0.56,
+        "y": 0.71
+      },
+      "n": 2,
+      "index": 0,
+      "top1": "trousers",
+      "class": "trousers",
+      "infer_ms": 321.81,
+      "local_ms": 492.13,
+      "cut_sha256": "47643e5937fceb2d41727d4787feb151ca05a6d3bf2edd9b43974a06b9364a1f",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "trousers",
+          "confidence": 0.915
+        },
+        {
+          "category": "short_sleeved_shirt",
+          "confidence": 0.88
+        }
+      ]
+    },
+    {
+      "key": "ably-53315442",
+      "title": "23SS 여성 아스페시 자켓 0922 G20885042 White - 에이블리",
+      "source_sha256": "ccb2f231d2b1492e793ca07ab5616f777358b80aaf3a850bfccfeee9361f460b",
+      "point": {
+        "x": 0.46,
+        "y": 0.43
+      },
+      "n": 2,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 212.38,
+      "local_ms": 279.4,
+      "cut_sha256": "55e37d2c1b907b9903d9180c2269bb0d218ab147c568db9e668ccf0cdd065d18",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.896
+        },
+        {
+          "category": "skirt",
+          "confidence": 0.84
+        }
+      ]
+    },
+    {
+      "key": "ably-36342682",
+      "title": "더마네이 23SS 여성 더 마네이 롱 스커트 S23TMWJOSASKIRT BEIGE - 에이블리",
+      "source_sha256": "56114bfdb11a45d78d2217f769c658b39f10ecc1064c35bf717bc43e437a0bd1",
+      "point": {
+        "x": 0.5,
+        "y": 0.42
+      },
+      "n": 1,
+      "index": 0,
+      "top1": "trousers",
+      "class": "trousers",
+      "infer_ms": 267.57,
+      "local_ms": 345.35,
+      "cut_sha256": "4c547c402dc10ec698fccb07ccd5ac1badf683b077458c24080a1c709c536868",
+      "scores": {
+        "mask_iou": 0.9557,
+        "boundary_iou": 0.7143
+      },
+      "candidates": [
+        {
+          "category": "trousers",
+          "confidence": 0.923
+        }
+      ]
+    },
+    {
+      "key": "ably-13256997",
+      "title": "모닝딜라이트 여자멀티컬러썸머크롭니트 - 에이블리",
+      "source_sha256": "33c1298f0def76e470fd2b98eb430bec44e78ef941ad7f480f819b71777e27e4",
+      "point": {
+        "x": 0.24,
+        "y": 0.46
+      },
+      "n": 3,
+      "index": 0,
+      "top1": "long_sleeved_shirt",
+      "class": "long_sleeved_shirt",
+      "infer_ms": 346.07,
+      "local_ms": 581.86,
+      "cut_sha256": "bf3d8361c1b45803bbd4df2127f3f7f1f67a8c4862c24f64a75322d7570552f5",
+      "scores": null,
+      "candidates": [
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.855
+        },
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.356
+        },
+        {
+          "category": "long_sleeved_shirt",
+          "confidence": 0.311
+        }
+      ]
+    }
+  ],
+  "repeat_ms": [
+    245.79,
+    251.58,
+    243.53,
+    246.26,
+    253.97,
+    255.05,
+    242.69,
+    249.02,
+    246.19,
+    244.75,
+    245.23,
+    249.17,
+    239.95,
+    250.6,
+    241.22,
+    240.09,
+    268.33,
+    245.87,
+    241.65,
+    243.68
+  ]
+}

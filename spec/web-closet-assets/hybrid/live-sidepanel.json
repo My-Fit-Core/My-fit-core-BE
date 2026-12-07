@@ -1,0 +1,20 @@
+{
+  "url": "https://en.dunststudio.com/products/unisex-refined-cotton-shirt-butter",
+  "status": 200,
+  "name": "DUNST men's refined cotton shirt in butter",
+  "context": "SIDE_PANEL",
+  "manifest_test_hosts": [
+    "https://en.dunststudio.com/*"
+  ],
+  "clicked": true,
+  "segformer_sha256": "1596369cd01d8f62cb1b82e21b93ea6f757a9fdba7449d52dfdc531d8f4ffb9c",
+  "baseline_status": "대상을 고른 뒤 적용하거나 AI 속성 제안을 확인하세요.",
+  "team_source_sha256": "f1e838d1c0925a2ea8d2569699c0657e3ee59b5f2abf0c0746a8071862a65568",
+  "team_cut_sha256": "a87ad261bc73b7ef1aaab735fc83365d2b9b54d3c6108b44842404c28ae708ab",
+  "team_http": 200,
+  "team_class": "long_sleeved_shirt",
+  "team_infer_ms": 5984,
+  "saved_reload": true,
+  "restored": true,
+  "panel_width": 360
+}
