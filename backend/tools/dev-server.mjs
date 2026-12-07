@@ -92,6 +92,25 @@ function readBody(req) {
 
 const server = http.createServer(async (req, res) => {
   const started = Date.now(); const url = new URL(req.url, `http://localhost:${port}`);
+  if (url.pathname === '/' && (url.searchParams.has('code') || url.searchParams.has('error'))) {
+    res.writeHead(302, { Location: '/web-closet-account/' + url.search, 'Cache-Control':'no-store','Referrer-Policy':'no-referrer' });
+    return res.end();
+  }
+  const accountFiles = {
+    '/': ['../index.html', 'text/html; charset=utf-8'],
+    '/web-closet-account/': ['index.html', 'text/html; charset=utf-8'],
+    '/web-closet-account/account.css': ['account.css', 'text/css'],
+    '/web-closet-account/registration.js': ['registration.js','text/javascript'],
+    '/web-closet-account/account.js': ['account.js', 'text/javascript'],
+    '/web-closet-account/supabase.js': ['supabase.js', 'text/javascript'],
+  };
+  if (req.method === 'GET' && Object.hasOwn(accountFiles, url.pathname)) {
+    const [file, type] = accountFiles[url.pathname];
+    const source = new URL('../public/web-closet-account/' + file, import.meta.url);
+    if (!fs.existsSync(source)) { res.writeHead(503); return res.end(); }
+    res.writeHead(200, {'Content-Type':type, 'Referrer-Policy':'no-referrer','Cache-Control':'no-store','X-Frame-Options':'DENY'});
+    return fs.createReadStream(source).pipe(res);
+  }
   res.status = code => { res.statusCode = code; return res; };
   res.json = body => { if (!res.getHeader('content-type')) res.setHeader('content-type', 'application/json; charset=utf-8'); res.end(JSON.stringify(body)); return res; };
   // 데모 제어: 날씨 장애 재현 등(로컬 전용)
@@ -125,4 +144,4 @@ const server = http.createServer(async (req, res) => {
     console.log(`${req.method} ${url.pathname} → ${res.statusCode} (${Date.now() - started}ms)`);
   }
 });
-server.listen(port, () => console.log(`MAFICO dev server http://localhost:${port}  routes=${routes.length}  origin=${origins.join(',')}  weather=${weatherMode}`));
+server.listen(port, args.host, () => console.log(`MAFICO dev server http://localhost:${port}  routes=${routes.length}  origin=${origins.join(',')}  weather=${weatherMode}`));

@@ -1,4 +1,4 @@
-# 웹 옷장 Chrome 확장 0.2.2
+# 웹 옷장 Chrome 확장
 
 ## 설치
 
@@ -9,6 +9,16 @@
 1. [팀 시험판 ZIP](https://mafico-web-closet-review-a9d3f3e.vercel.app/web-closet-0.2.2.zip)을 내려받는다. 압축을 푼다.
 2. PC Chrome 116 이상에서 `chrome://extensions`를 연다. 개발자 모드를 켠다.
 3. **압축해제된 확장 프로그램을 로드합니다**를 누른다. manifest.json이 있는 폴더를 고른다. 기존 설치 폴더를 교체했다면 확장 카드에서 새로고침을 누른다.
+
+## 개발판에서 계정 옷장 열기
+
+1. 이 저장소의 `backend` 폴더에서 `npm ci`, `npm run build`, `node tools/dev-server.mjs --port 3000 --host 127.0.0.1`을 차례로 실행한다. 개발 서버는 기존 팀 시험 프로젝트 설정을 사용한다.
+2. 확장에서 **계정 옷장 열기**를 누른다. [로컬 계정 옷장](http://localhost:3000/web-closet-account/)에서 **카카오로 로그인**을 누른다. 처음 로그인하면 대표 스타일을 고른다.
+3. 쇼핑 사진을 담은 뒤 **기기 옷장**에서 **계정 옷장에 등록**을 누른다. 열린 탭에서 계정 이름과 사진을 확인한다. 분석에 동의하고 **사진 분석 시작**을 누른다.
+4. **결과 확인**을 누른다. 등록할 옷과 분류를 확인한다. **선택한 옷 등록**을 누른다. 서버에 연결된 분석 작업자가 필요하다.
+5. 계정 옷장에서 2~4벌을 선택한다. **배치 확인**, **비공개 초안 저장**을 차례로 누른다.
+
+이 주소는 개발자 PC에서 열린다. 다른 PC에서 스토어 설치본으로 시험하려면 계정 웹과 API를 같은 HTTPS 주소에 배포한다. Supabase Auth의 허용 반환 주소에 `https://배포호스트/web-closet-account/`를 등록한다. 로컬 시험에는 `http://localhost:3000/web-closet-account/`를 등록한다. 카카오 개발자 콘솔에는 해당 Supabase 프로젝트의 `/auth/v1/callback` 주소를 등록한다. 확장 빌드에서 `panel-view.js`의 계정 주소와 `manifest.json`의 `externally_connectable.matches`를 배포 호스트에 맞춘다. 브라우저에서 실제 주소와 로그아웃을 확인한 뒤 스토어에 제출한다.
 
 ## 상품 사진으로 시험
 1. 쇼핑몰 상품 페이지를 연다. Chrome 툴바에서 **마피코 · 웹 옷장**을 누른다.

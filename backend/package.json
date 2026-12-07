@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": "22.x" },
   "scripts": {
+    "build": "node tools/prepare-closet-sdk.mjs",
     "test": "node --test test/*.test.mjs",
     "test:schema": "node scripts/validate-schema.mjs",
     "coverage:contract": "node scripts/report-coverage.mjs",
@@ -15,5 +16,8 @@
     "@apidevtools/swagger-parser": "13.1.0",
     "@electric-sql/pglite": "0.5.8",
     "yaml": "2.9.1"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
   }
 }

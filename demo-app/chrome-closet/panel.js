@@ -1,5 +1,5 @@
 ﻿const el=id=>document.getElementById(id);
-const labels={owned:'옷장',wish:'위시리스트'};
+const labels={owned:'기기 옷장',wish:'위시리스트'};
 const status=text=>{el('status').textContent=text;};
 let view='pick',preview=null,tabId,revision=0,job=null,choices=[];
 const draftKey=id=>'draft-'+id;
@@ -120,6 +120,31 @@ async function renderCollection() {
     const site = document.createElement('small');
     site.textContent = new URL(item.url).hostname || '로컬 시연 페이지';
     card.append(img,link,site);
+    const format = /^data:image\/(png|webp|jpeg);base64,/i.exec(item.src);
+    if (format) {
+      const register=document.createElement('button');
+      register.textContent='계정 옷장에 등록';
+      register.onclick=async()=>{
+        register.disabled=true;
+        try {
+          const target=new URL(el('accountLink').href);
+          const nonce=crypto.randomUUID();
+          const tab=await chrome.tabs.create({url:'about:blank'});
+          await chrome.storage.session.set({['account-import-'+tab.id]:{
+            nonce, item:item.storageKey, url:target.href, expires:Date.now()+20*60*1000
+          }});
+          target.hash=new URLSearchParams({extension:chrome.runtime.id,transfer:nonce}).toString();
+          await chrome.tabs.update(tab.id,{url:target.href});
+        } catch {status('계정 옷장을 열지 못했습니다. 대표 사진을 내려받아 등록하세요.');}
+        finally {register.disabled=false;}
+      };
+      card.append(register);
+      const savePhoto=document.createElement('a');
+      savePhoto.href=item.src;
+      savePhoto.download='mafico-'+item.id+'.'+format[1];
+      savePhoto.textContent='대표 사진 내려받기';
+      card.append(savePhoto);
+    }
     const details=document.createElement('details'), summary=document.createElement('summary'), editor=document.createElement('div');
     details.className='saved-details';summary.textContent='상세 정보';editor.className='garment-details';
     details.append(summary,editor);card.append(details);

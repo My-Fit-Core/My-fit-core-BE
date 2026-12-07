@@ -41,3 +41,18 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   return true;
 });
 chrome.tabs.onRemoved.addListener(id=>chrome.storage.session.remove('selection-'+id));
+chrome.runtime.onMessageExternal.addListener((request,sender,respond)=>{
+  if (request?.type!=='read-selected-photo' || !Number.isInteger(sender.tab?.id) || sender.frameId!==0) return;
+  const key='account-import-'+sender.tab.id;
+  (async()=>{
+    const pending=(await chrome.storage.session.get(key))[key];
+    if (!pending || pending.expires<Date.now() || pending.nonce!==request.nonce) return {};
+    const page=new URL(sender.url);
+    if (page.origin+page.pathname!==pending.url) return {};
+    const item=(await chrome.storage.local.get(pending.item))[pending.item];
+    if (!/^data:image\/(png|webp|jpeg);base64,/i.test(item?.src)) return {};
+    return {image:item.src};
+  })().then(respond,()=>respond({}));
+  return true;
+});
+chrome.tabs.onRemoved.addListener(id=>chrome.storage.session.remove('account-import-'+id));

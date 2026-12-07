@@ -1,9 +1,9 @@
 // 웹 초안과 확장은 같은 패널을 사용한다.
 document.querySelector('.closet').innerHTML = `
-  <header class="mast"><strong>MAFICO</strong><span>웹 옷장</span></header>
+  <header class="mast"><strong>MAFICO</strong><span>웹 옷장</span><a id="accountLink" href="http://localhost:3000/web-closet-account/" target="_blank" rel="noopener noreferrer">계정 옷장 열기</a></header>
   <nav class="dock" aria-label="웹 옷장 메뉴">
     <button data-view="pick" aria-pressed="true">수집</button>
-    <button data-view="owned" aria-pressed="false">옷장</button>
+    <button data-view="owned" aria-pressed="false">기기 옷장</button>
     <button data-view="wish" aria-pressed="false">위시리스트</button>
   </nav>
   <div class="pages">
@@ -12,7 +12,7 @@ document.querySelector('.closet').innerHTML = `
         <div id="emptyHint">
           <div class="finder" aria-hidden="true"><i class="glyph gallery"></i></div>
           <h1>옷 사진 수집</h1>
-          <p>쇼핑 페이지에서 옷 사진을 골라<br>내 옷장에 보관하세요.</p>
+          <p>쇼핑 페이지에서 옷 사진을 골라<br>이 기기에 보관하세요.</p>
         </div>
         <h1 class="editing-title">옷 편집</h1>
         <button id="start" class="primary"><i class="glyph gallery"></i><span>상품 사진 고르기</span></button>
@@ -64,7 +64,7 @@ document.querySelector('.closet').innerHTML = `
           <label>이름<input id="name" maxlength="100"></label>
           <label>대분류<input id="category" maxlength="40" list="categories"><datalist id="categories"><option>상의</option><option>하의</option><option>아우터</option><option>가방</option><option>신발</option><option>액세서리</option></datalist></label>
           <label>대표 색<input id="color" type="color" value="#808080"></label>
-          <label>저장 위치<select id="destination"><option value="owned">옷장</option><option value="wish" selected>위시리스트</option></select></label>
+          <label>저장 위치<select id="destination"><option value="owned">기기 옷장</option><option value="wish" selected>위시리스트</option></select></label>
           <div id="garmentDetails" class="garment-details"></div>
           <datalist id="closetNames"></datalist>
         </section>

@@ -4,6 +4,7 @@
   "description": "쇼핑 페이지에서 이미지를 골라 내 옷장과 구매 후보에 담습니다.",
   "version": "0.3.0",
   "minimum_chrome_version": "116",
+  "externally_connectable": { "matches": ["http://localhost/*"] },
   "permissions": [
     "activeTab",
     "sidePanel",
