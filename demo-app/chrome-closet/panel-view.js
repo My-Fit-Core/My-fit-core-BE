@@ -12,7 +12,7 @@ document.querySelector('.closet').innerHTML = `
         <div id="emptyHint">
           <div class="finder" aria-hidden="true"><i class="glyph gallery"></i></div>
           <h1>옷 사진 수집</h1>
-          <p>쇼핑 페이지에서 옷 사진을 골라<br>이 기기에 보관하세요.</p>
+          <p>쇼핑몰에서 사진을 누르면 여기에 등록 후보가 나타납니다. 사진을 확인한 뒤 저장하세요.</p>
         </div>
         <h1 class="editing-title">옷 편집</h1>
         <button id="start" class="primary"><i class="glyph gallery"></i><span>상품 사진 고르기</span></button>

@@ -70,7 +70,7 @@ function show(item){
   el('sourceNote').textContent=item.applied?'적용한 대표 사진입니다.':'원하는 옷을 사진에서 누르면 그 위치에서 다시 추출합니다.';
   if(item.transparent && !item.applied) el('sourceNote').textContent='투명 배경 원본입니다. 그대로 저장하거나 사진 속 옷을 눌러 추출하세요.';
 }
-async function refresh(id=preview?.id, autoExtract=false){
+async function refresh(id=preview?.id, autoExtract=false, destination){
   const token=++revision;
   const all=await chrome.storage.local.get(null);
   if(token!==revision)return;
@@ -80,6 +80,11 @@ async function refresh(id=preview?.id, autoExtract=false){
   el('drafts').replaceChildren(...drafts.map(v=>new Option(v.name,v.id)));
   el('queue').hidden=drafts.length < 2;
   const item=drafts.find(v=>v.id===id)||drafts[0];
+  if(item && item.id===id && destination && !item.group){
+    item.group=destination;
+    await chrome.storage.local.set({[draftKey(id)]:item});
+    if(token!==revision)return;
+  }
   if(item)el('drafts').value=item.id;
   show(item);
   if(autoExtract && item && !item.applied && !item.transparent) el('extract').click();
@@ -103,7 +108,12 @@ async function renderCollection() {
     const empty = document.createElement('p');
     empty.className = 'empty-list';
     empty.textContent = '아직 담은 옷이 없어요.';
-    list.append(empty);
+    const destination=view;
+    const choose=document.createElement('button');
+    choose.className='primary';
+    choose.textContent='상품 사진 고르기';
+    choose.onclick=()=>startPicker(destination);
+    list.append(empty,choose);
   }
   for (const item of items) {
     const card = document.createElement('article');
@@ -196,12 +206,21 @@ async function activeTab(){
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
   tabId=tab?.id;
 }
-el('start').onclick=async()=>{
+let pickerDestination;
+async function startPicker(destination){
+  pickerDestination=null;
+  await navigate('pick');
   try{
-    await activeTab();await chrome.scripting.executeScript({target:{tabId},files:['image-point.js','pick.js']});
-    status('쇼핑 페이지에서 상품 사진을 클릭하세요. Esc로 취소합니다.');
-  }catch{status('쇼핑 페이지의 툴바에서 확장 아이콘을 다시 누르세요.');}
-};
+    await activeTab();
+    pickerDestination={tabId,destination};
+    await chrome.scripting.executeScript({target:{tabId},files:['image-point.js','pick.js']});
+    status('쇼핑몰 페이지에서 옷 사진을 누르세요. 선택한 사진은 등록 후보에 표시됩니다.');
+  }catch{
+    pickerDestination=null;
+    status('이 탭에서 사진 선택을 시작하지 못했습니다. 쇼핑몰 탭에서 Chrome 툴바의 마피코 확장을 열고 다시 시도하세요.');
+  }
+}
+el('start').onclick=()=>startPicker();
 let processor;
 function finish(){
   job=null;cancelExtraction=null;el('extract').disabled=false;remoteControls();
@@ -389,15 +408,17 @@ el('save').onclick=async()=>{
   el('save').disabled=true;
   try{
     await chrome.storage.local.set({[storageKey]:item});
-    await chrome.storage.local.remove(draftKey(candidate.id));await refresh();await navigate(group);status('대표 사진을 저장했습니다.');
+    await chrome.storage.local.remove(draftKey(candidate.id));await refresh();await navigate(group);status(labels[group]+'에 대표 사진을 저장했습니다.');
   }catch{status('저장하지 못했습니다. 저장 공간을 확인하세요.');}
   finally{el('save').disabled=false;}
 };
 chrome.storage.onChanged.addListener((changes,area)=>{
   const event=changes['selection-'+tabId]?.newValue;
   if(area==='session'&&event){
+    const destination=pickerDestination?.tabId===tabId ? pickerDestination.destination : undefined;
+    pickerDestination=null;
     if(event.error){status(event.error);return;}
-    cancelExtraction?.();navigate('pick');refresh(event.id,true);
+    cancelExtraction?.();navigate('pick');refresh(event.id,true,destination);
   }
   if(area==='local'&&view!=='pick'&&!document.querySelector('.saved-details[open]'))renderCollection();
 });
