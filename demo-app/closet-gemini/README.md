@@ -1,6 +1,6 @@
 # 웹 옷장 Gemini 시험 서버
 
-확장 0.3.0 개발판이 사용자가 선택한 의류 사진을 보낸다. 이 서버는 개발 PC의 루프백 주소에서 실행한다. 확장의 출처를 확인한 뒤 Gemini를 호출한다. 서버는 요청 사진이나 결과를 파일로 쓰지 않는다. Google의 데이터 이용·보관 조건은 사용할 계정과 계약에 따라 확인한다.
+확장 0.3.0 개발판이 사용자가 선택한 의류 사진을 보낸다. 이 서버는 개발 PC의 루프백 주소에서 실행한다. 확장의 출처와 사용자 세션을 확인한 뒤 Gemini를 호출한다. Gemini 서버와 팀 누끼 서버는 요청 사진을 읽기 전에 로컬 계정 API에서 로그인과 온보딩 완료 상태를 확인한다. [계정 서버 실행 순서](../chrome-closet/README.md#개발판에서-계정-옷장-열기) 서버는 요청 사진이나 결과를 파일로 쓰지 않는다. Google의 데이터 이용·보관 조건은 사용할 계정과 계약에 따라 확인한다.
 
 ## 실행
 
@@ -17,7 +17,7 @@
 
 프로젝트에서 접근 가능한 모델 ID로 바꿀 수 있다. 속성 모델은 이미지 입력과 구조화 출력을 지원해야 한다. 이미지 편집 모델은 이미지 출력을 지원해야 한다. [이미지 이해](https://ai.google.dev/gemini-api/docs/image-understanding) · [구조화 출력](https://ai.google.dev/gemini-api/docs/structured-output) · [이미지 생성·편집](https://ai.google.dev/gemini-api/docs/image-generation)
 
-`node --test demo-app/closet-gemini/server.test.mjs`는 Google 호출을 대체한 응답으로 전송 형식과 오류 처리를 확인한다. 팀 배포 전에는 계정 인증, 중복 과금 방지, 작업 재조회, 보관 기간과 비용 한도를 확정한다. [웹 옷장 기능 명세](../../spec/web-closet.md)
+`node --test demo-app/closet-gemini/server.test.mjs`는 Google 호출을 대체한 응답으로 전송 형식과 오류 처리를 확인한다. 팀 배포 전에는 중복 과금 방지, 작업 재조회, 보관 기간과 비용 한도를 확정한다. [웹 옷장 기능 명세](../../spec/web-closet.md)
 ## 팀 모델로 누끼 비교
 
 개발 확장 0.3.0에서 팀 모델을 별도로 시험할 수 있다. 기본 누끼는 브라우저의 SegFormer가 처리한다. **팀 모델로 추출**을 누르면 이 PC의 Python 서버가 YOLOv8s-seg를 실행한다. Gemini 키는 이 단계에 필요하지 않다.

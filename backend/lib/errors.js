@@ -1,5 +1,6 @@
 export const MESSAGES = Object.freeze({
   METHOD_NOT_ALLOWED: '지원하지 않는 요청 방식입니다.',
+  ONBOARDING_REQUIRED: '계정 화면에서 대표 스타일을 저장하세요.',
   AUTH_REQUIRED: '인증이 필요합니다.',
   INVALID_TOKEN: '유효하지 않은 인증 토큰입니다.',
   SUPABASE_NOT_CONFIGURED: '데이터베이스 연결이 설정되지 않았습니다.',

@@ -104,6 +104,11 @@ const server = http.createServer(async (req, res) => {
     '/web-closet-account/account.js': ['account.js', 'text/javascript'],
     '/web-closet-account/supabase.js': ['supabase.js', 'text/javascript'],
   };
+  for (const [file,type] of Object.entries({
+    'entry.css':'text/css','A2Z-ExtraLight.woff2':'font/woff2','A2Z-SemiBold.woff2':'font/woff2',
+    'splash-artwork.webp':'image/webp','login-artwork.webp':'image/webp','splash-wordmark.png':'image/png',
+    'kakao_login_kr_medium.svg':'image/svg+xml'
+  })) accountFiles['/web-closet-account/entry/'+file]=['entry/'+file,type];
   if (req.method === 'GET' && Object.hasOwn(accountFiles, url.pathname)) {
     const [file, type] = accountFiles[url.pathname];
     const source = new URL('../public/web-closet-account/' + file, import.meta.url);

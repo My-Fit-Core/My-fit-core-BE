@@ -1,4 +1,27 @@
 ﻿chrome.action.onClicked.addListener(tab => chrome.sidePanel.open({windowId:tab.windowId}));
+importScripts('account-site.js','session.js');
+let sessionChange=0;
+chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+  if (message.type!=='account-session' || sender.frameId!==0 || !sender.tab) return;
+  const page=new URL(sender.url);
+  if (page.origin+page.pathname!==closetAccountPage) return;
+  const change=++sessionChange;
+  (async()=>{
+    const {token,expiresAt}=message;
+    if (typeof token!=='string' || !Number.isFinite(expiresAt) || expiresAt<=Date.now()/1000) {
+      await chrome.storage.session.remove(closetSessionKey);return;
+    }
+    const current=await currentClosetSession();
+    if (change!==sessionChange || current?.token===token) return;
+    if (current) await chrome.storage.session.remove(closetSessionKey);
+    const owner=await checkClosetToken(token);
+    if (change===sessionChange) await chrome.storage.session.set({[closetSessionKey]:{token,owner,expiresAt}});
+  })().then(()=>respond(true),async()=>{
+    if (change===sessionChange) await chrome.storage.session.remove(closetSessionKey);
+    respond(false);
+  });
+  return true;
+});
 async function visibleImage(tab, crop) {
   const active = async () => (await chrome.tabs.query({active:true,windowId:tab.windowId}))[0]?.id === tab.id;
   if (!await active()) throw Error('선택한 탭을 다시 여세요.');
@@ -20,17 +43,21 @@ async function visibleImage(tab, crop) {
   } finally {bitmap.close();}
 }
 async function collect(message,tab) {
+  const session=await currentClosetSession();
+  const keyForTab='picker-owner-'+tab.id;
+  if (!session || (await chrome.storage.session.get(keyForTab))[keyForTab]!==session.owner ||
+      await checkClosetToken(session.token)!==session.owner) throw Error('로그인한 뒤 상품 사진을 다시 고르세요.');
   const item=message.item;
-  const fingerprint=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(item.url+'\n'+item.imageUrl));
+  const fingerprint=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(session.owner+'\n'+item.url+'\n'+item.imageUrl));
   const id=Array.from(new Uint8Array(fingerprint),v=>v.toString(16).padStart(2,'0')).join('');
   const key='draft-'+id;
   if (!(await chrome.storage.local.get(key))[key]) {
     const captured=!/^data:image\/(?:jpeg|webp);base64,/.test(item.src);
     if(captured) item.src=await visibleImage(tab,message.crop);
     if(!/^https?:/.test(item.imageUrl)) delete item.imageUrl;
-    await chrome.storage.local.set({[key]:{...item,id,captured,created:Date.now()}});
+    await chrome.storage.local.set({[key]:{...item,id,owner:session.owner,captured,created:Date.now()}});
   }
-  await chrome.storage.session.set({['selection-'+tab.id]:{id,at:Date.now()}});
+  await chrome.storage.session.set({['selection-'+tab.id]:{id,owner:session.owner,at:Date.now()}});
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message.type!=='selection'||!sender.tab)return;
@@ -40,16 +67,19 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   });
   return true;
 });
-chrome.tabs.onRemoved.addListener(id=>chrome.storage.session.remove('selection-'+id));
+chrome.tabs.onRemoved.addListener(id=>chrome.storage.session.remove(['selection-'+id,'picker-owner-'+id]));
 chrome.runtime.onMessageExternal.addListener((request,sender,respond)=>{
   if (request?.type!=='read-selected-photo' || !Number.isInteger(sender.tab?.id) || sender.frameId!==0) return;
   const key='account-import-'+sender.tab.id;
   (async()=>{
     const pending=(await chrome.storage.session.get(key))[key];
     if (!pending || pending.expires<Date.now() || pending.nonce!==request.nonce) return {};
+    const session=await currentClosetSession();
+    if (!session || pending.owner!==session.owner) return {};
     const page=new URL(sender.url);
     if (page.origin+page.pathname!==pending.url) return {};
     const item=(await chrome.storage.local.get(pending.item))[pending.item];
+    if (item?.owner && item.owner!==session.owner) return {};
     if (!/^data:image\/(png|webp|jpeg);base64,/i.test(item?.src)) return {};
     return {image:item.src};
   })().then(respond,()=>respond({}));

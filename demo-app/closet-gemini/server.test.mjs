@@ -10,14 +10,22 @@ test('선택 사진 전송, 속성 검수, 단독컷 응답과 거절 처리', a
   const server=createClosetServer(config,async(url,options)=>{
     calls.push({url,body:JSON.parse(options.body)});
     return Response.json({candidates:[{content:{parts}}]});
-  });
+  },async authorization=>authorization==='Bearer test-user');
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const image='data:image/png;base64,AA==';
   const post=(path,source=origin,data=image,productName,point)=>fetch('http://127.0.0.1:'+server.address().port+'/'+path,{
-    method:'POST',headers:{Origin:source,'Content-Type':'application/json'},body:JSON.stringify({image:data,productName,point})
+    method:'POST',headers:{Origin:source,'Content-Type':'application/json',Authorization:'Bearer test-user'},body:JSON.stringify({image:data,productName,point})
   });
   assert.equal((await post('attributes','https://shop.example')).status,403);
+  for(const path of ['attributes','portrait','outline']){
+    for(const authorization of ['', 'Bearer expired']){
+      const res=await fetch('http://127.0.0.1:'+server.address().port+'/'+path,{method:'POST',
+        headers:{Origin:origin,'Content-Type':'application/json',Authorization:authorization},body:'{}'});
+      assert.equal(res.status,401);
+    }
+  }
+  assert.equal(calls.length,0);
   assert.equal((await post('attributes',origin,'https://shop.example/product')).status,400);
   const result=await (await post('attributes')).json();
   assert.deepEqual(result.attributes,{category:'상의',seasons:['가을','겨울'],materials:['울'],patterns:['무지']});

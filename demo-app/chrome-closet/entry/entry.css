@@ -1,0 +1,16 @@
+@font-face{font-family:EntryA2Z;src:url("A2Z-SemiBold.woff2") format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:EntryA2Z;src:url("A2Z-ExtraLight.woff2") format("woff2");font-weight:200;font-display:swap}
+.entry-splash{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:white}
+.entry-splash[hidden],.entry-login[hidden]{display:none}
+.entry-brand{position:relative;width:min(214px,65vw);aspect-ratio:214/248;background:url("splash-artwork.webp") top center/100% auto no-repeat}
+.entry-brand::after{content:"";position:absolute;left:18.22%;top:81.05%;width:67.29%;aspect-ratio:144/47;background:url("splash-wordmark.png") center/contain no-repeat}
+.entry-login{box-sizing:border-box;width:min(100%,375px);min-height:100dvh;margin:auto;padding:clamp(28px,50dvh - 256px,150px) 24px clamp(24px,25dvh - 137px,66px);display:flex;flex-direction:column;background:#fff;color:#181818}
+.entry-login h1,.entry-onboard h1{font:600 clamp(28px,9vw,35px)/1.2 EntryA2Z,system-ui,sans-serif;letter-spacing:.05em;margin:0}
+.entry-login p{font:200 16px/1.35 EntryA2Z,system-ui,sans-serif;color:#616161;letter-spacing:.05em;margin:14px 0 0}
+.entry-login .entry-art{display:block;width:100%;height:auto;margin:clamp(20px,25dvh - 136px,67px) auto 24px}
+.entry-login .entry-kakao{box-sizing:border-box;margin:auto 0 0;display:flex;align-items:center;justify-content:center;width:100%;min-width:0;min-height:56px;padding:4px 10px;border:0;border-radius:12px;background:#fee500;cursor:pointer}
+.entry-kakao img{width:min(224px,100%);height:auto}.entry-kakao:focus-visible{outline:3px solid #383838;outline-offset:3px}
+.entry-onboard{max-width:400px;margin:0 auto;padding:32px 6px}.entry-onboard label,.entry-onboard select{display:block}.entry-onboard select{width:100%;margin:8px 0 14px}
+.entry-onboard fieldset{margin:16px 0;padding:0;border:0}.entry-onboard legend{margin-bottom:8px}.entry-onboard .choices{display:flex;gap:8px;flex-wrap:wrap}
+.entry-onboard .choices label{display:flex;align-items:center;gap:5px;padding:6px 12px;margin:0;border:1px solid #ddd;border-radius:18px}.entry-onboard .choices label:has(:checked){background:#cef3cc;border-color:#181818}
+.entry-onboard button{width:100%;min-height:48px}

@@ -5,9 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>마피코 웹 옷장</title>
   <link rel="stylesheet" href="panel.css">
+  <link rel="stylesheet" href="entry/entry.css">
 </head>
 <body>
-  <main class="closet" aria-label="마피코 웹 옷장"></main>
+  <div class="entry-splash" id="splash" role="status" aria-label="마피코 계정 확인 중"><div class="entry-brand" aria-hidden="true"></div></div>
+  <section id="authGate" class="entry-login" hidden><h1>오늘의 추구미,<br>내 옷장 안에서.</h1>
+    <p id="authNote">카카오로 로그인하고 쇼핑몰에서<br>내 옷장에 담을 옷을 골라 보세요.</p>
+    <img class="entry-art" src="entry/login-artwork.webp" alt="" width="328" height="246">
+    <a id="signIn" class="entry-kakao" aria-label="카카오 로그인" target="_blank" rel="noopener noreferrer"><img src="entry/kakao_login_kr_medium.svg" alt=""></a></section>
+  <main hidden inert class="closet" aria-label="마피코 웹 옷장"></main>
+  <script src="account-site.js"></script>
+  <script src="session.js"></script>
   <script src="panel-view.js"></script>
   <script src="garment-fields.js"></script>
   <script src="garment-editor.js"></script>

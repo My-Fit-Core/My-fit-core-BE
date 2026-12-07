@@ -6,6 +6,7 @@ import io
 import json
 import math
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 import re
 import sys
@@ -42,7 +43,7 @@ def main():
             if self.headers.get("Origin") == origin:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Access-Control-Allow-Methods", "POST")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
                 self.send_header("Access-Control-Allow-Private-Network", "true")
                 self.send_header("Vary", "Origin")
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -66,6 +67,21 @@ def main():
         def do_POST(self):
             if not self.allowed():
                 return
+            authorization = self.headers.get("Authorization", "")
+            if not re.fullmatch(r"Bearer \S+", authorization, re.IGNORECASE):
+                return self.reply(401, {"error":"먼저 로그인하세요."})
+            connection = HTTPConnection("127.0.0.1", 3000, timeout=8)
+            try:
+                connection.request("GET", "/api/web-closet-session", headers={"Authorization":authorization})
+                response = connection.getresponse()
+                if response.status in (401,403):
+                    return self.reply(401, {"error":"먼저 로그인하세요."})
+                if response.status != 200 or not json.load(response).get("id"):
+                    return self.reply(503, {"error":"계정을 확인하지 못했습니다."})
+            except (HTTPException, OSError, ValueError, AttributeError):
+                return self.reply(503, {"error":"계정 확인 서버에 연결하지 못했습니다."})
+            finally:
+                connection.close()
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415, {"error": "사진 요청 형식을 확인하세요."})
             try:

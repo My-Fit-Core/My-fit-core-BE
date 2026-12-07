@@ -3,6 +3,7 @@ import base64
 import argparse
 import json
 import tempfile
+import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mimetypes import guess_type
@@ -15,7 +16,12 @@ SITE = 'http://localhost:3000'
 STORE = 'https://fixture.supabase.co/storage/v1/object/'
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGNsaGhggAEmOAsvBwBMBAGIxu9UaAAAAABJRU5ErkJggg==')
 
-def run(representative_jpeg=None):
+def run(representative_jpeg=None, screenshots=None):
+    def capture(page,name):
+        if screenshots:
+            screenshots.mkdir(exist_ok=True,parents=True)
+            page.evaluate('document.fonts.ready')
+            page.screenshot(path=screenshots/(name+'.png'))
     posts, selected, completed, writes = [], [], [], []
     versions, setup = {}, []
     image = {'url': STORE+'sign/closet-private/test.png'}
@@ -36,7 +42,7 @@ def run(representative_jpeg=None):
             return r.fulfill(status=200,body=PNG,content_type='image/png',headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,PUT,OPTIONS'})
         if u.hostname != 'localhost': return r.abort()
         if path.startswith('/web-closet-account/'):
-            name = path.split('/')[-1] or 'index.html'
+            name = path.removeprefix('/web-closet-account/') or 'index.html'
             if name=='supabase.js': return r.fulfill(body=sdk,content_type='text/javascript')
             return r.fulfill(path=ROOT/name)
         if path=='/api/web-closet-config': return send({'url':'https://fixture.supabase.co','key':'sb_publishable_fixture'})
@@ -45,9 +51,11 @@ def run(representative_jpeg=None):
         if p=='/me':
             if method=='PATCH': assert body=={'ai_notice_accepted':True}
             return send({'id':'owner','onboarding_completed':bool(setup),'ai_notice_accepted_at':None})
-        if p=='/me/aesthetics': assert body['preferences'][0]['role']=='main'; return send({})
+        if p=='/me/aesthetics':
+            assert body['preferences']==[{'aesthetic_id':'style','role':'main'},{'aesthetic_id':'sport','role':'sub'}]
+            return send({})
         if p=='/me/onboarding': setup.append(body['completed']); return send({'completed':True})
-        if p=='/aesthetics': return send({'items':[{'id':'style','display_name':'테스트'}]})
+        if p=='/aesthetics': return send({'items':[{'id':'style','display_name':'미니멀'},{'id':'sport','display_name':'스포티'},{'id':'classic','display_name':'클래식'},{'id':'casual','display_name':'캐주얼'}]})
         if p=='/garments': return send({'items':garments,'next_cursor':None})
         if p.startswith('/garments/'): return send(garments[int(p.split('/')[-1])])
         if p=='/me/posts': return send({'items':posts,'next_cursor':None})
@@ -74,9 +82,16 @@ def run(representative_jpeg=None):
 
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='msedge')
-        page=browser.new_page()
+        page=browser.new_page(viewport={'width':375,'height':760})
         page.route('**/*',route)
         page.goto(SITE+'/web-closet-account/')
+        expect(page.locator('#finish')).to_be_disabled()
+        page.locator('#firstStyle').select_option('style')
+        page.locator('#extraStyles input[value=sport]').check()
+        page.locator('#extraStyles input[value=classic]').check()
+        expect(page.locator('#extraStyles input[value=casual]')).to_be_disabled()
+        page.locator('#extraStyles input[value=classic]').uncheck()
+        capture(page,'03-onboarding')
         page.locator('#finish').click()
         expect(page.locator('#clothes button')).to_have_count(2)
         page.locator('#register summary').click()
@@ -115,17 +130,26 @@ def run(representative_jpeg=None):
         expect(page.locator('#library')).to_be_hidden()
         browser.close()
         extension=ROOT.parents[2]/'demo-app'/'chrome-closet'
+        for asset in (ROOT/'entry').iterdir():
+            assert asset.read_bytes()==(extension/'entry'/asset.name).read_bytes(),asset.name
         # Extension-initiated navigation may precede Playwright route interception.
+        onboarding_ready=threading.Event()
+        pending_checked=threading.Event()
         class AccountFixture(BaseHTTPRequestHandler):
             def log_message(self,*args): pass
             def do_GET(self):
                 path=urlsplit(self.path).path
                 if path.startswith('/web-closet-account/'):
-                    name=path.rsplit('/',1)[1] or 'index.html'
+                    name=path.removeprefix('/web-closet-account/') or 'index.html'
                     data=sdk.encode() if name=='supabase.js' else (ROOT/name).read_bytes()
                     mime=guess_type(name)[0] or 'application/octet-stream'
                 else:
+                    if path=='/api/web-closet-session' and self.headers.get('Authorization')!='Bearer fixture-account':
+                        self.send_error(401);return
+                    if path=='/api/web-closet-session' and not onboarding_ready.is_set():
+                        self.send_error(403);pending_checked.set();return
                     responses={'/api/web-closet-config':{'url':'https://fixture.supabase.co','key':'sb_publishable_fixture'},
+                               '/api/web-closet-session':{'id':'owner'},
                                '/api/v1/me':{'id':'owner','onboarding_completed':True},
                                '/api/v1/aesthetics':{'items':[]},'/api/v1/garments':{'items':[]},'/api/v1/me/posts':{'items':[]}}
                     if path not in responses: self.send_error(404);return
@@ -136,12 +160,34 @@ def run(representative_jpeg=None):
         with ThreadingHTTPServer(('127.0.0.1',0),AccountFixture) as server, tempfile.TemporaryDirectory() as profile:
             threading.Thread(target=server.serve_forever,daemon=True).start()
             target='http://localhost:'+str(server.server_port)+'/web-closet-account/'
-            ctx=pw.chromium.launch_persistent_context(profile,channel='chromium',args=[
+            extension=Path(shutil.copytree(extension,Path(profile)/'extension'))
+            for filename in ['account-site.js','manifest.json']:
+                f=extension/filename
+                f.write_text(f.read_text(encoding='utf-8').replace('localhost:3000','localhost:'+str(server.server_port)),encoding='utf-8')
+            ctx=pw.chromium.launch_persistent_context(str(Path(profile)/'browser'),channel='chromium',args=[
                 '--disable-extensions-except='+str(extension),'--load-extension='+str(extension)])
             sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
             panel=ctx.new_page()
+            panel.set_viewport_size({'width':375,'height':760})
             panel.goto(sw.url.rsplit('/',1)[0]+'/panel.html')
-            panel.locator('#accountLink').evaluate('(a,target)=>a.href=target',target)
+            capture(panel,'01-splash')
+            expect(panel.locator('#signIn')).to_be_visible()
+            expect(panel.locator('#start')).to_be_hidden()
+            expect(panel.locator('#splash')).to_be_hidden()
+            for width in (320,375,430):
+                panel.set_viewport_size({'width':width,'height':760})
+                assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            panel.set_viewport_size({'width':375,'height':760})
+            capture(panel,'02-login')
+            login=ctx.new_page()
+            login.goto(target)
+            login.evaluate("""()=>{localStorage.setItem('mafico-web-closet-auth',JSON.stringify({
+                access_token:'fixture-account',expires_at:Date.now()/1000+3600}));window.dispatchEvent(new Event('mafico-auth-change'))}""")
+            assert pending_checked.wait(5)
+            expect(panel.locator('#start')).to_be_hidden()
+            onboarding_ready.set()
+            login.evaluate("window.dispatchEvent(new Event('mafico-auth-change'))")
+            expect(panel.locator('#start')).to_be_visible()
             selected_photo=representative_jpeg.read_bytes() if representative_jpeg else PNG
             mime='image/jpeg' if representative_jpeg else 'image/png'
             source='data:'+mime+';base64,'+base64.b64encode(selected_photo).decode()
@@ -162,10 +208,15 @@ def run(representative_jpeg=None):
             received=account.locator('#file').evaluate('async input=>Array.from(new Uint8Array(await input.files[0].arrayBuffer()))')
             assert bytes(received)==selected_photo
             assert len(writes)==2
+            login.evaluate("""()=>{localStorage.removeItem('mafico-web-closet-auth');window.dispatchEvent(new Event('mafico-auth-change'))}""")
+            expect(panel.locator('#signIn')).to_be_visible()
+            expect(panel.locator('#extract')).to_be_hidden()
             ctx.close();server.shutdown()
     print('PASS: extension handoff, onboarding, consent, upload, review, closet, private collage, retry, logout')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--representative-jpeg',type=Path,help='확장에서 계정 탭으로 보낼 기존 단독컷')
-    run(parser.parse_args().representative_jpeg)
+    parser.add_argument('--screenshots',type=Path,help='로그인 화면 시험 캡처 폴더')
+    args=parser.parse_args()
+    run(args.representative_jpeg,args.screenshots)

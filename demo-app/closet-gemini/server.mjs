@@ -40,7 +40,16 @@ function send(res, code, value) {
   res.writeHead(code, {'Content-Type':'application/json','Cache-Control':'no-store'});
   res.end(JSON.stringify(value));
 }
-export function createClosetServer(config, request = fetch) {
+async function verifyAccount(authorization) {
+  const response=await fetch('http://127.0.0.1:3000/api/web-closet-session',{
+    headers:{Authorization:authorization},redirect:'error',signal:AbortSignal.timeout(8000)
+  });
+  if ([401,403].includes(response.status)) return false;
+  if (!response.ok) throw Error('계정 확인 실패');
+  const {id}=await response.json();
+  return typeof id==='string' && !!id;
+}
+export function createClosetServer(config, request = fetch, verify = verifyAccount) {
   const origin = 'chrome-extension://' + config.extensionId;
   if (!/^[a-p]{32}$/.test(config.extensionId)) throw Error('Chrome 확장 ID를 확인하세요.');
   let busy = false;
@@ -51,10 +60,14 @@ export function createClosetServer(config, request = fetch) {
     const task = {'/attributes':'attributes','/portrait':'portrait','/outline':'outline'}[req.url];
     if (!Object.hasOwn(messages,task)) return send(res,404,{error:'경로를 확인하세요.'});
     if (req.method === 'OPTIONS') {
-      res.writeHead(204,{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Private-Network':'true'});
+      res.writeHead(204,{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Allow-Private-Network':'true'});
       return res.end();
     }
     if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') return send(res,400,{error:'요청 형식을 확인하세요.'});
+    const authorization=req.headers.authorization || '';
+    try{
+      if (!/^Bearer \S+$/i.test(authorization) || !await verify(authorization)) return send(res,401,{error:'먼저 로그인하세요.'});
+    }catch{return send(res,503,{error:'계정 확인 서버에 연결하지 못했습니다.'});}
     const modelId=task==='outline' ? config.attributes : config[task];
     if (!config.key || !modelId) return send(res,503,{error:'서버의 Gemini 키와 모델 설정을 확인하세요.'});
     if (busy) return send(res,429,{error:'앞선 요청이 끝난 뒤 다시 시도하세요.'});

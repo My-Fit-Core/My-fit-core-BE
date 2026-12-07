@@ -1,5 +1,6 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
+.closet[hidden],#authGate[hidden]{display:none}
 .closet {
   --ink: #1d1d1f;
   --muted: #63636b;

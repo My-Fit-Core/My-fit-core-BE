@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHandler as createClosetSession } from '../api/web-closet-session.js';
 import { createHandler as createMeHandler } from '../api/v1/me.js';
 import { createHandler as createPreferencesHandler } from '../api/v1/me/aesthetics.js';
 import { createHandler as createOnboardingHandler } from '../api/v1/me/onboarding.js';
@@ -157,5 +158,21 @@ test('write reread fails closed for missing or malformed rows', async () => {
     });
     assert.equal(result.statusCode, 500);
     assert.equal(result.body.error.code, 'INTERNAL_ERROR');
+  }
+});
+
+test('웹 옷장 세션은 계정 인증과 온보딩을 확인한다', async () => {
+  for (const [anonymous, complete, expected] of [[true, true, 401], [false, false, 403], [false, true, 200]]) {
+    let reads = 0;
+    const request = async url => {
+      if (new URL(url).pathname === '/auth/v1/user') return response(200, { id: userId, is_anonymous: anonymous });
+      reads++;
+      assert.equal(new URL(url).searchParams.get('id'), 'eq.' + userId);
+      return response(200, [{ onboarding_completed: complete }]);
+    };
+    const result = await invoke(createClosetSession, { method: 'GET', request });
+    assert.equal(result.statusCode, expected);
+    assert.equal(reads, anonymous ? 0 : 1);
+    if (expected === 200) assert.deepEqual(result.body, { id: userId });
   }
 });

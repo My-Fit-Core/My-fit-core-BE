@@ -10,3 +10,7 @@ button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visi
 label{display:inline-block;margin:6px 8px 6px 0}figure{margin:12px 0}#cover{width:min(100%,380px);border-radius:10px}#status:empty{display:none}
 #register{margin:16px 0;padding:12px 16px;background:white;border:1px solid #dedede;border-radius:10px}summary{cursor:pointer;font-weight:600}#register[open] summary{margin-bottom:10px}#candidates img{width:96px;height:96px;object-fit:contain;vertical-align:middle}#candidates>div{padding:8px 0}
 #inputPhoto{display:block;width:160px;height:140px;object-fit:contain;margin:.5rem 0}
+body:has(#login:not([hidden])),body:has(#setup:not([hidden])){background:white}
+body:has(#login:not([hidden]))>header{display:none}
+body:has(#login:not([hidden])) main{width:100%;padding:0}
+body:has(#login:not([hidden])) #status:not(:empty){margin:12px auto 0;padding-inline:24px;max-width:375px}

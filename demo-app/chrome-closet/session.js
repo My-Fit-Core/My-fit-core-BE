@@ -1,0 +1,19 @@
+const closetSessionKey='closet-account-session';
+async function currentClosetSession() {
+  const record=(await chrome.storage.session.get(closetSessionKey))[closetSessionKey];
+  return record?.expiresAt > Date.now()/1000 ? record : null;
+}
+async function checkClosetToken(token) {
+  const response=await fetch(closetSessionApi,{
+    headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',
+    redirect:'error',signal:AbortSignal.timeout(8000)
+  });
+  if (!response.ok) {
+    const error=Error(response.status===401?'다시 로그인하세요.':response.status===403?'계정 화면에서 대표 스타일을 저장하세요.':'계정 연결을 확인하세요.');
+    error.status=response.status;
+    throw error;
+  }
+  const {id}=await response.json();
+  if (typeof id!=='string' || !id) throw Error('계정을 확인하지 못했습니다.');
+  return id;
+}

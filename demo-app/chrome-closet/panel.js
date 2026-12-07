@@ -4,6 +4,43 @@ const status=text=>{el('status').textContent=text;};
 let view='pick',preview=null,tabId,revision=0,job=null,choices=[];
 const draftKey=id=>'draft-'+id;
 let cancelExtraction, remoteRequest, generatedPhoto;
+let signedInOwner, expiryTimer, authRevision=0;
+const entryReady=new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:1500));
+el('signIn').href=closetAccountPage+'#from-closet-panel';
+el('accountLink').href=closetAccountPage;
+function belongsHere(item){return !!signedInOwner && !!item && (!item.owner || item.owner===signedInOwner);}
+async function syncPanel(){
+  const revisionNumber=++authRevision;
+  const session=await currentClosetSession();
+  await entryReady;
+  if(revisionNumber!==authRevision)return;
+  clearTimeout(expiryTimer);
+  if(session)expiryTimer=setTimeout(syncPanel,Math.max(0,session.expiresAt*1000-Date.now()));
+  const owner=session?.owner;
+  const main=document.querySelector('main.closet');
+  el('authGate').hidden=!!owner;
+  main.hidden=main.inert=!owner;
+  el('splash').hidden=true;
+  if(signedInOwner===owner)return;
+  signedInOwner=owner; ++revision;
+  cancelExtraction?.();show(null);el('items').replaceChildren();
+  await navigate('pick');
+  if(owner)await refresh();
+}
+async function sessionForAction(verify=false){
+  const session=await currentClosetSession();
+  if(!signedInOwner || !session || session.owner!==signedInOwner){await syncPanel();throw Error('먼저 로그인하세요.');}
+  if(verify){
+    try {
+      if(await checkClosetToken(session.token)!==session.owner)throw Error('계정을 다시 확인하세요.');
+    } catch(error){
+      if([401,403].includes(error.status) && (await currentClosetSession())?.token===session.token)await chrome.storage.session.remove(closetSessionKey);
+      throw error;
+    }
+  }
+  if(signedInOwner!==session.owner)throw Error('계정이 바뀌었습니다.');
+  return session;
+}
 function selectedPhoto(){
   return choices[Number(el('pieces').value)]?.src || preview?.cutout || preview?.applied || (preview?.transparent && preview.src);
 }
@@ -74,9 +111,9 @@ async function refresh(id=preview?.id, autoExtract=false, destination){
   const token=++revision;
   const all=await chrome.storage.local.get(null);
   if(token!==revision)return;
-  const names=[...new Set(Object.values(all).map(item=>item?.attributes?.closetName).filter(Boolean))];
+  const names=[...new Set(Object.values(all).filter(belongsHere).map(item=>item?.attributes?.closetName).filter(Boolean))];
   el('closetNames').replaceChildren(...names.map(value=>new Option(value,value)));
-  const drafts=Object.entries(all).filter(([key])=>key.startsWith('draft-')).map(([,v])=>v).sort((a,b)=>b.created-a.created);
+  const drafts=Object.entries(all).filter(([key,item])=>key.startsWith('draft-') && belongsHere(item)).map(([,v])=>v).sort((a,b)=>b.created-a.created);
   el('drafts').replaceChildren(...drafts.map(v=>new Option(v.name,v.id)));
   el('queue').hidden=drafts.length < 2;
   const item=drafts.find(v=>v.id===id)||drafts[0];
@@ -99,7 +136,7 @@ async function updateDraft(patch){
 }
 async function renderCollection() {
   const items = Object.entries(await chrome.storage.local.get(null))
-    .filter(([key,item]) => key.startsWith('item-') && item.group === view)
+    .filter(([key,item]) => key.startsWith('item-') && belongsHere(item) && item.group === view)
     .map(([,item]) => item).sort((a,b) => b.created-a.created);
   const list = el('items');
   list.replaceChildren();
@@ -141,7 +178,7 @@ async function renderCollection() {
           const nonce=crypto.randomUUID();
           const tab=await chrome.tabs.create({url:'about:blank'});
           await chrome.storage.session.set({['account-import-'+tab.id]:{
-            nonce, item:item.storageKey, url:target.href, expires:Date.now()+20*60*1000
+            nonce, owner:signedInOwner, item:item.storageKey, url:target.href, expires:Date.now()+20*60*1000
           }});
           target.hash=new URLSearchParams({extension:chrome.runtime.id,transfer:nonce}).toString();
           await chrome.tabs.update(tab.id,{url:target.href});
@@ -210,9 +247,12 @@ let pickerDestination;
 async function startPicker(destination){
   pickerDestination=null;
   await navigate('pick');
+  let session;
+  try {session=await sessionForAction(true);} catch(error){status(error.message);return;}
   try{
     await activeTab();
     pickerDestination={tabId,destination};
+    await chrome.storage.session.set({['picker-owner-'+tabId]:session.owner});
     await chrome.scripting.executeScript({target:{tabId},files:['image-point.js','pick.js']});
     status('쇼핑몰 페이지에서 옷 사진을 누르세요. 선택한 사진은 등록 후보에 표시됩니다.');
   }catch{
@@ -225,7 +265,8 @@ let processor;
 function finish(){
   job=null;cancelExtraction=null;el('extract').disabled=false;remoteControls();
 }
-el('extract').onclick=()=>{
+el('extract').onclick=async()=>{
+  try {await sessionForAction(true);} catch(error){status(error.message);return;}
   if(!preview||job)return;
   clearResults();resetRemote();job=crypto.randomUUID();
   remoteControls();
@@ -312,8 +353,9 @@ async function requestGemini(task){
   const notices={outline:'원본에서 누른 옷의 윤곽을 찾습니다.',attributes:'선택한 옷의 속성을 분석합니다.',portrait:'선택한 한 벌의 단독컷을 만듭니다.'};
   status(notices[task]);
   try{
+    const session=await sessionForAction();
     const response=await fetch('http://127.0.0.1:4179/'+task,{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:target,productName:preview.name,...(isOutline ? {point:preview.point} : {})}),
+      method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.token},body:JSON.stringify({image:target,productName:preview.name,...(isOutline ? {point:preview.point} : {})}),
       signal:controller.signal
     });
     const result=await response.json();
@@ -375,8 +417,9 @@ el('teamExtract').onclick=async()=>{
   const controller=new AbortController(), item=preview;
   remoteRequest=controller;remoteControls();status('팀 모델이 누른 위치의 옷을 찾습니다.');
   try{
+    const session=await sessionForAction();
     const response=await fetch('http://127.0.0.1:4180/cutout',{
-      method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+      method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.token},signal:controller.signal,
       body:JSON.stringify({image:item.src,point:item.point})
     });
     const result=await response.json();
@@ -404,7 +447,7 @@ el('save').onclick=async()=>{
   if(!preview)return;
   const candidate=preview,group=el('destination').value;
   const storageKey='item-'+group+'-'+candidate.id;
-  const item={id:candidate.id,storageKey,group,original:candidate.src,src:candidate.applied||candidate.src,url:candidate.url,imageUrl:candidate.imageUrl,name:el('name').value.trim()||'선택한 옷',category:el('category').value,color:candidate.color||null,attributes:candidate.attributes||{},attributeSources:candidate.attributeSources||{},created:Date.now()};
+  const item={id:candidate.id,owner:signedInOwner,storageKey,group,original:candidate.src,src:candidate.applied||candidate.src,url:candidate.url,imageUrl:candidate.imageUrl,name:el('name').value.trim()||'선택한 옷',category:el('category').value,color:candidate.color||null,attributes:candidate.attributes||{},attributeSources:candidate.attributeSources||{},created:Date.now()};
   el('save').disabled=true;
   try{
     await chrome.storage.local.set({[storageKey]:item});
@@ -413,14 +456,17 @@ el('save').onclick=async()=>{
   finally{el('save').disabled=false;}
 };
 chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='session' && changes[closetSessionKey]){syncPanel();return;}
+  if(!signedInOwner)return;
   const event=changes['selection-'+tabId]?.newValue;
   if(area==='session'&&event){
     const destination=pickerDestination?.tabId===tabId ? pickerDestination.destination : undefined;
     pickerDestination=null;
     if(event.error){status(event.error);return;}
+    if(event.owner!==signedInOwner)return;
     cancelExtraction?.();navigate('pick');refresh(event.id,true,destination);
   }
   if(area==='local'&&view!=='pick'&&!document.querySelector('.saved-details[open]'))renderCollection();
 });
 chrome.tabs.onActivated.addListener(activeTab);
-activeTab();refresh();
+activeTab();syncPanel();
