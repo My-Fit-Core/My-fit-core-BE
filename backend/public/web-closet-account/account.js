@@ -183,7 +183,11 @@ async function start() {
   el('logout').hidden=false;await openAccount();
 }
 action('kakao',async()=>{
-  const {error}=await auth.signInWithOAuth({provider:'kakao',options:{redirectTo:location.origin+path}});
+  // Supabase의 scopes는 기본 항목에 추가된다. 카카오에 보낼 scope를 명시한다.
+  const {error}=await auth.signInWithOAuth({
+    provider:'kakao',
+    options:{redirectTo:location.origin+path,queryParams:{scope:'profile_nickname profile_image'}}
+  });
   if (error) throw Error('카카오 로그인에 연결하지 못했습니다.');
 });
 action('logout',async()=>{

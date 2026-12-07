@@ -1,5 +1,6 @@
 """Run with Python Playwright, Chromium and Edge. All HTTP responses use local fixtures."""
 import base64
+import argparse
 import json
 import tempfile
 import threading
@@ -14,13 +15,14 @@ SITE = 'http://localhost:3000'
 STORE = 'https://fixture.supabase.co/storage/v1/object/'
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGNsaGhggAEmOAsvBwBMBAGIxu9UaAAAAABJRU5ErkJggg==')
 
-def run():
+def run(representative_jpeg=None):
     posts, selected, completed, writes = [], [], [], []
     versions, setup = {}, []
     image = {'url': STORE+'sign/closet-private/test.png'}
     garments = [{'id': str(i), 'attributes': {'category':'top'}, 'image':image} for i in range(2)]
     sdk = """window.supabase={createClient:()=>({auth:{
       getSession:async()=>({data:{session:sessionStorage.out?null:{user:{id:'owner'},access_token:'fixture'}}}),
+      signInWithOAuth:async request=>{window.loginRequest=request;return {}},
       onAuthStateChange:()=>{},signOut:async()=>{sessionStorage.out='1';return {}}
     }})};"""
 
@@ -99,6 +101,10 @@ def run():
         assert selected==[['0','1']] and len(writes)==2 and len(completed)==2 and completed[0]==completed[1]
         page.locator('#logout').click()
         expect(page.locator('#kakao')).to_be_visible()
+        page.locator('#kakao').click()
+        assert page.evaluate('window.loginRequest')=={
+            'provider':'kakao','options':{'redirectTo':SITE+'/web-closet-account/',
+            'queryParams':{'scope':'profile_nickname profile_image'}}}
         page.goto(SITE+'/web-closet-account/?error=access_denied')
         expect(page.locator('#status')).to_contain_text('로그인을 마치지 못했습니다')
         assert '?' not in page.url
@@ -136,7 +142,9 @@ def run():
             panel=ctx.new_page()
             panel.goto(sw.url.rsplit('/',1)[0]+'/panel.html')
             panel.locator('#accountLink').evaluate('(a,target)=>a.href=target',target)
-            source='data:image/png;base64,'+base64.b64encode(PNG).decode()
+            selected_photo=representative_jpeg.read_bytes() if representative_jpeg else PNG
+            mime='image/jpeg' if representative_jpeg else 'image/png'
+            source='data:'+mime+';base64,'+base64.b64encode(selected_photo).decode()
             panel.evaluate("""src=>chrome.storage.local.set({'item-owned-test':{
                 id:'test',storageKey:'item-owned-test',name:'시험용 옷',group:'owned',
                 url:'https://example.com/coat',src,attributes:{}}})""",source)
@@ -151,10 +159,13 @@ def run():
                 print('Runtime',account.evaluate("typeof window.chrome?.runtime"),'pending',sw.evaluate("async()=>Object.keys(await chrome.storage.session.get(null)).length"))
                 ctx.close();server.shutdown()
                 raise
-            assert account.locator('#file').evaluate('(input)=>input.files[0].size')==len(PNG)
+            received=account.locator('#file').evaluate('async input=>Array.from(new Uint8Array(await input.files[0].arrayBuffer()))')
+            assert bytes(received)==selected_photo
             assert len(writes)==2
             ctx.close();server.shutdown()
     print('PASS: extension handoff, onboarding, consent, upload, review, closet, private collage, retry, logout')
 
 if __name__=='__main__':
-    run()
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--representative-jpeg',type=Path,help='확장에서 계정 탭으로 보낼 기존 단독컷')
+    run(parser.parse_args().representative_jpeg)

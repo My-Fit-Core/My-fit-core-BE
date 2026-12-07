@@ -20,6 +20,12 @@
 
 이 주소는 개발자 PC에서 열린다. 다른 PC에서 스토어 설치본으로 시험하려면 계정 웹과 API를 같은 HTTPS 주소에 배포한다. Supabase Auth의 허용 반환 주소에 `https://배포호스트/web-closet-account/`를 등록한다. 로컬 시험에는 `http://localhost:3000/web-closet-account/`를 등록한다. 카카오 개발자 콘솔에는 해당 Supabase 프로젝트의 `/auth/v1/callback` 주소를 등록한다. 확장 빌드에서 `panel-view.js`의 계정 주소와 `manifest.json`의 `externally_connectable.matches`를 배포 호스트에 맞춘다. 브라우저에서 실제 주소와 로그아웃을 확인한 뒤 스토어에 제출한다.
 
+### 카카오 로그인 동의 항목
+
+계정 옷장은 로그인한 사용자 ID로 옷을 조회한다. 카카오 개발자 콘솔에서 닉네임과 프로필 사진 동의 항목을 설정한다. Supabase의 **Authentication → Sign In / Providers → Kakao**에서 **Allow users without an email**을 켠다.
+
+로그인 요청은 `queryParams.scope`에 `profile_nickname profile_image`를 보낸다. `options.scopes`를 쓰면 시험 프로젝트가 기본 항목인 `account_email`을 추가한다. 카카오가 `KOE205`를 표시하면 새 로그인 요청의 `scope`를 확인한다. 실제 계정 시험은 동의를 마친 뒤 계정 옷장에 돌아와 내 옷이 보이는 시점에 완료한다. [카카오 오류 코드](https://developers.kakao.com/docs/ko/kakaologin/trouble-shooting#code) · [Supabase 카카오 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-kakao)
+
 ## 상품 사진으로 시험
 1. 쇼핑몰 상품 페이지를 연다. Chrome 툴바에서 **마피코 · 웹 옷장**을 누른다.
 2. 오른쪽 패널에서 **상품 사진 고르기**를 누른다. 사진 속에서 저장할 옷을 누른다. 패널에서 원본 사진의 다른 위치를 누르면 대상을 다시 추출한다.
