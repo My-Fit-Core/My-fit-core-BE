@@ -29,7 +29,7 @@ flowchart TD
 - 관계 끝의 한 줄은 1, 원은 0 허용, 갈퀴는 여러 행을 뜻한다. 컬럼 주석 nullable은 NULL 허용이다.
 - 실선은 FK 컬럼이 자식 PK에 포함되는 식별 관계, 점선은 비식별 FK다. **점선도 실제 FK**이며 논리적 추정 관계라는 뜻이 아니다.
 - FK의 NULL 허용과 UNIQUE/PK 제약을 기준으로 관계 수를 도출한다. 부분 unique index 및 RPC의 추가 업무 제약은 관계 수에 모두 표현하지 않는다.
-- profiles와 auth_users는 같은 ID를 쓰며 auth_users는 외부 auth.users 표시용 이름이다. 24개 public 테이블 집계에는 넣지 않는다.
+- profiles와 auth_users는 같은 ID를 쓰며 auth_users는 외부 auth.users 표시용 이름이다. public 스키마의 테이블 수는 위에서 집계한다. auth.users는 이 수에서 제외한다.
 
 ## 2. 계정·취향·중복 요청
 

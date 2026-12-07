@@ -1,8 +1,8 @@
 # 마피코 ERD v0.3
 
-> 스키마에서 추출한 최신·정확한 판은 [`deliverables/visuals/ERD.md`](../../deliverables/visuals/ERD.md)입니다.
+> 이 브랜치의 마이그레이션으로 생성한 [상세 ERD](../../deliverables/visuals/ERD.md)와 [시험 프로젝트의 계정별 저장 검증](../../spec/web-closet.md#로그인-계정과-db-정합성-검증)을 함께 확인하세요.
 
-실제 SQL의 핵심 관계. auth.users/storage 객체는 외부 플랫폼 영역이며 총 public 테이블 24개다. G8의 immutable source/candidate snapshot 관계를 포함한다.
+아래 도식은 G8 당시 public 테이블 24개의 핵심 관계를 기록한다. auth.users와 Storage 객체는 외부 플랫폼 영역이다. 따라입기 시점의 원본과 후보 스냅샷 관계를 포함한다.
 
 ```mermaid
 erDiagram
