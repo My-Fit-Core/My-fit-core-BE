@@ -90,13 +90,13 @@ do $$ declare ai uuid:=(select id from v1_ids where name='main'); items jsonb; e
  items:=jsonb_build_array(
   jsonb_build_object('item_index',0,'client_item_key','item-0','mask_object_key',k0,'content_type','image/png','byte_size',321,
    'storage_object_id',f0->>'object_id','storage_updated_at',f0->>'object_updated_at','bbox',jsonb_build_array(0.1,0.1,0.5,0.6),'confidence',null,
-   'attributes',jsonb_build_object('category','top','subcategory','knit','fit','oversized','sleeve','long','material','knit','off_shoulder',true,
+   'attributes',jsonb_build_object('category','dress','subcategory','mini_dress','fit','oversized','sleeve','long','material','knit','off_shoulder',true,
     'colors',jsonb_build_array(jsonb_build_object('hex','#F2EDE4','ratio',0.83)),'color_hex','#F2EDE4','pattern','solid',
     'style_scores',jsonb_build_array(jsonb_build_object('style_id',3,'score',0.82),jsonb_build_object('style_id',1,'score',0.31),
      jsonb_build_object('style_id',99,'score',0.9)))),
   jsonb_build_object('item_index',1,'client_item_key','item-1','mask_object_key',k1,'content_type','image/png','byte_size',322,
    'storage_object_id',f1->>'object_id','storage_updated_at',f1->>'object_updated_at','bbox',jsonb_build_array(0.2,0.2,0.7,0.9),'confidence',null,
-   'attributes',jsonb_build_object('category','bottom','subcategory','jeans')));
+   'attributes',jsonb_build_object('category','hat','subcategory','beanie')));
  emb:=jsonb_build_object('0',(select jsonb_agg(0.04) from generate_series(1,768)),'1',(select jsonb_agg(-0.04) from generate_series(1,768)));
  begin perform public.apply_analysis_ai_result(ai,hash,'succeeded','{"model":"m1","embedding":"marqo-fashion-siglip"}',items,'[]',
   'marqo-fashion-siglip',jsonb_build_object('0',(select jsonb_agg(0.04) from generate_series(1,512))));
@@ -133,12 +133,43 @@ do $$ declare ai uuid:=(select id from v1_ids where name='main'); items jsonb; e
 end $$;
 reset role;
 
+-- 두 벌을 검수한다. 한 벌을 수정한 뒤 두 벌을 확정하고 다시 조회한다.
+savepoint review_two;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','b1300000-0000-4000-8000-000000000001',true);
+do $$ declare
+ b uuid := 'b1310000-0000-4000-8000-000000000001';
+ ds jsonb; first_id uuid; second_id uuid; confirmed jsonb; versions jsonb;
+begin
+ ds := public.list_my_garment_drafts(b)->'items';
+ if ds#>>'{1,current_attributes,subcategory}' is distinct from 'beanie' then raise exception '비니 초안 분류 오류'; end if;
+ first_id := (ds#>>'{0,id}')::uuid;
+ second_id := (ds#>>'{1,id}')::uuid;
+ perform public.update_my_garment_draft(first_id,(ds#>>'{0,version}')::int,true,'dress',true,'long_dress',false,null);
+ ds := public.list_my_garment_drafts(b)->'items';
+ versions := jsonb_build_object(first_id::text,ds#>'{0,version}',second_id::text,ds#>'{1,version}');
+ confirmed := public.confirm_my_garment_batch(b,array[first_id,second_id],versions,'confirm-tested-pair');
+ if confirmed is distinct from public.confirm_my_garment_batch(b,array[first_id,second_id],versions,'confirm-tested-pair')
+ then raise exception '확정 재시도 응답 오류'; end if;
+end $$;
+reset role;
+do $$ begin
+ if (select count(*) from public.garments g join public.garment_assets a on a.id=g.asset_id
+     join public.garment_embeddings e on e.garment_id=g.id
+     where a.batch_id='b1310000-0000-4000-8000-000000000001' and a.kind='cutout'
+       and e.model_version='marqo-fashion-siglip' and cardinality(e.embedding)=768
+       and ((g.category='dress' and g.attributes->>'subcategory'='long_dress' and a.object_key like '%/item-0.png')
+         or (g.category='hat' and g.attributes->>'subcategory'='beanie' and a.object_key like '%/item-1.png'))) <> 2
+ then raise exception '검수 뒤 분류·누끼·임베딩 재조회 오류'; end if;
+end $$;
+rollback to savepoint review_two;
+
 -- 4. 확정: 고른 옷에만 벡터 하나, 제외한 초안의 벡터는 지운다. 사용자는 벡터를 읽지 못한다.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b1300000-0000-4000-8000-000000000001',true);
 do $$ declare d0 public.garment_drafts; listed jsonb; confirmed jsonb; begin
  listed:=public.list_my_garment_drafts('b1310000-0000-4000-8000-000000000001');
- if listed::text like '%embedding%' or listed::text like '%aesthetic_scores%' or listed#>>'{items,0,current_attributes,subcategory}'<>'knit'
+ if listed::text like '%embedding%' or listed::text like '%aesthetic_scores%' or listed#>>'{items,0,current_attributes,subcategory}'<>'mini_dress'
  then raise exception 'FAIL draft projection %',listed; end if;
 end $$;
 reset role;
@@ -159,7 +190,7 @@ end $$;
 reset role;
 do $$ declare g public.garments; begin
  select * into g from public.garments where source_draft_id=(select id from v1_draft);
- if g.attributes->>'subcategory'<>'knit' or g.attributes->>'fit'<>'oversized' or g.attributes?'embedding' or g.color_hex<>'#F2EDE4'
+ if g.attributes->>'subcategory'<>'mini_dress' or g.attributes->>'fit'<>'oversized' or g.attributes?'embedding' or g.color_hex<>'#F2EDE4'
  then raise exception 'FAIL garment attributes %',g.attributes; end if;
  if (select count(*) from public.garment_embeddings)<>1
  or not exists(select 1 from public.garment_embeddings where garment_id=g.id and model_version='marqo-fashion-siglip' and cardinality(embedding)=768)

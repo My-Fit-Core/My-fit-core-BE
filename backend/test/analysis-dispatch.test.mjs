@@ -30,13 +30,13 @@ function invoke(createHandler, { query, request, method = 'POST', useEnv = env }
   return createHandler({ env: useEnv, request, createRequestId: () => requestId, now: () => new Date('2026-10-01T03:00:00.000Z') })(req, res);
 }
 // ai: 'ok' | 'http' | 'hang' | 'mismatch'; storage: 'ok' | 'fail'
-function stub(calls, { ai = 'ok', storage = 'ok', rpcJob = job('queued') } = {}) {
+function stub(calls, { ai = 'ok', storage = 'ok', category = null, rpcJob = job('queued') } = {}) {
   return async (url, options = {}) => {
     const value = String(url); calls.push({ url: value, options });
     if (value.endsWith('/auth/v1/user')) return response(200, { id: userId });
     if (/\/rpc\/(create|retry)_my_analysis_job$/.test(value)) return response(200, rpcJob);
     if (value.endsWith('/rpc/begin_analysis_ai_dispatch')) return response(200, { dispatched: true, ai_job_id: aiJobId,
-      job: job('running'), source_object_key: `${userId}/${batchId}/source.jpg`, items });
+      job: job('running'), category, source_object_key: `${userId}/${batchId}/source.jpg`, items });
     if (value.includes('/storage/v1/object/sign/closet-private/')) return storage === 'ok'
       ? response(200, { signedURL: `/object/sign/closet-private/${userId}/${batchId}/source.jpg?token=src` }) : response(500, {});
     if (value.includes('/storage/v1/object/upload/sign/closet-private/')) {
@@ -130,4 +130,12 @@ test('callback URL accepts https origins and localhost http only', () => {
   }
   assert.equal(analyzeDispatchConfig({ ...env, AI_SERVER_SECRET: '' }), null);
   assert.equal(String(analyzeDispatchConfig(env).analyzeUrl), 'https://ai.example/v1/analyze');
+});
+
+test('직접 등록한 모자는 재시도에서도 AI에 같은 종류를 보낸다', async () => {
+  const calls = [];
+  const result = await invoke(retryJobHandler, { query: { jobId }, request: stub(calls, { category: 'hat' }) });
+  assert.equal(result.statusCode, 202);
+  const ai = calls.find(call => call.url === 'https://ai.example/v1/analyze');
+  assert.equal(JSON.parse(ai.options.body).category, 'hat');
 });

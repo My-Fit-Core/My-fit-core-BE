@@ -4802,6 +4802,11 @@
               "image/webp"
             ]
           },
+          "category": {
+            "type": ["string", "null"],
+            "enum": ["shoes", "bag", "accessory", "hat", null],
+            "description": "직접 등록할 종류다. 생략하거나 null이면 자동 검출한다. 재시도는 처음 선택한 종류를 사용한다."
+          },
           "file_size": {
             "type": "integer",
             "minimum": 1,

@@ -2,6 +2,12 @@
 
 현재 제품 분류는 의류 대분류 8종과 소분류 36종이다. [분류표와 비니 등록 예시](../../spec/product-taxonomy.md)를 참조한다. 아래 날짜별 절은 당시 계약을 기록한다.
 
+### 직접 등록과 추천의 통합 시험 계약
+
+`POST /garment-batches`는 선택 필드 `category`를 받는다. 직접 등록에는 `shoes`, `bag`, `accessory`, `hat`을 사용한다. 생략 또는 null은 자동 검출을 뜻한다. 같은 멱등 키로 종류를 바꾸면 충돌한다. 백엔드는 AI 분석과 재시도에 처음 저장한 종류를 보낸다. 비니를 추천에 보낼 때는 `hat / beanie`를 유지한다.
+
+제품 따라입기는 `create_my_mimic_job`의 SQL 매칭을 사용한다. 제품은 결과 상태가 `no_match`일 때 빈 결과를 표시한다. AI 내부 `/v1/follow`는 별도로 시험한다.
+
 ### 2026-12-02 옷 겹침 반려 (이슈 #11, 로컬 구현, 원격 미적용)
 
 결과: [겹침반려 RESULT](../worklogs/2026-12-02_겹침반려_RESULT.md). 결정: [DECISIONS](../records/decisions/DECISIONS.md) 맨 위 블록.

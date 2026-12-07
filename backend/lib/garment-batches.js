@@ -6,7 +6,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIMESTAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
 const CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const STATUSES = new Set(['awaiting_upload', 'uploaded', 'processing', 'review', 'confirmed', 'failed']);
-const CREATE_KEYS = new Set(['content_type', 'file_size']);
+const CREATE_KEYS = new Set(['content_type', 'file_size', 'category']);
+const DIRECT_CATEGORIES = new Set(['shoes', 'bag', 'accessory', 'hat']);
 const BATCH_SELECT = 'id,status,created_at';
 const ASSET_SELECT = 'id,batch_id,kind,bucket_id,object_key,content_type,byte_size,verified_at,deleted_at';
 
@@ -87,12 +88,13 @@ export async function createGarmentBatchResponse(req, dependencies) {
   if (parsed.error) return failure(400, parsed.error, dependencies.requestId);
   const body = parsed.data;
   const key = idempotencyKey(req);
-  if (!key || !hasOnlyKeys(body, CREATE_KEYS) || Object.keys(body).length !== 2 || !CONTENT_TYPES.has(body.content_type) ||
+  if (!key || !hasOnlyKeys(body, CREATE_KEYS) || (body.category != null && !DIRECT_CATEGORIES.has(body.category)) || !CONTENT_TYPES.has(body.content_type) ||
       !Number.isInteger(body.file_size) || body.file_size < 1 || body.file_size > 20971520) return validation(dependencies.requestId);
   const auth = await authenticatedUser(req, dependencies);
   if (auth.error) return auth.error;
   const write = await auth.client.rpc('create_my_garment_batch', {
-    p_content_type: body.content_type, p_file_size: body.file_size, p_idempotency_key: key
+    p_content_type: body.content_type, p_file_size: body.file_size, p_idempotency_key: key,
+    ...(body.category == null ? {} : { p_category: body.category })
   });
   if (write.error) return write.error;
   const created = validRpcCreate(write.data);

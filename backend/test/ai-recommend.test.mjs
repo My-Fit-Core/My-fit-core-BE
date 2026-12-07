@@ -14,10 +14,10 @@ const topId = '66666666-6666-4666-8666-666666666661'; const bottomId = '66666666
 const dressId = '66666666-6666-4666-8666-666666666663'; const shoesId = '66666666-6666-4666-8666-666666666664';
 const coatId = '66666666-6666-4666-8666-666666666665';
 const secret = 'fixture-ai-shared-secret';
-test('AI v1 추천 요청에는 비니를 accessory / hat으로 보낸다', () => {
+test('AI 추천 요청에 모자 종류와 비니 소분류를 유지한다', () => {
   const item = wardrobeItem({ id: topId, category: 'hat', attributes: { subcategory: 'beanie' } }, []);
-  assert.equal(item.category, 'accessory');
-  assert.equal(item.subcategory, 'hat');
+  assert.equal(item.category, 'hat');
+  assert.equal(item.subcategory, 'beanie');
 });
 const baseEnv = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'publishable-test',
   SUPABASE_SECRET_KEY: 'fixture-server-secret-key-long-enough' };
@@ -214,6 +214,7 @@ test('wardrobe items send back the colors and details stored by the AI v1 analys
     aesthetic_scores: [{ aesthetic_id: mainAesthetic, score: 0.5 }] } };
   const item = wardrobeItem(row, [{ style_id: 3, score: 0.82 }]);
   assert.deepEqual(item, { item_id: 'aaaaaaaa-0000-4000-8000-000000000001', category: 'top', subcategory: 'knit',
-    style_scores: [{ style_id: 3, score: 0.82 }], fit: 'oversized', colors: [{ hex: '#F2EDE4', ratio: 0.83 }], details: ['button'] });
+    style_scores: [{ style_id: 3, score: 0.82 }], fit: 'oversized', colors: [{ hex: '#F2EDE4', ratio: 0.83 }], details: ['button'],
+    rating: null, wear_count: null });
   assert.equal('colors' in wardrobeItem({ id: row.id, category: 'top', attributes: {} }, []), false);
 });
