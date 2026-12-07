@@ -102,3 +102,11 @@ body { margin: 0; }
 #generated { margin-top:12px; }
 #items article:has(.saved-details[open]) { grid-column:1/-1; }
 .saved-details > summary { cursor:pointer; padding:8px 0; }
+
+#setup{padding:32px 24px;color:#202124;font:16px/1.5 system-ui,sans-serif}
+#setup [hidden]{display:none}
+#setup select,#setup button{font:inherit;border-radius:10px;padding:10px 12px}
+#setup select{border:1px solid #c6c8cc;background:white}
+#setup button{border:0;background:#202124;color:white;cursor:pointer}
+#setup button:disabled{opacity:.45;cursor:default}
+#setupStatus:empty{display:none}

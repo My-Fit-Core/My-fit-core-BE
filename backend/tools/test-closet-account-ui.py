@@ -137,6 +137,17 @@ def run(representative_jpeg=None, screenshots=None):
         pending_checked=threading.Event()
         class AccountFixture(BaseHTTPRequestHandler):
             def log_message(self,*args): pass
+            def do_PUT(self):
+                if self.headers.get('Authorization')!='Bearer fixture-account': return self.send_error(401)
+                body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                if self.path=='/api/v1/me/aesthetics':
+                    assert body=={'preferences':[{'aesthetic_id':'style','role':'main'},{'aesthetic_id':'sport','role':'sub'}]}
+                    self.send_response(204);self.end_headers();return
+                assert self.path=='/api/v1/me/onboarding'
+                assert body=={'completed':True,'tutorial_seen':False,'knows_aesthetic':True}
+                onboarding_ready.set()
+                self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers()
+                self.wfile.write(b'{"completed":true}')
             def do_GET(self):
                 path=urlsplit(self.path).path
                 if path.startswith('/web-closet-account/'):
@@ -147,11 +158,12 @@ def run(representative_jpeg=None, screenshots=None):
                     if path=='/api/web-closet-session' and self.headers.get('Authorization')!='Bearer fixture-account':
                         self.send_error(401);return
                     if path=='/api/web-closet-session' and not onboarding_ready.is_set():
-                        self.send_error(403);pending_checked.set();return
+                        self.send_response(403);self.send_header('Content-Type','application/json');self.end_headers()
+                        self.wfile.write(b'{"error":{"code":"ONBOARDING_REQUIRED"}}');pending_checked.set();return
                     responses={'/api/web-closet-config':{'url':'https://fixture.supabase.co','key':'sb_publishable_fixture'},
                                '/api/web-closet-session':{'id':'owner'},
                                '/api/v1/me':{'id':'owner','onboarding_completed':True},
-                               '/api/v1/aesthetics':{'items':[]},'/api/v1/garments':{'items':[]},'/api/v1/me/posts':{'items':[]}}
+                               '/api/v1/aesthetics':{'items':[{'id':'style','display_name':'미니멀'},{'id':'sport','display_name':'스포티'}]},'/api/v1/garments':{'items':[]},'/api/v1/me/posts':{'items':[]}}
                     if path not in responses: self.send_error(404);return
                     data=json.dumps(responses[path]).encode();mime='application/json'
                 self.send_response(200);self.send_header('Content-Type',mime)
@@ -200,10 +212,18 @@ def run(representative_jpeg=None, screenshots=None):
                 access_token:'fixture-account',expires_at:Date.now()/1000+3600}));window.dispatchEvent(new Event('mafico-auth-change'))}""")
             assert pending_checked.wait(5)
             expect(panel.locator('#start')).to_be_hidden()
-            onboarding_ready.set()
-            login.evaluate("window.dispatchEvent(new Event('mafico-auth-change'))")
-            expect(panel.locator('#start')).to_be_visible()
             if not login.is_closed(): login.wait_for_event('close')
+            expect(panel.locator('#setup')).to_be_visible()
+            expect(panel.locator('#finish')).to_be_disabled()
+            assert sw.evaluate("async()=>!(await currentClosetSession())")
+            panel.reload()
+            panel.locator('#firstStyle').select_option('style')
+            panel.locator('#extraStyles input[value=sport]').check()
+            capture(panel,'03-onboarding')
+            panel.locator('#finish').click()
+            expect(panel.locator('#start')).to_be_visible()
+            expect(panel.locator('#setup')).to_be_hidden()
+            assert onboarding_ready.is_set()
             assert panel.url==original_url
             selected_photo=representative_jpeg.read_bytes() if representative_jpeg else PNG
             mime='image/jpeg' if representative_jpeg else 'image/png'
@@ -228,6 +248,12 @@ def run(representative_jpeg=None, screenshots=None):
             account.evaluate("""()=>{localStorage.removeItem('mafico-web-closet-auth');window.dispatchEvent(new Event('mafico-auth-change'))}""")
             expect(panel.locator('#signIn')).to_be_visible()
             expect(panel.locator('#extract')).to_be_hidden()
+            returning=open_login()
+            returning.evaluate("""()=>{localStorage.setItem('mafico-web-closet-auth',JSON.stringify({
+                access_token:'fixture-account',expires_at:Date.now()/1000+3600}));window.dispatchEvent(new Event('mafico-auth-change'))}""")
+            if not returning.is_closed(): returning.wait_for_event('close')
+            expect(panel.locator('#setup')).to_be_hidden()
+            expect(panel.locator('#start')).to_be_visible()
             ctx.close();server.shutdown()
     print('PASS: extension handoff, onboarding, consent, upload, review, closet, private collage, retry, logout')
 

@@ -22,8 +22,8 @@ async function openLogin(hostId) {
   }
   const [tab]=await chrome.tabs.query({windowId:popup.id});
   try {
-    await chrome.storage.session.set({[loginWindowKey]:{windowId:popup.id,tabId:tab.id}});
-    await chrome.tabs.update(tab.id,{url:closetAccountPage+'#from-closet-panel'});
+    await chrome.storage.session.set({[loginWindowKey]:{windowId:popup.id,tabId:tab.id,hostId}});
+    await chrome.tabs.update(tab.id,{url:closetAccountPage+'#closet-popup'});
   } catch (error) {
     await chrome.windows.remove(popup.id).catch(()=>{});
     throw error;
@@ -41,34 +41,60 @@ chrome.tabs.onRemoved.addListener(async tabId=>{
 });
 async function finishLogin(tab) {
   const popup=(await chrome.storage.session.get(loginWindowKey))[loginWindowKey];
-  if (popup?.tabId===tab.id && popup.windowId===tab.windowId) await chrome.tabs.remove(tab.id);
+  if (popup?.tabId!==tab.id || popup.windowId!==tab.windowId) return;
+  const window=await chrome.windows.get(popup.windowId);
+  await chrome.tabs.remove(tab.id);
+  if (window.focused && popup.hostId!=null) await chrome.windows.update(popup.hostId,{focused:true}).catch(()=>{});
 }
-let sessionChange=0;
+let sessionChange=0,lastToken;
+let sessionQueue=Promise.resolve();
+function enqueueSession(task) {
+  const completion=sessionQueue.then(task);
+  sessionQueue=completion.catch(()=>{});
+  return completion;
+}
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if (message.type!=='account-session' || sender.frameId!==0 || !sender.tab) return;
   const page=new URL(sender.url);
   if (page.origin+page.pathname!==closetAccountPage) return;
-  const change=++sessionChange;
-  (async()=>{
-    const {token,expiresAt}=message;
+  const {token,expiresAt}=message;
+  if (token!==lastToken) {lastToken=token;++sessionChange;}
+  const change=sessionChange;
+  enqueueSession(async()=>{
+    if (change!==sessionChange) return;
     if (typeof token!=='string' || !Number.isFinite(expiresAt) || expiresAt<=Date.now()/1000) {
       await chrome.storage.session.remove(closetSessionKey);return;
     }
-    const current=await currentClosetSession();
+    const current=await currentClosetAccount();
     if (change!==sessionChange) return;
-    if (current?.token===token) {
+    if (current?.owner && current.token===token) {
       await finishLogin(sender.tab);
       return;
     }
-    if (current) await chrome.storage.session.remove(closetSessionKey);
-    const owner=await checkClosetToken(token);
+    if (current && current.token!==token) await chrome.storage.session.remove(closetSessionKey);
+    let owner=null;
+    try { owner=await checkClosetToken(token); }
+    catch (error) { if (error.code!=='ONBOARDING_REQUIRED') throw error; }
     if (change!==sessionChange) return;
     await chrome.storage.session.set({[closetSessionKey]:{token,owner,expiresAt}});
     await finishLogin(sender.tab).catch(()=>{});
-  })().then(()=>respond(true),async()=>{
+  }).then(()=>respond(true),async()=>{
     if (change===sessionChange) await chrome.storage.session.remove(closetSessionKey);
     respond(false);
   });
+  return true;
+});
+chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+  if (message.type!=='verify-panel-onboarding' || sender.url!==chrome.runtime.getURL('panel.html')) return;
+  const change=sessionChange;
+  enqueueSession(async()=>{
+    const account=await currentClosetAccount();
+    if (!account || account.token!==message.token) return false;
+    const owner=await checkClosetToken(account.token);
+    if (change!==sessionChange) return false;
+    await chrome.storage.session.set({[closetSessionKey]:{...account,owner}});
+    return true;
+  }).then(respond,()=>respond(false));
   return true;
 });
 async function visibleImage(tab, crop) {

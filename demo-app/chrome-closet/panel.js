@@ -18,21 +18,22 @@ el('signIn').onclick=async()=>{
   } finally { button.disabled=false; }
 };
 function loginNotice(open) {
-  el('loginStatus').textContent=open?'카카오 인증 창에서 계속하세요. 인증을 마치면 이 패널에서 사진을 고를 수 있습니다.':'';
+  el('loginStatus').textContent=open?'카카오 인증 창에서 계속하세요. 로그인을 마치면 이 패널로 돌아옵니다.':'';
 }
 chrome.storage.session.get('closet-login-window').then(data=>loginNotice(data['closet-login-window']));
 el('accountLink').href=closetAccountPage;
 function belongsHere(item){return !!signedInOwner && !!item && (!item.owner || item.owner===signedInOwner);}
 async function syncPanel(){
   const revisionNumber=++authRevision;
-  const session=await currentClosetSession();
+  const session=await currentClosetAccount();
   await entryReady;
   if(revisionNumber!==authRevision)return;
   clearTimeout(expiryTimer);
   if(session)expiryTimer=setTimeout(syncPanel,Math.max(0,session.expiresAt*1000-Date.now()));
   const owner=session?.owner;
   const main=document.querySelector('main.closet');
-  el('authGate').hidden=!!owner;
+  el('authGate').hidden=!!session;
+  updatePanelOnboarding(session && !owner ? session.token : null);
   main.hidden=main.inert=!owner;
   el('splash').hidden=true;
   if(signedInOwner===owner)return;
