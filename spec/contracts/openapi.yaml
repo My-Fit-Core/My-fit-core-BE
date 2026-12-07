@@ -4,7 +4,7 @@
   "info": {
     "title": "마피코(MAFICO) API — 최신 PRD 설계",
     "version": "0.3.0",
-    "description": "2026-12-04 프론트 연동 검토본. 개발 기준 d42ad4d에 PR #25·26·27을 반영했다. 팀 공유본의 예시는 로컬 구현을 기준으로 한다. 배포 여부는 시험 서버의 버전으로 확인한다."
+    "description": "2026-12-04 프론트 연동 검토본. 개발 기준 d42ad4d에 PR #25·26·27을 반영했다. 팀 공유본의 예시는 로컬 구현을 기준으로 한다. 배포 여부는 시험 서버의 버전으로 확인한다. 12월 7일 시험 후보의 직접 등록 계약은 BatchCreate에 표시했다."
   },
   "servers": [
     {
@@ -511,8 +511,12 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "??? JWT? ?? RPC? batch/source asset/object key? ?? ????, ??? ?? source ???? non-upsert signed upload URL? ????. URL/token? idempotency ???? ?? ???.",
-        "x-implementation-status": "implemented-local"
+        "description": "??? JWT? ?? RPC? batch/source asset/object key? ?? ????, ??? ?? source ???? non-upsert signed upload URL? ????. URL/token? idempotency ???? ?? ???. 12월 7일 시험 후보 #36은 직접 등록에 선택 필드 category를 받는다. 실물 휴대폰 시험은 대기 중이다.",
+        "x-implementation-status": "implemented-local",
+        "externalDocs": {
+          "description": "통합 시험 결과와 배포 상태",
+          "url": "https://github.com/My-Fit-Core/My-fit-core-BE/pull/36"
+        }
       }
     },
     "/garment-batches/{batchId}": {
@@ -4858,12 +4862,31 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 20971520
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "shoes",
+              "bag",
+              "accessory",
+              "hat",
+              null
+            ],
+            "description": "12월 7일 통합 시험 계약. 백엔드 PR #36과 DB 변경이 필요하다. 생략 또는 null은 자동 검출이다. 직접 등록은 사용자가 고른 종류를 같은 배치의 재시도에도 유지한다."
           }
         },
         "examples": [
           {
             "content_type": "image/jpeg",
             "file_size": 2097152
+          },
+          {
+            "content_type": "image/jpeg",
+            "file_size": 2097152,
+            "category": "hat"
           }
         ]
       },
