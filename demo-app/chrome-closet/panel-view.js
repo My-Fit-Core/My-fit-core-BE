@@ -46,7 +46,13 @@ document.querySelector('.closet').innerHTML = `
             <section id="generated" hidden><div class="compare">
               <figure><img id="aiBefore" alt="선택한 옷"><figcaption>선택한 옷</figcaption></figure>
               <figure><img id="aiAfter" alt="단독컷 결과"><figcaption>단독컷</figcaption></figure>
-            </div><div class="tools"><button id="applyPortrait" class="primary">대표 사진으로 적용</button><button id="cancelPortrait">취소</button></div></section>
+            </div>
+            <details id="portraitOriginal" hidden>
+              <summary>원본에서 옷의 세부 특징 확인</summary>
+              <img id="portraitSource" class="photo" alt="수집한 상품 원본">
+              <small>목둘레, 소맷단, 밑단을 단독컷과 비교하세요.</small>
+            </details>
+            <div class="tools"><button id="applyPortrait" class="primary">대표 사진으로 적용</button><button id="cancelPortrait">취소</button></div></section>
           </section>
         </section>
         <section class="inspector"><h2>옷 정보</h2>

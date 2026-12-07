@@ -27,6 +27,9 @@ function resetRemote(){
   el('outlineConsent').checked=false;
   el('generated').hidden=true;
   el('aiAfter').removeAttribute('src');
+  el('portraitOriginal').open=false;
+  el('portraitOriginal').hidden=true;
+  el('portraitSource').removeAttribute('src');
   remoteControls();
 }
 function remoteControls(){
@@ -306,6 +309,9 @@ async function requestGemini(task){
       canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
       canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
       generatedPhoto=canvas.toDataURL('image/webp',.9);el('aiAfter').src=generatedPhoto;el('aiBefore').src=target;
+      el('portraitOriginal').open=false;
+      el('portraitOriginal').hidden=target===preview.src;
+      if(target!==preview.src)el('portraitSource').src=preview.src;
       el('generated').hidden=false;status('단독컷을 비교한 뒤 적용하세요.');
     }
   }catch(error){
