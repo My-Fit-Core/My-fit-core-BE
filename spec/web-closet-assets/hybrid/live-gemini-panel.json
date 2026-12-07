@@ -1,0 +1,48 @@
+{
+  "context": "SIDE_PANEL",
+  "source": "기존 실측의 원본·팀 누끼를 개발 초안으로 입력",
+  "api": "로컬 시험 전송기 → 로그인한 Antigravity CLI",
+  "attributes": {
+    "category": "하의",
+    "subtype": "슬랙스",
+    "garmentType": "와이드 슬랙스",
+    "colorName": "흰색",
+    "seasons": [
+      "봄",
+      "여름",
+      "가을"
+    ],
+    "occasions": [
+      "데일리",
+      "직장",
+      "데이트"
+    ],
+    "patterns": [
+      "무지"
+    ],
+    "styles": [
+      "미니멀",
+      "클래식",
+      "포멀"
+    ],
+    "fit": "루즈",
+    "length": "발목",
+    "features": "여유 있는 와이드 실루엣, 상단에서 자연스럽게 흐르는 세로 주름과 매끈한 드레이프, 발목까지 오는 롱 기장"
+  },
+  "mask_sha256": "47643e5937fceb2d41727d4787feb151ca05a6d3bf2edd9b43974a06b9364a1f",
+  "applied_sha256": "778cf9182481699dad3e98d83fd4f626a42930bbdd05c87785ca3cb55d6f14c0",
+  "saved_once": true,
+  "restore": true,
+  "attributes_call": {
+    "provider": "Antigravity CLI",
+    "model": "gemini-4-carbon-medium",
+    "input_sha256": "47643e5937fceb2d41727d4787feb151ca05a6d3bf2edd9b43974a06b9364a1f",
+    "seconds": 83.051
+  },
+  "portrait_call": {
+    "provider": "Antigravity CLI",
+    "model": "gemini-4-carbon-medium",
+    "input_sha256": "47643e5937fceb2d41727d4787feb151ca05a6d3bf2edd9b43974a06b9364a1f",
+    "seconds": 114.853
+  }
+}
