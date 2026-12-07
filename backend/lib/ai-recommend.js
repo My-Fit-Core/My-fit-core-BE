@@ -48,9 +48,11 @@ export function weatherInput(weather) {
 }
 
 // 옷 한 벌 → AI WardrobeItemInput. 숨은 속성은 값이 있을 때만 보낸다. 사용자 따뜻함은 attributes.user_warmth.
-export function wardrobeItem(row, styleScores) {
+export function wardrobeItem(row, styleScores, feedback) {
   const attributes = row.attributes && typeof row.attributes === 'object' && !Array.isArray(row.attributes) ? row.attributes : {};
   const item = { item_id: row.id.toLowerCase(), category: row.category };
+  item.rating = Number.isFinite(feedback?.rating) && feedback.rating >= 1 && feedback.rating <= 5 ? feedback.rating : null;
+  item.wear_count = Number.isSafeInteger(feedback?.wear_count) && feedback.wear_count >= 0 ? feedback.wear_count : null;
   const subcategory = attributes.subcategory;
   item.subcategory = typeof subcategory === 'string' && SUBCATEGORIES[row.category]?.includes(subcategory) ? subcategory : null;
   item.style_scores = styleScores ?? [];
