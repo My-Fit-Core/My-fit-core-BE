@@ -10,13 +10,10 @@
 <body>
   <div class="entry-splash" id="splash" role="status" aria-label="마피코 계정 확인 중"><div class="entry-brand" aria-hidden="true"></div></div>
   <section id="authGate" class="entry-login" hidden><h1>오늘의 추구미,<br>내 옷장 안에서.</h1>
-    <p id="authNote">카카오로 로그인하고 쇼핑몰에서<br>내 옷장에 담을 옷을 골라 보세요.</p>
+    <p id="authNote">모바일에서 가입한 마피코 계정으로 로그인하세요.</p>
     <img class="entry-art" src="entry/login-artwork.webp" alt="" width="328" height="246">
     <button type="button" id="signIn" class="entry-kakao" aria-label="카카오 로그인"><img src="entry/kakao_login_kr_medium.svg" alt=""></button>
     <p id="loginStatus" role="status" aria-live="polite"></p></section>
-  <section id="setup" class="entry-onboard" hidden><h1>나의 추구미</h1><p>대표 스타일을 저장하면 상품 사진을 고를 수 있습니다.</p><label>대표 스타일 <select id="firstStyle"></select></label>
-<fieldset><legend>추가 스타일 (최대 2개)</legend><div id="extraStyles" class="choices"></div></fieldset>
-<button id="finish" disabled>저장하고 시작하기</button><p role="status" id="setupStatus"></p><button id="reloadStyles" hidden>다시 불러오기</button></section>
   <main hidden inert class="closet" aria-label="마피코 웹 옷장"></main>
   <script src="account-site.js"></script>
   <script src="session.js"></script>
@@ -24,8 +21,7 @@
   <script src="garment-fields.js"></script>
   <script src="garment-editor.js"></script>
   <script src="image-point.js"></script>
-  <script src="entry/style-choice.js"></script>
-  <script src="panel-onboarding.js"></script>
+  <script src="account-list.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

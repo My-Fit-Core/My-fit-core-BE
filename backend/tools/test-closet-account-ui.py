@@ -51,10 +51,6 @@ def run(representative_jpeg=None, screenshots=None):
         if p=='/me':
             if method=='PATCH': assert body=={'ai_notice_accepted':True}
             return send({'id':'owner','onboarding_completed':bool(setup),'ai_notice_accepted_at':None})
-        if p=='/me/aesthetics':
-            assert body['preferences']==[{'aesthetic_id':'style','role':'main'},{'aesthetic_id':'sport','role':'sub'}]
-            return send({})
-        if p=='/me/onboarding': setup.append(body['completed']); return send({'completed':True})
         if p=='/aesthetics': return send({'items':[{'id':'style','display_name':'미니멀'},{'id':'sport','display_name':'스포티'},{'id':'classic','display_name':'클래식'},{'id':'casual','display_name':'캐주얼'}]})
         if p=='/garments': return send({'items':garments,'next_cursor':None})
         if p.startswith('/garments/'): return send(garments[int(p.split('/')[-1])])
@@ -85,14 +81,11 @@ def run(representative_jpeg=None, screenshots=None):
         page=browser.new_page(viewport={'width':375,'height':760})
         page.route('**/*',route)
         page.goto(SITE+'/web-closet-account/')
-        expect(page.locator('#finish')).to_be_disabled()
-        page.locator('#firstStyle').select_option('style')
-        page.locator('#extraStyles input[value=sport]').check()
-        page.locator('#extraStyles input[value=classic]').check()
-        expect(page.locator('#extraStyles input[value=casual]')).to_be_disabled()
-        page.locator('#extraStyles input[value=classic]').uncheck()
-        capture(page,'03-onboarding')
-        page.locator('#finish').click()
+        expect(page.locator('#setup')).to_contain_text('모바일에서')
+        expect(page.locator('#library')).to_be_hidden()
+        assert page.locator('#firstStyle').count()==0
+        setup.append(True)  # 모바일에서 설정한 계정으로 다시 조회한다.
+        page.locator('#retry').click()
         expect(page.locator('#clothes button')).to_have_count(2)
         page.locator('#register summary').click()
         page.locator('#file').set_input_files({'name':'coat.png','mimeType':'image/png','buffer':PNG})
@@ -137,17 +130,6 @@ def run(representative_jpeg=None, screenshots=None):
         pending_checked=threading.Event()
         class AccountFixture(BaseHTTPRequestHandler):
             def log_message(self,*args): pass
-            def do_PUT(self):
-                if self.headers.get('Authorization')!='Bearer fixture-account': return self.send_error(401)
-                body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-                if self.path=='/api/v1/me/aesthetics':
-                    assert body=={'preferences':[{'aesthetic_id':'style','role':'main'},{'aesthetic_id':'sport','role':'sub'}]}
-                    self.send_response(204);self.end_headers();return
-                assert self.path=='/api/v1/me/onboarding'
-                assert body=={'completed':True,'tutorial_seen':False,'knows_aesthetic':True}
-                onboarding_ready.set()
-                self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers()
-                self.wfile.write(b'{"completed":true}')
             def do_GET(self):
                 path=urlsplit(self.path).path
                 if path.startswith('/web-closet-account/'):
@@ -163,7 +145,9 @@ def run(representative_jpeg=None, screenshots=None):
                     responses={'/api/web-closet-config':{'url':'https://fixture.supabase.co','key':'sb_publishable_fixture'},
                                '/api/web-closet-session':{'id':'owner'},
                                '/api/v1/me':{'id':'owner','onboarding_completed':True},
-                               '/api/v1/aesthetics':{'items':[{'id':'style','display_name':'미니멀'},{'id':'sport','display_name':'스포티'}]},'/api/v1/garments':{'items':[]},'/api/v1/me/posts':{'items':[]}}
+                               '/api/v1/aesthetics':{'items':[{'id':'style','display_name':'미니멀'},{'id':'sport','display_name':'스포티'}]},'/api/v1/garments':{'items':[{'attributes':{'name':'내 계정 셔츠'}}],'next_cursor':None},
+                               '/api/v1/feed':{'items':[{'author':{'display_name':'작성자'},'caption':'공개 코디','media':[]}],'next_cursor':None},
+                               '/api/v1/me/posts':{'items':[]}}
                     if path not in responses: self.send_error(404);return
                     data=json.dumps(responses[path]).encode();mime='application/json'
                 self.send_response(200);self.send_header('Content-Type',mime)
@@ -213,27 +197,31 @@ def run(representative_jpeg=None, screenshots=None):
             assert pending_checked.wait(5)
             expect(panel.locator('#start')).to_be_hidden()
             if not login.is_closed(): login.wait_for_event('close')
-            expect(panel.locator('#setup')).to_be_visible()
-            expect(panel.locator('#finish')).to_be_disabled()
+            expect(panel.locator('#authNote')).to_contain_text('모바일에서')
+            assert panel.locator('#firstStyle').count()==0
             assert sw.evaluate("async()=>!(await currentClosetSession())")
-            panel.reload()
-            panel.locator('#firstStyle').select_option('style')
-            panel.locator('#extraStyles input[value=sport]').check()
-            capture(panel,'03-onboarding')
-            panel.locator('#finish').click()
+            onboarding_ready.set()  # 모바일에서 가입을 마친 상태
+            panel.locator('#signIn').click()
             expect(panel.locator('#start')).to_be_visible()
-            expect(panel.locator('#setup')).to_be_hidden()
-            assert onboarding_ready.is_set()
             assert panel.url==original_url
+            expect(panel.locator('[data-view=pick]')).to_have_attribute('aria-pressed','true')
+            assert panel.locator('.dock button').all_text_contents()==['수집','내 옷장','위시리스트']
+            capture(panel,'03-home')
+            panel.locator('#feedLink').click()
+            expect(panel.locator('#remoteRows')).to_contain_text('공개 코디')
+            panel.locator('[data-view=owned]').click()
+            expect(panel.locator('#remoteRows')).to_contain_text('내 계정 셔츠')
             selected_photo=representative_jpeg.read_bytes() if representative_jpeg else PNG
             mime='image/jpeg' if representative_jpeg else 'image/png'
             source='data:'+mime+';base64,'+base64.b64encode(selected_photo).decode()
-            panel.evaluate("""src=>chrome.storage.local.set({'item-owned-test':{
-                id:'test',storageKey:'item-owned-test',name:'시험용 옷',group:'owned',
-                url:'https://example.com/coat',src,attributes:{}}})""",source)
-            panel.locator('[data-view=owned]').click()
+            panel.locator('[data-view=pick]').click()
+            panel.evaluate("""async src=>{
+                await chrome.storage.local.set({'draft-test':{id:'test',owner:'owner',name:'시험용 옷',
+                  url:'https://example.com/coat',src,attributes:{}}});
+                await refresh('test');
+            }""",source)
             with ctx.expect_page() as launch:
-                panel.get_by_role('button',name='계정 옷장에 등록').click()
+                panel.locator('#save').click()
             account=launch.value
             try:
                 expect(account.locator('#inputPhoto')).to_be_visible(timeout=8000)
@@ -255,7 +243,7 @@ def run(representative_jpeg=None, screenshots=None):
             expect(panel.locator('#setup')).to_be_hidden()
             expect(panel.locator('#start')).to_be_visible()
             ctx.close();server.shutdown()
-    print('PASS: extension handoff, onboarding, consent, upload, review, closet, private collage, retry, logout')
+    print('PASS: mobile membership gate, collection home, account wardrobe, public feed, registration, private collage, retry, logout')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()

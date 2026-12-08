@@ -76,25 +76,12 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     try { owner=await checkClosetToken(token); }
     catch (error) { if (error.code!=='ONBOARDING_REQUIRED') throw error; }
     if (change!==sessionChange) return;
-    await chrome.storage.session.set({[closetSessionKey]:{token,owner,expiresAt}});
+    await chrome.storage.session.set({[closetSessionKey]:{token:owner ? token : null,owner,expiresAt}});
     await finishLogin(sender.tab).catch(()=>{});
   }).then(()=>respond(true),async()=>{
     if (change===sessionChange) await chrome.storage.session.remove(closetSessionKey);
     respond(false);
   });
-  return true;
-});
-chrome.runtime.onMessage.addListener((message,sender,respond)=>{
-  if (message.type!=='verify-panel-onboarding' || sender.url!==chrome.runtime.getURL('panel.html')) return;
-  const change=sessionChange;
-  enqueueSession(async()=>{
-    const account=await currentClosetAccount();
-    if (!account || account.token!==message.token) return false;
-    const owner=await checkClosetToken(account.token);
-    if (change!==sessionChange) return false;
-    await chrome.storage.session.set({[closetSessionKey]:{...account,owner}});
-    return true;
-  }).then(respond,()=>respond(false));
   return true;
 });
 async function visibleImage(tab, crop) {
@@ -154,7 +141,7 @@ chrome.runtime.onMessageExternal.addListener((request,sender,respond)=>{
     const page=new URL(sender.url);
     if (page.origin+page.pathname!==pending.url) return {};
     const item=(await chrome.storage.local.get(pending.item))[pending.item];
-    if (item?.owner && item.owner!==session.owner) return {};
+    if (item?.owner!==session.owner) return {};
     if (!/^data:image\/(png|webp|jpeg);base64,/i.test(item?.src)) return {};
     return {image:item.src};
   })().then(respond,()=>respond({}));

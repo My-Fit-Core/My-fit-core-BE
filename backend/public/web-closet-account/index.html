@@ -1,16 +1,14 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <title>계정 옷장 · MAFICO</title><link rel="stylesheet" href="/web-closet-account/account.css"><link rel="stylesheet" href="/web-closet-account/entry/entry.css">
-<script defer src="/web-closet-account/entry/style-choice.js"></script><script defer src="/web-closet-account/supabase.js"></script><script type="module" src="/web-closet-account/account.js"></script></head>
+<script defer src="/web-closet-account/supabase.js"></script><script type="module" src="/web-closet-account/account.js"></script></head>
 <body><div class="entry-splash" id="splash" role="status" aria-label="마피코 계정 확인 중"><div class="entry-brand" aria-hidden="true"></div></div>
 <header><strong>MAFICO</strong><span>계정 옷장</span><button hidden id="logout">로그아웃</button></header>
 <main><p id="status" role="status" aria-live="polite">계정 확인 중…</p>
 <section id="login" class="entry-login" hidden><h1>오늘의 추구미,<br>내 옷장 안에서.</h1><p>가진 옷을 AI로 정리하고,<br>원하는 무드로 오늘을 입어보세요.</p>
 <img class="entry-art" src="/web-closet-account/entry/login-artwork.webp" alt="" width="328" height="246">
 <button id="kakao" class="entry-kakao" aria-label="카카오 로그인"><img src="/web-closet-account/entry/kakao_login_kr_medium.svg" alt=""></button></section>
-<section id="setup" class="entry-onboard" hidden><h1>나의 추구미</h1><label>대표 스타일 <select id="firstStyle"></select></label>
-<fieldset><legend>추가 스타일 (최대 2개)</legend><div id="extraStyles" class="choices"></div></fieldset>
-<button id="finish" disabled>저장하고 시작하기</button></section>
+<section id="setup" hidden><h1>모바일에서 먼저 시작하세요</h1><p>모바일에서 가입과 추구미 설정을 마친 뒤 계정을 다시 확인하세요.</p></section>
 <section id="library" hidden><h1>내 계정 옷장</h1><p id="owner"></p><details id="register"><summary>사진으로 옷 등록</summary>
 <p>선택한 사진을 계정에 올립니다. AI가 찾은 옷을 확인한 뒤 저장하세요.</p>
 <label>옷 사진 <input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>

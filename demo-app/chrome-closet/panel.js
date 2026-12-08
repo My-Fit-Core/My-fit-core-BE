@@ -1,5 +1,5 @@
 ﻿const el=id=>document.getElementById(id);
-const labels={owned:'기기 옷장',wish:'위시리스트'};
+const labels={owned:'내 옷장',wish:'위시리스트',feed:'SNS 피드'};
 const status=text=>{el('status').textContent=text;};
 let view='pick',preview=null,tabId,revision=0,job=null,choices=[];
 const draftKey=id=>'draft-'+id;
@@ -21,8 +21,10 @@ function loginNotice(open) {
   el('loginStatus').textContent=open?'카카오 인증 창에서 계속하세요. 로그인을 마치면 이 패널로 돌아옵니다.':'';
 }
 chrome.storage.session.get('closet-login-window').then(data=>loginNotice(data['closet-login-window']));
-el('accountLink').href=closetAccountPage;
-function belongsHere(item){return !!signedInOwner && !!item && (!item.owner || item.owner===signedInOwner);}
+el('accountLink').hidden=true;
+el('feedLink').hidden=false;
+el('feedLink').onclick=()=>navigate('feed');
+function belongsHere(item){return !!signedInOwner && item?.owner===signedInOwner;}
 async function syncPanel(){
   const revisionNumber=++authRevision;
   const session=await currentClosetAccount();
@@ -32,8 +34,10 @@ async function syncPanel(){
   if(session)expiryTimer=setTimeout(syncPanel,Math.max(0,session.expiresAt*1000-Date.now()));
   const owner=session?.owner;
   const main=document.querySelector('main.closet');
-  el('authGate').hidden=!!session;
-  updatePanelOnboarding(session && !owner ? session.token : null);
+  el('authGate').hidden=!!owner;
+  el('authNote').textContent=session && !owner
+    ? '모바일에서 가입과 추구미 설정을 마친 뒤 다시 로그인하세요.'
+    : '모바일에서 가입한 마피코 계정으로 로그인하세요.';
   main.hidden=main.inert=!owner;
   el('splash').hidden=true;
   if(signedInOwner===owner)return;
@@ -116,7 +120,7 @@ function show(item){
   el('name').value=item.name;
   el('category').value=item.category||'';
   el('color').value=item.color||'#808080';
-  el('destination').value=item.group||'wish';
+  el('destination').value=item.group||'owned';
   el('revert').hidden=!item.applied;
   el('extract').disabled=Boolean(job);
   el('sourceNote').textContent=item.applied?'적용한 대표 사진입니다.':'원하는 옷을 사진에서 누르면 그 위치에서 다시 추출합니다.';
@@ -149,14 +153,29 @@ async function updateDraft(patch){
   try {await chrome.storage.local.set({[draftKey(item.id)]:item});}
   catch(error){if(preview===item)show(previous);throw error;}
 }
+async function registerPhoto(item) {
+  const session=await sessionForAction(true);
+  if (session.owner!==item.owner) throw Error('계정을 다시 확인하세요.');
+  const nonce=crypto.randomUUID();
+  const target=new URL(closetAccountPage);
+  const tab=await chrome.tabs.create({url:'about:blank'});
+  await chrome.storage.session.set({['account-import-'+tab.id]:{
+    nonce,owner:session.owner,item:item.storageKey,url:target.href,expires:Date.now()+20*60*1000
+  }});
+  target.hash=new URLSearchParams({extension:chrome.runtime.id,transfer:nonce}).toString();
+  await chrome.tabs.update(tab.id,{url:target.href});
+}
 async function renderCollection() {
+  const section=view,owner=signedInOwner;
   const items = Object.entries(await chrome.storage.local.get(null))
     .filter(([key,item]) => key.startsWith('item-') && belongsHere(item) && item.group === view)
     .map(([,item]) => item).sort((a,b) => b.created-a.created);
+  if(section!==view || owner!==signedInOwner)return;
   const list = el('items');
   list.replaceChildren();
-  el('heading').textContent = labels[view] + ' · ' + items.length;
-  if (!items.length) {
+  el('heading').textContent = view==='wish' ? labels.wish+' · '+items.length : labels[view];
+  el('localHeading').hidden=view!=='owned' || !items.length;
+  if (!items.length && view==='wish') {
     const empty = document.createElement('p');
     empty.className = 'empty-list';
     empty.textContent = '아직 담은 옷이 없어요.';
@@ -189,14 +208,7 @@ async function renderCollection() {
       register.onclick=async()=>{
         register.disabled=true;
         try {
-          const target=new URL(el('accountLink').href);
-          const nonce=crypto.randomUUID();
-          const tab=await chrome.tabs.create({url:'about:blank'});
-          await chrome.storage.session.set({['account-import-'+tab.id]:{
-            nonce, owner:signedInOwner, item:item.storageKey, url:target.href, expires:Date.now()+20*60*1000
-          }});
-          target.hash=new URLSearchParams({extension:chrome.runtime.id,transfer:nonce}).toString();
-          await chrome.tabs.update(tab.id,{url:target.href});
+          await registerPhoto(item);
         } catch {status('계정 옷장을 열지 못했습니다. 대표 사진을 내려받아 등록하세요.');}
         finally {register.disabled=false;}
       };
@@ -241,6 +253,11 @@ async function navigate(next){
   view=next;
   for(const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(b.dataset.view===view));
   el('pick').hidden=view!=='pick';el('collection').hidden=view==='pick';status('');
+  el('feedLink').setAttribute('aria-pressed',String(view==='feed'));
+  el('localHeading').hidden=true;
+  el('items').replaceChildren();
+  resetAccountList();
+  if(view==='owned' || view==='feed') loadAccountList();
   if(view!=='pick')await renderCollection();
 }
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>navigate(b.dataset.view);
@@ -461,12 +478,17 @@ el('discard').onclick=async()=>{if(preview){await chrome.storage.local.remove(dr
 el('save').onclick=async()=>{
   if(!preview)return;
   const candidate=preview,group=el('destination').value;
+  if(!belongsHere(candidate))return;
   const storageKey='item-'+group+'-'+candidate.id;
-  const item={id:candidate.id,owner:signedInOwner,storageKey,group,original:candidate.src,src:candidate.applied||candidate.src,url:candidate.url,imageUrl:candidate.imageUrl,name:el('name').value.trim()||'선택한 옷',category:el('category').value,color:candidate.color||null,attributes:candidate.attributes||{},attributeSources:candidate.attributeSources||{},created:Date.now()};
+  const item={id:candidate.id,owner:candidate.owner,storageKey,group,original:candidate.src,src:candidate.applied||candidate.src,url:candidate.url,imageUrl:candidate.imageUrl,name:el('name').value.trim()||'선택한 옷',category:el('category').value,color:candidate.color||null,attributes:candidate.attributes||{},attributeSources:candidate.attributeSources||{},created:Date.now()};
   el('save').disabled=true;
   try{
     await chrome.storage.local.set({[storageKey]:item});
-    await chrome.storage.local.remove(draftKey(candidate.id));await refresh();await navigate(group);status(labels[group]+'에 대표 사진을 저장했습니다.');
+    await chrome.storage.local.remove(draftKey(candidate.id));await refresh();await navigate(group);
+    if(group==='owned') {
+      try { await registerPhoto(item);status('등록 화면에서 옷을 확인하세요.'); }
+      catch {status('사진은 이 기기에 보관했습니다. 내 옷장에서 계정 등록을 다시 시도하세요.');}
+    } else status('이 기기의 위시리스트에 저장했습니다.');
   }catch{status('저장하지 못했습니다. 저장 공간을 확인하세요.');}
   finally{el('save').disabled=false;}
 };
@@ -482,7 +504,11 @@ chrome.storage.onChanged.addListener((changes,area)=>{
     if(event.owner!==signedInOwner)return;
     cancelExtraction?.();navigate('pick');refresh(event.id,true,destination);
   }
-  if(area==='local'&&view!=='pick'&&!document.querySelector('.saved-details[open]'))renderCollection();
+  if(area==='local'&&(view==='owned'||view==='wish')&&!document.querySelector('.saved-details[open]'))renderCollection();
 });
 chrome.tabs.onActivated.addListener(activeTab);
 activeTab();syncPanel();
+
+window.addEventListener('focus',()=>{
+  if (signedInOwner && view==='owned') {resetAccountList();loadAccountList();}
+});

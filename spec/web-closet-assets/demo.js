@@ -1,5 +1,5 @@
 const el = id => document.getElementById(id);
-const labels = { owned: '옷장', wish: '위시리스트' };
+const labels = { owned: '내 옷장', wish: '위시리스트' };
 const key = 'mafico.web-closet.side.v1';
 const original = 'web-closet-assets/original.jpg';
 const clean = 'web-closet-assets/clean.jpg';

@@ -13,7 +13,7 @@ async function checkClosetToken(token) {
     redirect:'error',signal:AbortSignal.timeout(8000)
   });
   if (!response.ok) {
-    const error=Error(response.status===401?'다시 로그인하세요.':response.status===403?'계정 화면에서 대표 스타일을 저장하세요.':'계정 연결을 확인하세요.');
+    const error=Error(response.status===401?'다시 로그인하세요.':response.status===403?'모바일에서 가입과 추구미 설정을 마치세요.':'계정 연결을 확인하세요.');
     error.status=response.status;
     if (response.status===403) error.code=(await response.json()).error?.code;
     throw error;

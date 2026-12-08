@@ -147,12 +147,11 @@ async function saveDraft() {
 async function openAccount() {
   const profile=await api('/me');
   if (profile.id!==owner) throw Error('로그인 계정과 옷장 소유자가 다릅니다.');
+  if (!profile.onboarding_completed) {
+    el('setup').hidden=false;el('retry').hidden=false;message('');return;
+  }
   const {items}=await api('/aesthetics');
   el('style').replaceChildren(...items.map(item=>new Option(item.display_name,item.id)));
-  if (!profile.onboarding_completed) {
-    showStyleChoices(items);
-    el('setup').hidden=false;message('');return;
-  }
   el('setup').hidden=true;el('library').hidden=false;el('owner').textContent=profile.display_name||'내 계정';
   openRegistration({owner,profile,api,action,photo,storageUrl,categories,refresh:async()=>{garmentCursor=null; await garments();}});
   const previous=JSON.parse(sessionStorage.getItem(draftKey())||'null');
@@ -214,11 +213,6 @@ action('logout',async()=>{
   const {error}=await auth.signOut({scope:'local'});
   if(error)throw Error('로그아웃을 완료하지 못했습니다. 다시 시도하세요.');
   sessionStorage.removeItem(draftKey());location.replace(path);
-});
-action('finish',async()=>{
-  await saveStyleChoices(api);
-  window.dispatchEvent(new Event('mafico-auth-change'));
-  await openAccount();
 });
 el('style').onchange=discardPreview;
 action('more',garments);action('morePosts',posts);action('preview',makeCollage);action('saveDraft',saveDraft);

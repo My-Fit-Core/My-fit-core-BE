@@ -1,9 +1,9 @@
 // 웹 초안과 확장은 같은 패널을 사용한다.
 document.querySelector('.closet').innerHTML = `
-  <header class="mast"><strong>MAFICO</strong><span>웹 옷장</span><a id="accountLink" href="http://localhost:3000/web-closet-account/" target="_blank" rel="noopener noreferrer">계정 옷장 열기</a></header>
+  <header class="mast"><strong>MAFICO</strong><span>웹 옷장</span><button hidden id="feedLink" type="button">피드 보기</button><a id="accountLink" href="http://localhost:3000/web-closet-account/" target="_blank" rel="noopener noreferrer">계정 옷장 열기</a></header>
   <nav class="dock" aria-label="웹 옷장 메뉴">
     <button data-view="pick" aria-pressed="true">수집</button>
-    <button data-view="owned" aria-pressed="false">기기 옷장</button>
+    <button data-view="owned" aria-pressed="false">내 옷장</button>
     <button data-view="wish" aria-pressed="false">위시리스트</button>
   </nav>
   <div class="pages">
@@ -64,13 +64,13 @@ document.querySelector('.closet').innerHTML = `
           <label>이름<input id="name" maxlength="100"></label>
           <label>대분류<input id="category" maxlength="40" list="categories"><datalist id="categories"><option>상의</option><option>하의</option><option>아우터</option><option>가방</option><option>신발</option><option>액세서리</option></datalist></label>
           <label>대표 색<input id="color" type="color" value="#808080"></label>
-          <label>저장 위치<select id="destination"><option value="owned">기기 옷장</option><option value="wish" selected>위시리스트</option></select></label>
+          <label>저장 위치<select id="destination"><option value="owned" selected>내 옷장</option><option value="wish">위시리스트</option></select></label>
           <div id="garmentDetails" class="garment-details"></div>
           <datalist id="closetNames"></datalist>
         </section>
       </div>
     </section>
-    <section id="collection" hidden><h1 id="heading"></h1><div id="items"></div></section>
+    <section id="collection" hidden><h1 id="heading"></h1><div id="remoteRows" hidden></div><button id="nextRows" hidden>더 보기</button><h2 id="localHeading" hidden>이 기기에 보관한 사진</h2><div id="items"></div></section>
   </div>
   <p role="status" id="status"></p>
   <footer class="save-bar"><button id="discard">후보 삭제</button><button class="primary" id="save">저장</button></footer>`;
