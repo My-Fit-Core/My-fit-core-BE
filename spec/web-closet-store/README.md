@@ -2,7 +2,7 @@
 
 눈에 남은 옷을 내 옷장에. 체리 레드 재킷, 버터 포플린 셔츠, 인디고 데님 스커트, 코발트 모헤어 니트로 구성한 스토어 상세페이지 초안입니다.
 
-![체리 레드 재킷 착장과 셔츠, 스커트, 니트를 함께 보여 주는 마피코 웹 옷장 표지](lookbook/01-cover.png)
+![체리 레드 재킷 착장과 세 벌의 옷, 소개 문구 옆의 로그인 마스코트가 보이는 표지](lookbook/01-cover.png)
 
 ![코발트 니트 상품 사진 옆에서 실제 마피코 수집 패널을 여는 예시](lookbook/02-collect.png)
 
@@ -48,4 +48,3 @@
 - [코발트 니트](lookbook/assets/knit.webp) — Original fashion house editorial product flat lay. A single vivid cobalt blue mohair short sleeve crewneck knit top, plush fibrous texture, ribbed waist, airy sleeves, carefully arranged and isolated on a pale cool grey-lilac paper ground. Square image, center and show entire garment with breathing room, subtle directional soft daylight, sharp and tactile high-end catalog photography. No model, no logos, no text, no hangers, no other garments.
 
 </details>
-
