@@ -13,7 +13,9 @@ export function validLinks(links) {
   if (value === null) continue;
   if (typeof value !== 'string' || [...value].length > 300 || /[\s\\]/.test(value)) return false;
   let url;try { url = new URL(value); } catch { return false; }
-  if (url.protocol !== 'https:' || url.username || url.password || !url.hostname || !/^https:\/\//i.test(value)) return false;
+  // URL 생성자가 빈 호스트나 빈 사용자 정보를 정규화하기 전에 DB 입력 형식도 확인한다.
+  if (!/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value) ||
+      url.protocol !== 'https:' || url.username || url.password || !url.hostname) return false;
   if (key === 'instagram' && !/^https:\/\/(www\.)?instagram\.com([/?#]|$)/i.test(value)) return false;
   if (key === 'youtube' && !/^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be)([/?#]|$)/i.test(value)) return false;
  }

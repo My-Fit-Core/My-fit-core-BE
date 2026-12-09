@@ -9190,7 +9190,7 @@
             "items": {
               "type": "string",
               "format": "uri",
-              "pattern": "^https://",
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]://[^/?#@]+(?:[/?#]|$)",
               "maxLength": 300
             },
             "description": "블로그 HTTPS 주소 목록. 입력 순서를 유지한다."
@@ -9244,7 +9244,7 @@
             "items": {
               "type": "string",
               "format": "uri",
-              "pattern": "^https://",
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]://[^/?#@]+(?:[/?#]|$)",
               "maxLength": 300
             },
             "description": "블로그 HTTPS 주소 목록. 입력 순서를 유지한다."

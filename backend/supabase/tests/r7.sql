@@ -84,6 +84,9 @@ do $$ declare f uuid; f2 uuid; e jsonb; saved uuid; before_n integer; n jsonb; b
   perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"blogs":["https://ok.example","http://bad.example"]}');
   raise exception '잘못된 주소 허용'; exception when invalid_parameter_value then null;
  end;
+ perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"youtube":"https://youtu.be/example"}');
+ if not exists(select from public.profile_links where service='blog' and url='https://a.example' and extra_urls=array['https://b.example'])
+  then raise exception '다른 서비스 수정 후 블로그 주소 또는 순서 변경'; end if;
  perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"blog":"https://new.example"}');
  if not exists(select from public.profile_links where url='https://new.example' and extra_urls=array['https://b.example'])
  then raise exception '이전 앱 수정 시 추가 주소 유실'; end if;

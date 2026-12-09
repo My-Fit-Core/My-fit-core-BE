@@ -111,7 +111,8 @@ test('블로그 두 개를 순서대로 반환하고 잘못된 배열은 저장 
  const result=await invoke(me,request,{method:'PATCH',body:{sns_links:{blogs}}});
  assert.equal(result.statusCode,200);
  assert.deepEqual(result.body.sns_links,{instagram:null,youtube:null,blog:blogs[0],blogs});
- for(const links of [{blog:null,blogs:[]},{blogs:null},{blogs:[null]},{blogs:[blogs[0],'http://a.example']}]){
+ for(const links of [{blog:null,blogs:[]},{blogs:null},{blogs:[null]},{blogs:[blogs[0],'http://a.example']},
+   {blogs:['https:///example.com']},{blogs:['https://@example.com']}]){
   assert.equal((await invoke(me,()=>assert.fail('network'),{method:'PATCH',body:{sns_links:links}})).statusCode,422);
  }
 });
