@@ -43,7 +43,8 @@
 - 폴더에 게시물을 추가하면 자동으로 저장한다. 폴더·항목 삭제는 저장을 취소하지 않는다. 게시물 저장 해제는 해당 게시물의 모든 폴더 항목을 함께 제거한다. `POST /saved-outfits`의 folder_ids(최대 10개)는 코디 생성과 원자적으로 처리한다.
 - `PUT/DELETE /feed/{postId}/save`는 204, `GET /me/saved-posts`는 saved_at이 포함된 페이지다. 좋아요와 저장은 독립이다. FeedPost에 saved_by_me를 추가했다. 저장·좋아요·폴더의 SavedPostView는 available일 때 평평한 FeedPost + post_id/status, private일 때 post_id/status만 반환한다. 저장 목록은 두 경우 모두 saved_at을 포함한다. 삭제된 게시물은 제거한다.
 - `GET/PUT /me/notification-settings`는 outfit_reminder와 version을 반환한다. 초기값은 비활성·08:30·version 1이며 PUT은 expected_version과 enabled/time을 요구한다. 시간은 15분 간격이며 꺼도 선택 시간을 보존한다. 발송 기능은 없다.
-- `PATCH /me`의 sns_links는 instagram/blog/youtube 부분 수정이다. 생략은 유지, null은 삭제다. HTTPS·300자 이내이며 Instagram/YouTube는 서비스 도메인을 검증한다. Profile에는 세 키를 모두 반환한다.
+- `PATCH /me`에서 블로그 두 개를 저장하는 예시는 `{"sns_links":{"blogs":["https://a.example","https://b.example"]}}`이다. 각 주소는 HTTPS이며 최대 300자다. 배열 순서가 표시 순서다. 빈 배열은 블로그 전체를 지운다. 생략하면 기존 목록을 유지한다.
+- `GET /me`는 `sns_links.blogs`에 전체 목록을 반환한다. 이전 앱용 `blog`에는 첫 주소 또는 null을 반환한다. 이전 앱이 `blog` 문자열을 보내면 첫 주소만 바꾼다. `blog: null`이면 해당 서비스의 링크를 모두 지운다. 한 요청에 `blog`와 `blogs`를 함께 보내면 422다. 인스타그램과 유튜브는 각 한 주소를 사용한다.
 - `GET /garments?category=accessory&subcategory=hat`처럼 필터링한다. 하위 값은 hat/muffler/socks/gloves/eyewear/belt/jewelry이다. 의류·초안의 최종 카테고리가 accessory이면 이 값 또는 null만 저장할 수 있다. (2026-12-02: scarf 추가, 모든 대분류로 확장. 맨 위 블록 참고)
 - `POST /saved-outfits`의 source_mimic_job_id는 본인의 succeeded 작업이어야 한다. 추천 출처와 동시에 지정할 수 없다. 응답 source는 type/manual·recommendation·mimic과 post_id를 포함하며 원본 비공개·삭제 시 post_id=null이다. source의 mimic 유형은 원본 삭제 후에도 유지한다.
 - 폴더 커버는 purpose=folder_cover로 업로드·검증한 뒤 cover_upload_id로 연결한다. null로 변경하면 최신 접근 가능한 항목의 이미지로 자동 선택한다. 개인 옷장 이미지는 타인에게 공개하지 않는다.

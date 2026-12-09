@@ -77,6 +77,25 @@ do $$ declare f uuid; f2 uuid; e jsonb; saved uuid; before_n integer; n jsonb; b
  perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"instagram":"https://instagram.com/person","blog":"https://example.com/a"}');
  perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"instagram":null}');
  if (select count(*) from public.profile_links)<>1 then raise exception 'SNS partial null'; end if;
+ perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"blogs":["https://a.example","https://b.example"]}');
+ if not exists(select from public.profile_links where service='blog' and url='https://a.example' and extra_urls=array['https://b.example'])
+ then raise exception '블로그 두 주소 저장 실패'; end if;
+ begin
+  perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"blogs":["https://ok.example","http://bad.example"]}');
+  raise exception '잘못된 주소 허용'; exception when invalid_parameter_value then null;
+ end;
+ perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"youtube":"https://youtu.be/example"}');
+ if not exists(select from public.profile_links where service='blog' and url='https://a.example' and extra_urls=array['https://b.example'])
+  then raise exception '다른 서비스 수정 후 블로그 주소 또는 순서 변경'; end if;
+ perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"blog":"https://new.example"}');
+ if not exists(select from public.profile_links where url='https://new.example' and extra_urls=array['https://b.example'])
+ then raise exception '이전 앱 수정 시 추가 주소 유실'; end if;
+ perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"blogs":["https://b.example"]}');
+ if not exists(select from public.profile_links where url='https://b.example' and cardinality(extra_urls)=0)
+ then raise exception '블로그 일부 삭제 실패'; end if;
+ perform public.update_my_profile_settings(false,null,false,null,false,null,false,false,null,'{"blogs":[]}');
+ if exists(select from public.profile_links where service='blog') then raise exception '블로그 삭제 실패'; end if;
+
  begin perform public.update_my_profile_settings(true,'should rollback',false,null,false,null,false,false,null,'{"youtube":"https://youtube.com.evil/a"}'); raise exception 'bad SNS'; exception when invalid_parameter_value then null; end;
  if exists(select 1 from public.profiles where id=auth.uid() and display_name='should rollback') then raise exception 'SNS not atomic'; end if;
  begin update public.notification_settings set version=100; raise exception 'direct setting write'; exception when insufficient_privilege then null; end;

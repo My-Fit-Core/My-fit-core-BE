@@ -142,7 +142,7 @@ test('returns only the Profile allowlist and keeps the user JWT under RLS', asyn
     ai_notice_accepted_at: null,
     training_consent: true,
     avatar: null,
-    sns_links: { instagram: null, blog: null, youtube: null }
+    sns_links: { instagram: null, blog: null, blogs: [], youtube: null }
   });
   assert.equal(calls.length, 2);
   for (const call of calls) {

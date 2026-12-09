@@ -25,11 +25,16 @@ export function validProfile(row) {
   if (typeof row.training_consent !== 'boolean') return null;
   if (row.avatar_object_key !== null && (typeof row.avatar_object_key !== 'string' ||
       !row.avatar_object_key.startsWith(`${row.id.toLowerCase()}/avatar/`))) return null;
-  const sns_links = { instagram: null, blog: null, youtube: null };
+  const sns_links = { instagram: null, blog: null, blogs: [], youtube: null };
   if (!Array.isArray(row.links)) return null;
   for (const link of row.links) {
-    if (!link || !Object.hasOwn(sns_links, link.service) || !validLinks({ [link.service]: link.url })) return null;
+    if (!link || !['instagram','blog','youtube'].includes(link.service) || typeof link.url !== 'string' || !validLinks({ [link.service]: link.url })) return null;
     sns_links[link.service] = link.url;
+    if (link.service === 'blog') {
+      const extra = link.extra_urls ?? [];
+      if (!validLinks({blogs:extra})) return null;
+      sns_links.blogs = [link.url, ...extra];
+    }
   }
   const preferences = [];
   for (const preference of row.preferences) {
@@ -80,7 +85,7 @@ export async function authenticatedUser(req, { env, request, requestId }) {
 export async function readProfile(client, userId, dependencies, missingStatus = 404) {
   const { requestId } = dependencies;
   const profileResult = await client.select('profiles', [
-    ['select', 'id,display_name,timezone,default_tpo,onboarding_completed,ai_notice_accepted_at,training_consent,avatar_object_key,preferences:user_aesthetic_preferences(aesthetic_id,role,weight),links:profile_links(service,url)'],
+    ['select', 'id,display_name,timezone,default_tpo,onboarding_completed,ai_notice_accepted_at,training_consent,avatar_object_key,preferences:user_aesthetic_preferences(aesthetic_id,role,weight),links:profile_links(service,url,extra_urls)'],
     ['id', `eq.${userId}`],
     ['preferences.order', 'role.asc,aesthetic_id.asc']
   ]);

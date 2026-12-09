@@ -3,12 +3,19 @@ import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { failure } from './errors.js';
 import { invalid, broken, reply } from './r7-common.js';
 export function validLinks(links) {
- if (!links || typeof links !== 'object' || Array.isArray(links) || !hasOnlyKeys(links,new Set(['instagram','blog','youtube']))) return false;
+ if (!links || typeof links !== 'object' || Array.isArray(links) || !hasOnlyKeys(links,new Set(['instagram','blog','blogs','youtube']))) return false;
+ if (Object.hasOwn(links,'blog') && Object.hasOwn(links,'blogs')) return false;
  for (const [key,value] of Object.entries(links)) {
+  if (key === 'blogs') {
+   if (!Array.isArray(value) || !value.every(url => typeof url === 'string' && validLinks({blog:url}))) return false;
+   continue;
+  }
   if (value === null) continue;
-  if (typeof value !== 'string' || value.length > 300 || /[\s\\]/.test(value)) return false;
+  if (typeof value !== 'string' || [...value].length > 300 || /[\s\\]/.test(value)) return false;
   let url;try { url = new URL(value); } catch { return false; }
-  if (url.protocol !== 'https:' || url.username || url.password || !url.hostname || !/^https:\/\//i.test(value)) return false;
+  // URL 생성자가 빈 호스트나 빈 사용자 정보를 정규화하기 전에 DB 입력 형식도 확인한다.
+  if (!/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value) ||
+      url.protocol !== 'https:' || url.username || url.password || !url.hostname) return false;
   if (key === 'instagram' && !/^https:\/\/(www\.)?instagram\.com([/?#]|$)/i.test(value)) return false;
   if (key === 'youtube' && !/^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be)([/?#]|$)/i.test(value)) return false;
  }
