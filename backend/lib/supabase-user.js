@@ -162,7 +162,7 @@ export function createUserClient({ env, token, request = fetch, requestId }) {
 
   async function call(path, source, searchParams, options = {}) {
     const url = new URL(path, base);
-    for (const [name, value] of searchParams ?? []) url.searchParams.set(name, value);
+    for (const [name, value] of searchParams ?? []) url.searchParams.append(name, value);
     let response;
     try {
       response = await request(url, {

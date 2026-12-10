@@ -73,11 +73,19 @@ test('manual OOTD creation uses the exact source fields and recomputes snapshot 
 
 test('OOTD list binds dates into its cursor and invalid source/rating combinations fail before auth', async () => {
   const network = async (url) => { const a = auth(url); if (a) return a; const value = String(url);
-    if (value.includes('/rest/v1/ootd_entries')) return response(200, [ootdRow, { ...ootdRow, id: '77777777-7777-4777-8777-777777777777', worn_on: '2026-09-30' }]);
+    if (value.includes('/rest/v1/ootd_entries')) {
+      const query = new URL(url).searchParams;
+      assert.deepEqual(query.getAll('worn_on'), ['gte.2026-09-01', 'lte.2026-10-01']);
+      if (query.has('or')) return response(200, []);
+      return response(200, [ootdRow, { ...ootdRow, id: '77777777-7777-4777-8777-777777777777', worn_on: '2026-09-30' }]);
+    }
     if (value.includes('/rest/v1/garment_assets')) return response(200, [{ id: topAssetId }, { id: bottomAssetId }]);
     if (value.includes('/rest/v1/garments')) return response(200, [{ id: topId, asset_id: topAssetId }, { id: bottomId, asset_id: bottomAssetId }]); assert.fail(`unexpected ${value}`); };
   const page = await invoke(ootdCollection, network, { query: { from: '2026-09-01', to: '2026-10-01', limit: '1' } });
   assert.equal(page.statusCode, 200); assert.equal(typeof page.body.next_cursor, 'string');
+  const next = await invoke(ootdCollection, network, { query: { from: '2026-09-01', to: '2026-10-01', limit: '1', cursor: page.body.next_cursor } });
+  assert.equal(next.statusCode, 200);
+  assert.deepEqual(next.body, { items: [], next_cursor: null });
   const rebound = await invoke(ootdCollection, async () => assert.fail('network'), { query: { from: '2026-08-01', to: '2026-10-01', cursor: page.body.next_cursor } });
   assert.equal(rebound.statusCode, 400);
   const invalid = await invoke(ootdCollection, async () => assert.fail('network'), { method: 'POST', headers: { 'idempotency-key': 'invalid-one' },
