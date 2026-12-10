@@ -1,5 +1,7 @@
 # MAFICO(마피코) API 설계 v0.4
 
+12월 4일 개발 검토본은 [로그인·의류 분류·SNS 변경 자료](../../spec/frontend-handoff.md)에서 확인한다.
+
 최신 정리 PRD `../product/PRD.md`와 변경표를 반영한 **모바일 웹 우선 설계 계약**이다. `openapi.yaml`은 39개 경로·53개 operation을 포함하며 53개 모두 `x-implementation-status: implemented-local`이다(2026-10-10 결정 반영으로 `DELETE /me`와 `GET /ootd/calendar`가 구현됨, 구현 현황은 `node backend/scripts/report-coverage.mjs`). v0.4는 2026-10-10 설계 보드 결정([DECISIONS](../records/decisions/DECISIONS.md), PM 협의 안건: [링크](../worklogs/2026-10-10_PM_협의안건.md))을 반영했다. health/readiness와 로컬 검증을 hosted 통합 완료로 해석하지 않는다.
 
 ## 계약 기준과 변경점

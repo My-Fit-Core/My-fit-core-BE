@@ -2,12 +2,16 @@
 
 이 파일 전체를 개발 AI에 입력한다. 작업자는 `My-Fit-Core/My-Fit-Core-Front`의 React 개발자다. 사용자가 지정한 화면을 API에 연결하라. 연결 결과를 시험하라. 먼저 카카오로 로그인하라. 내 프로필을 조회하라. 다음으로 사진 한 장을 옷장에 등록하라. 앱을 다시 열어 같은 옷을 조회하라.
 
+## 12월 4일 프론트 연동
+
+[프론트 인계표](frontend-handoff.md)를 적용한다. 로그인 후 프로필을 읽는다. 이름 없는 비니를 확정하고 모자 필터로 찾는다. 블로그 목록을 저장하고 다시 읽는다.
+
 ## 근거와 작업 범위
 
 | 항목 | 작업 지시 |
 |---|---|
 | 프론트 기준 | [제품 React 커밋 e73f7d7](https://github.com/My-Fit-Core/My-Fit-Core-Front/tree/e73f7d75d2d671ef46e0508c6daecc64d28d35bc)을 기준으로 삼아라. 작업 전에 현재 브랜치의 차이를 확인하라. 기존 화면과 디자인을 유지하라. |
-| 계약 기준 | 아래 표는 [백엔드 PR #2 명세 e2a1ae6](https://github.com/My-Fit-Core/My-fit-core-BE/blob/e2a1ae6c596504f27d30d3075f8aacb6eccde420/backend/docs/openapi.yaml)에서 추출했다. 스키마에서 필드의 자료형과 허용값을 확인하라. 필드 생략과 `null` 전송의 처리 규칙을 확인하라. GitHub 링크를 열 수 없으면 같은 커밋의 `backend/docs/openapi.yaml`을 사용하라. |
+| 계약 기준 | [통합 OpenAPI](contracts/openapi.yaml)를 사용한다. #25·26·27의 기준과 배포 상태는 인계표에서 확인한다. |
 | 서버 버전 | 2026-12-02 확인 시 PR #2는 검토 중이다. 배포 커밋을 확인하라. 그 버전의 API에 연결하라. 기존 서버는 [main 명세 65efb2a](https://github.com/My-Fit-Core/My-fit-core-BE/blob/65efb2a1bcfdd6f0216cb0d0c0de4876c8904d76/backend/docs/openapi.yaml)와 대조하라. 원피스와 소분류는 PR #2의 코드와 마이그레이션을 갖춘 로컬 환경에서 시험하라. |
 | 시험 범위 | 제품 프론트는 사용자 API를 호출한다. 분석 결과는 시험용 작업자가 반환한다. GPU에서 실제 모델을 실행하는 시험은 별도로 진행한다. 공개 Flutter 데모의 목업 결과와 제품 시험 결과를 구분하라. |
 
@@ -98,7 +102,7 @@
 | `GET /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 없음 | 200 `SavedOutfit` |
 | `PATCH /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 본문 `SavedOutfitPatch` | 200 `SavedOutfit` |
 | `DELETE /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 없음 | 204 본문 없음 |
-| `GET /api/v1/closet/statistics` | 사용자 토큰 | 없음 | 200 `ClosetStats` |
+| `GET /api/v1/closet/statistics` | 사용자 토큰 | 없음 | 200 `ClosetStats` · [30일 순위 제안 #31](https://github.com/My-Fit-Core/My-fit-core-BE/issues/31) |
 | `PUT /api/v1/me/onboarding` | 사용자 토큰 | 본문 `OnboardingState` | 200 `OnboardingState` |
 | `GET /api/v1/feed` | 사용자 토큰 | 쿼리 `cursor` · 쿼리 `limit` · 쿼리 `aesthetic_id` · 쿼리 `weather_tag` | 200 `FeedPage` |
 | `POST /api/v1/feed` | 사용자 토큰 | 본문 `FeedPostCreate` · 헤더 `Idempotency-Key` (필수) | 201 `FeedPost` |
