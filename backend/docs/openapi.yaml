@@ -2374,15 +2374,103 @@
         "tags": [
           "Statistics"
         ],
-        "summary": "실제 착용 기준 통계",
+        "summary": "옷장 누적 통계 또는 최근 30일 착용 리포트",
         "x-implementation-status": "implemented-local",
         "responses": {
           "200": {
-            "description": "계획된 성공 응답",
+            "description": "쿼리 생략 시 ClosetStats, report=wear_30d 지정 시 WearReport.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClosetStats"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ClosetStats"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WearReport"
+                    }
+                  ]
+                },
+                "examples": {
+                  "wear_30d": {
+                    "summary": "상의 4·0·0회, 하의 0벌",
+                    "value": {
+                      "period": {
+                        "start_date": "2026-11-05",
+                        "end_date": "2026-12-04"
+                      },
+                      "top": {
+                        "registered_count": 3,
+                        "most_worn": [
+                          {
+                            "garment_id": "00000000-0000-4000-8000-000000000001",
+                            "category": "top",
+                            "subcategory": null,
+                            "name": null,
+                            "image": null,
+                            "wear_count": 4
+                          },
+                          {
+                            "garment_id": "00000000-0000-4000-8000-000000000002",
+                            "category": "top",
+                            "subcategory": null,
+                            "name": null,
+                            "image": null,
+                            "wear_count": 0
+                          },
+                          {
+                            "garment_id": "00000000-0000-4000-8000-000000000003",
+                            "category": "top",
+                            "subcategory": null,
+                            "name": null,
+                            "image": null,
+                            "wear_count": 0
+                          }
+                        ],
+                        "least_worn": [
+                          {
+                            "garment_id": "00000000-0000-4000-8000-000000000002",
+                            "category": "top",
+                            "subcategory": null,
+                            "name": null,
+                            "image": null,
+                            "wear_count": 0
+                          },
+                          {
+                            "garment_id": "00000000-0000-4000-8000-000000000003",
+                            "category": "top",
+                            "subcategory": null,
+                            "name": null,
+                            "image": null,
+                            "wear_count": 0
+                          },
+                          {
+                            "garment_id": "00000000-0000-4000-8000-000000000001",
+                            "category": "top",
+                            "subcategory": null,
+                            "name": null,
+                            "image": null,
+                            "wear_count": 4
+                          }
+                        ]
+                      },
+                      "bottom": {
+                        "registered_count": 0,
+                        "most_worn": [],
+                        "least_worn": []
+                      }
+                    }
+                  },
+                  "cumulative": {
+                    "summary": "쿼리를 생략한 누적 통계",
+                    "value": {
+                      "as_of": "2026-12-04",
+                      "wear_counts": [],
+                      "unworn_30_days": [],
+                      "top_aesthetic": null,
+                      "aesthetic_totals": []
+                    }
+                  }
                 }
               }
             }
@@ -2412,7 +2500,21 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "wear_status=worn만 집계. planned/unconfirmed 제외. 신규 30일 미만 의류는 등록일 이후 미착용으로 별도 해석."
+        "description": "쿼리를 생략하면 기존 누적 통계를 반환한다. report=wear_30d는 사용자 시간대로 오늘부터 29일 전까지 실제 착용한 OOTD를 센다. 한 착장에서 같은 옷은 한 번 센다. 같은 날의 다른 착장은 각각 센다. 네 목록을 독립 계산한다. 0회 의류도 포함하고 동률은 의류 ID 오름차순으로 정렬한다.",
+        "parameters": [
+          {
+            "name": "report",
+            "in": "query",
+            "required": false,
+            "description": "최근 30일 리포트 선택",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "wear_30d"
+              ]
+            }
+          }
+        ]
       }
     },
     "/me/onboarding": {
@@ -7045,6 +7147,124 @@
           "valid_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "WearReportCard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "garment_id",
+          "category",
+          "subcategory",
+          "name",
+          "image",
+          "wear_count"
+        ],
+        "properties": {
+          "garment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom"
+            ]
+          },
+          "subcategory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "등록 이름. 값이 없으면 화면에 소분류 또는 대분류 이름을 표시한다."
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "비공개 누끼 이미지 읽기 주소. 사진이 없으면 null."
+          },
+          "wear_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "WearReportGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "registered_count",
+          "most_worn",
+          "least_worn"
+        ],
+        "properties": {
+          "registered_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "이 분류의 활성 의류 전체 수"
+          },
+          "most_worn": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/WearReportCard"
+            }
+          },
+          "least_worn": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/WearReportCard"
+            }
+          }
+        }
+      },
+      "WearReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "period",
+          "top",
+          "bottom"
+        ],
+        "properties": {
+          "period": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start_date",
+              "end_date"
+            ],
+            "properties": {
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          "top": {
+            "$ref": "#/components/schemas/WearReportGroup"
+          },
+          "bottom": {
+            "$ref": "#/components/schemas/WearReportGroup"
           }
         }
       }

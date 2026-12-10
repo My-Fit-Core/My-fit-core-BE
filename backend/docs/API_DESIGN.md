@@ -65,7 +65,7 @@ Idempotency-Key 필수. ① 사용자 JWT 확인 ② 서버 키로 `purge_accoun
 | 추천 | `/recommendations` 생성, 결과 조회, 선택 outfit의 accept | HOM-004/005 |
 | 보관함 | `/saved-outfits` 목록/생성, 개별 조회/수정/삭제 | STC-005 |
 | 캘린더 | `/ootd` 목록/수동 생성, `/ootd/calendar` 월별 대표+건수, 개별 상세/수정/삭제 | STC-001~004 |
-| 통계 | `/closet/statistics` 실제 착용 횟수·30일 미착용·`top_aesthetic` | STC-006 |
+| 통계 | `/closet/statistics` 누적 착용 통계. `?report=wear_30d`는 최근 30일 상의·하의 최다·최소 각 3벌과 착용 횟수를 반환한다. | STC-006 · ADD-11 |
 | 공유 | `/feed` 탐색/작성, 개별 조회/수정/철회, 공유 이미지 업로드/검증 | FED-001/002 |
 | 좋아요 | `/feed/{postId}/like` PUT/DELETE, `/me/likes`, `/me/posts` | FED-003, MYP-003/005 |
 | 따라입기 | `/mimic-jobs` 생성, `/{jobId}` 결과 폴링 | FED-004/005 |

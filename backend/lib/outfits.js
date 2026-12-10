@@ -2,6 +2,7 @@ import { baseHeaders, failure } from './errors.js';
 import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { authenticatedUser } from './profile.js';
 import { signMediaReads } from './media.js';
+import { projectUrl, signedStorageUrl } from './supabase-user.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -349,8 +350,50 @@ export async function ootdCalendarResponse(req, d) {
   }) } };
 }
 
+async function wearReport(client, d) {
+  const { data, error } = await client.rpc('get_my_wear_report', {});
+  if (error) return error;
+  const invalid = () => failure(500, 'INTERNAL_ERROR', d.requestId);
+  if (!okDate(data?.period?.start_date) || !okDate(data.period.end_date)) return invalid();
+  const cards = [];
+  for (const category of ['top', 'bottom']) {
+    const group = data[category];
+    if (!Number.isSafeInteger(group?.registered_count) || group.registered_count < 0) return invalid();
+    for (const list of [group.most_worn, group.least_worn]) {
+      if (!Array.isArray(list) || list.length !== Math.min(group.registered_count, 3)) return invalid();
+      for (const card of list) {
+        if (card?.category !== category || !UUID.test(card.garment_id) || !Number.isSafeInteger(card.wear_count)
+          || card.wear_count < 0 || ![card.name, card.subcategory, card.image_path].every(v => v === null || typeof v === 'string')) return invalid();
+        cards.push(card);
+      }
+    }
+  }
+  const paths = [...new Set(cards.map(card => card.image_path).filter(Boolean))];
+  const images = new Map();
+  if (paths.length) {
+    const ttl = 300;
+    const expires = new Date((d.now?.() ?? new Date()).getTime() + ttl * 1000).toISOString();
+    const signed = await client.signStorage('closet-private', paths, ttl);
+    if (signed.error) return signed.error;
+    if (!Array.isArray(signed.data)) return invalid();
+    for (const item of signed.data) {
+      const url = signedStorageUrl(item?.signedURL, projectUrl(d.env), 'closet-private');
+      if (url && !item.error) images.set(item.path, { url: String(url), expires_at: expires });
+    }
+  }
+  for (const card of cards) {
+    card.image = images.get(card.image_path) ?? null;
+    delete card.image_path;
+  }
+  return { status: 200, headers: baseHeaders(d.requestId), body: data };
+}
+
 export async function closetStatisticsResponse(req, d) {
-  if (req.query && Object.keys(req.query).length) return validation(d.requestId, 400); const auth = await authenticatedUser(req, d); if (auth.error) return auth.error;
+  const query = req.query ?? {};
+  if (!hasOnlyKeys(query, new Set(['report'])) || (Object.hasOwn(query, 'report') && query.report !== 'wear_30d')) return validation(d.requestId, 400);
+  const auth = await authenticatedUser(req, d);
+  if (auth.error) return auth.error;
+  if (query.report === 'wear_30d') return wearReport(auth.client, d);
   const result = await auth.client.rpc('get_my_closet_statistics', {}); if (result.error) return result.error; const value = result.data;
   if (!value || !okDate(value.as_of) || !Array.isArray(value.wear_counts) || !Array.isArray(value.unworn_30_days) ||
       value.wear_counts.some(item => !item || !UUID.test(item.garment_id) || !Number.isInteger(item.count) || item.count < 0) ||

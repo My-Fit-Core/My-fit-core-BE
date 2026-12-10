@@ -98,7 +98,7 @@
 | `GET /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 없음 | 200 `SavedOutfit` |
 | `PATCH /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 본문 `SavedOutfitPatch` | 200 `SavedOutfit` |
 | `DELETE /api/v1/saved-outfits/{savedOutfitId}` | 사용자 토큰 | 없음 | 204 본문 없음 |
-| `GET /api/v1/closet/statistics` | 사용자 토큰 | 없음 | 200 `ClosetStats` |
+| `GET /api/v1/closet/statistics` | 사용자 토큰 | 생략 또는 `report=wear_30d` | 생략하면 누적 `ClosetStats`. 리포트는 `period`와 `top`·`bottom`의 `registered_count`, `most_worn`, `least_worn`을 반환한다. 각 카드의 `wear_count`는 기간 내 횟수다. |
 | `PUT /api/v1/me/onboarding` | 사용자 토큰 | 본문 `OnboardingState` | 200 `OnboardingState` |
 | `GET /api/v1/feed` | 사용자 토큰 | 쿼리 `cursor` · 쿼리 `limit` · 쿼리 `aesthetic_id` · 쿼리 `weather_tag` | 200 `FeedPage` |
 | `POST /api/v1/feed` | 사용자 토큰 | 본문 `FeedPostCreate` · 헤더 `Idempotency-Key` (필수) | 201 `FeedPost` |

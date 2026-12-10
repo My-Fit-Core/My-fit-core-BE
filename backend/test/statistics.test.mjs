@@ -9,15 +9,44 @@ const topId = '55555555-5555-4555-8555-555555555555'; const minimalId = '7777777
 const casualId = '99999999-9999-4999-8999-999999999999';
 const env = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'publishable-test' };
 function response(status, body) { return { status, headers: { get: () => null }, async json() { return body; } }; }
-function invoke(body) { const out = { headers: {} };
-  const req = { method: 'GET', query: {}, headers: { authorization: 'Bearer header.payload.signature' } };
+function invoke(body, query = {}, request) { const out = { headers: {} };
+  const req = { method: 'GET', query, headers: { authorization: 'Bearer header.payload.signature' } };
   const res = { setHeader(k, v) { out.headers[k] = v; }, status(v) { out.statusCode = v; return this; }, json(v) { out.body = v; return out; }, end() { return out; } };
-  return statistics({ env, createRequestId: () => requestId, request: async url => String(url).includes('/auth/v1/user')
-    ? response(200, { id: userId }) : response(200, body) })(req, res);
+  return statistics({ env, createRequestId: () => requestId, request: request ?? (async url => String(url).includes('/auth/v1/user')
+    ? response(200, { id: userId }) : response(200, body)) })(req, res);
 }
 const base = { as_of: '2026-10-10', wear_counts: [{ garment_id: topId, count: 3 }], unworn_30_days: [] };
 const totals = [{ aesthetic_id: minimalId, code: 'minimal', label: '미니멀', score_total: 2.4 },
   { aesthetic_id: casualId, code: 'casual', label: '캐주얼', score_total: 0.9 }];
+
+test('30일 리포트는 중복 카드의 사진을 한 번 서명하고 내부 경로를 숨긴다', async () => {
+  const path = userId + '/shirt.png';
+  const card = { garment_id: topId, name: null, subcategory: null, category: 'top', wear_count: 4, image_path: path };
+  const report = { period: { start_date: '2026-11-05', end_date: '2026-12-04' },
+    top: { registered_count: 1, most_worn: [{ ...card }], least_worn: [{ ...card }] },
+    bottom: { registered_count: 0, most_worn: [], least_worn: [] } };
+  let signs = 0;
+  const result = await invoke(null, { report: 'wear_30d' }, async (url, options) => {
+    if (String(url).endsWith('/auth/v1/user')) return response(200, { id: userId });
+    if (String(url).endsWith('/rpc/get_my_wear_report')) return response(200, report);
+    assert.ok(String(url).endsWith('/object/sign/closet-private'));
+    assert.deepEqual(JSON.parse(options.body).paths, [path]);
+    signs++;
+    return response(200, [{ path, signedURL: '/object/sign/closet-private/' + path + '?token=test' }]);
+  });
+  assert.equal(result.statusCode, 200);
+  assert.equal(signs, 1);
+  assert.deepEqual(result.body.top.most_worn, result.body.top.least_worn);
+  assert.ok(result.body.top.most_worn[0].image.url.includes('/storage/v1/object/sign/'));
+  assert.equal('image_path' in result.body.top.most_worn[0], false);
+});
+
+test('잘못된 리포트 요청은 400, 잘못된 집계 응답은 500이다', async () => {
+  for (const query of [{ report: 'unknown' }, { report: ['wear_30d'] }, { extra: '1' }]) {
+    assert.equal((await invoke(null, query)).statusCode, 400);
+  }
+  assert.equal((await invoke({}, { report: 'wear_30d' })).statusCode, 500);
+});
 
 test('statistics project the most-worn aesthetic and the per-aesthetic totals', async () => {
   const result = await invoke({ ...base, aesthetic_totals: totals, top_aesthetic: totals[0] });
