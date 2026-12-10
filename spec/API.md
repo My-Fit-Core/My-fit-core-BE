@@ -58,7 +58,7 @@
 | **GET** [`/api/v1/garments/{garmentId}`](contracts/openapi.yaml#L1145)<br>의류 상세 | 사용자 | 없음 | 200 `Garment` |
 | **PATCH** [`/api/v1/garments/{garmentId}`](contracts/openapi.yaml#L1203)<br>의류 속성 수정 | 사용자 | 본문 `GarmentPatch` | 200 `Garment` |
 | **DELETE** [`/api/v1/garments/{garmentId}`](contracts/openapi.yaml#L1271)<br>의류 숨김 및 자산 정리 예약 | 사용자 | 헤더 `Idempotency-Key` 필수 | 202 `DeleteAccepted` |
-| **GET** [`/api/v1/closet/statistics`](contracts/openapi.yaml#L2473)<br>실제 착용 기준 통계 | 사용자 | 없음 | 200 `ClosetStats` |
+| **GET** [`/api/v1/closet/statistics`](contracts/swagger.html#/Statistics/getClosetStatistics)<br>옷장 착용 통계 | 사용자 | 생략 또는 `report=wear_30d` | 생략하면 누적 `ClosetStats`. 리포트는 기간, 분류별 등록 수와 네 순위 목록을 담은 `WearReport`. |
 
 ## 날씨와 추천
 

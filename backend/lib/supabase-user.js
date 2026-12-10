@@ -205,7 +205,7 @@ export function createUserClient({ env, token, request = fetch, requestId }) {
         'create_my_analysis_job', 'retry_my_analysis_job', 'list_my_garment_drafts',
         'update_my_garment_draft', 'confirm_my_garment_batch', 'begin_my_recommendation', 'accept_my_recommendation',
         'create_my_saved_outfit', 'update_my_saved_outfit', 'delete_my_saved_outfit',
-        'create_my_ootd', 'update_my_ootd', 'delete_my_ootd', 'get_my_closet_statistics',
+        'create_my_ootd', 'update_my_ootd', 'delete_my_ootd', 'get_my_closet_statistics', 'get_my_wear_report',
         'create_my_feed_post', 'update_my_feed_post', 'delete_my_feed_post', 'create_my_feed_media',
         'complete_my_feed_media', 'like_my_feed_post', 'unlike_my_feed_post',
         'create_my_mimic_job', 'get_my_mimic_job',
