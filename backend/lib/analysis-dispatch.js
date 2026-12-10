@@ -74,9 +74,9 @@ export async function dispatchAnalysisJob({ env, request = fetch, requestId, job
     if (upload.error) return finish(client, aiJobId, 'STORAGE_UNAVAILABLE', begun.data.job);
     targets.push({ client_item_key: item.client_item_key, upload_url: upload.data.url, path: item.object_key });
   }
-  // category(사용자가 직접 고른 대분류)는 보내지 않는다. 지금 배치에는 그 입력이 없다.
   const failed = await postAnalyze({ config, request, aiJobId, timeoutMs,
-    body: { job_id: aiJobId, image_url: source.data.url, callback_url: config.callbackUrl, items: targets } });
+    body: { job_id: aiJobId, image_url: source.data.url, callback_url: config.callbackUrl, items: targets,
+      ...(begun.data.category ? { category: begun.data.category } : {}) } });
   if (failed) return finish(client, aiJobId, failed, begun.data.job);
   const accepted = await client.finishAnalysisAiDispatch(aiJobId, true);
   return { job: accepted.data?.job ?? begun.data.job };

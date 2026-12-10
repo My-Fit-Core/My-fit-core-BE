@@ -188,15 +188,17 @@ test('asset item failures become null while whole Storage failures return a safe
 });
 
 
-test('accessory subcategory filter binds pagination and rejects other categories', async () => {
+test('모자 소분류 필터 binds pagination and rejects other categories', async () => {
  const calls=[];
- const request=successFetch(calls,[garment(garmentId,{category:'accessory',attributes:{subcategory:'hat'}}),garment(secondGarmentId,{category:'accessory',attributes:{subcategory:'hat'}})]);
- const first=await invoke(createListHandler,{request,query:{category:'accessory',subcategory:'hat',limit:'1'}});
+ const request=successFetch(calls,[garment(garmentId,{category:'hat',attributes:{subcategory:'beanie'}}),garment(secondGarmentId,{category:'hat',attributes:{subcategory:'beanie'}})]);
+ const first=await invoke(createListHandler,{request,query:{category:'hat',subcategory:'beanie',limit:'1'}});
  assert.equal(first.statusCode,200);assert.ok(first.body.next_cursor);
  const url=new URL(calls.find(c=>c.url.includes('/rest/v1/garments')).url);
- assert.equal(url.searchParams.get('attributes->>subcategory'),'eq.hat');
- const next=await invoke(createListHandler,{request,query:{category:'accessory',subcategory:'hat',limit:'1',cursor:first.body.next_cursor}});assert.equal(next.statusCode,200);
- for(const query of [{subcategory:'hat'},{category:'top',subcategory:'hat'},{category:'accessory',subcategory:'unknown'},{category:'accessory',subcategory:'belt',cursor:first.body.next_cursor}]) {
+ assert.equal(url.searchParams.get('category'),'eq.hat');
+ assert.equal(url.searchParams.get('attributes->>subcategory'),'eq.beanie');
+ assert.deepEqual(first.body.items[0].attributes, { category:'hat', subcategory:'beanie', name:null, note:'fixture note', warmth:null });
+ const next=await invoke(createListHandler,{request,query:{category:'hat',subcategory:'beanie',limit:'1',cursor:first.body.next_cursor}});assert.equal(next.statusCode,200);
+ for(const query of [{subcategory:'hat'},{category:'top',subcategory:'hat'},{category:'accessory',subcategory:'unknown'},{category:'hat',subcategory:'beret',cursor:first.body.next_cursor}]) {
   const r=await invoke(createListHandler,{request:()=>assert.fail('network'),query});assert.equal(r.statusCode,422);
  }
 });

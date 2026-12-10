@@ -97,7 +97,7 @@ reset role;
 update public.feed_posts set deleted_at=now() where id='77000000-0000-4000-8000-000000000001';
 do $$ begin
  if exists(select 1 from public.feed_post_saves) then raise exception 'deleted saves remain'; end if;
- update public.garments set category='accessory',attributes='{"subcategory":"hat"}' where id='76500000-0000-4000-8000-000000000001';
+ update public.garments set category='accessory',attributes='{"subcategory":"scarf"}' where id='76500000-0000-4000-8000-000000000001';
  begin update public.garments set attributes='{"subcategory":"invalid"}' where id='76500000-0000-4000-8000-000000000001'; raise exception 'invalid accessory'; exception when invalid_parameter_value then null; end;
  if exists(select 1 from public.aesthetics where code='grunge') or not exists(select 1 from public.aesthetics where code='vintage_layered') then raise exception 'catalog rename'; end if;
 end $$;

@@ -1,5 +1,9 @@
 # 마피코 DB 설계 v0.4
 
+현재 제품 분류는 의류 대분류 8종과 소분류 36종이다. [분류표와 비니 등록 예시](../../spec/product-taxonomy.md)를 참조한다. 아래 날짜별 절은 당시 계약을 기록한다.
+
+직접 등록은 `garment_batches.selected_category`에 사용자가 선택한 종류를 저장한다. 기존 배치와 자동 검출 배치는 null을 사용한다. 생성 RPC는 종류가 있으면 멱등 키의 요청 해시에 포함한다. 분석 RPC는 이 값을 각 회차에 반환한다. 변경 파일은 `20261207020000_direct_registration_category.sql`이다.
+
 2026-12-02 이슈 #11 옷 겹침 반려: migration `20261202090005_analysis_overlap_reject.sql`을 추가했다. 전체 migration은 27개, public 테이블은 35개(변동 없음)다. 원격 적용은 하지 않았다.
 
 | 대상 | 내용 |

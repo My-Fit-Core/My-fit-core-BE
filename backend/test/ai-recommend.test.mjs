@@ -14,6 +14,11 @@ const topId = '66666666-6666-4666-8666-666666666661'; const bottomId = '66666666
 const dressId = '66666666-6666-4666-8666-666666666663'; const shoesId = '66666666-6666-4666-8666-666666666664';
 const coatId = '66666666-6666-4666-8666-666666666665';
 const secret = 'fixture-ai-shared-secret';
+test('AI 추천 요청에 모자 종류와 비니 소분류를 유지한다', () => {
+  const item = wardrobeItem({ id: topId, category: 'hat', attributes: { subcategory: 'beanie' } }, []);
+  assert.equal(item.category, 'hat');
+  assert.equal(item.subcategory, 'beanie');
+});
 const baseEnv = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'publishable-test',
   SUPABASE_SECRET_KEY: 'fixture-server-secret-key-long-enough' };
 const aiEnv = { ...baseEnv, AI_SERVER_BASE_URL: 'https://ai.example.test/', AI_SERVER_SECRET: secret };
@@ -30,7 +35,7 @@ const weatherRow = { id: snapshotId, source: 'kma_short_term', issued_at: '2026-
 function response(status, body) {
   return { status, headers: { get: () => null }, async json() { return body; }, async text() { return typeof body === 'string' ? body : JSON.stringify(body); } };
 }
-function scenario({ env = aiEnv, ai, preferences, aesthetics, requestedCount = 3, aiTimeoutMs } = {}) {
+function scenario({ env = aiEnv, ai, preferences, aesthetics, requestedCount = 3, aiTimeoutMs, feedbackStatus = 200 } = {}) {
   const captured = { aiCalls: [], logs: [] };
   const request = async (url, options) => {
     const value = String(url);
@@ -40,6 +45,10 @@ function scenario({ env = aiEnv, ai, preferences, aesthetics, requestedCount = 3
       replayed: false, in_progress: false, reservation_token: reservationToken, lease_expires_at: '2026-10-01T03:07:00.000Z' }); }
     if (value.includes('/rpc/find_weather_snapshot') || value.includes('/rpc/get_weather_snapshot')) return response(200, weatherRow);
     if (value.includes('/rest/v1/garments')) return response(200, garments);
+    if (value.includes('/rpc/get_my_recommendation_wear_feedback')) {
+      assert.deepEqual(JSON.parse(options.body).p_garment_ids, garments.map(row => row.id));
+      return response(feedbackStatus, { [topId]: { rating: 4.2, wear_count: 7 }, [dressId]: { rating: null, wear_count: 0 } });
+    }
     if (value.includes('/rest/v1/user_aesthetic_preferences')) return response(200, preferences ?? [
       { aesthetic_id: mainAesthetic, weight: 0.5, role: 'main' }, { aesthetic_id: subAesthetic, weight: 0.3, role: 'sub' },
       { aesthetic_id: thirdAesthetic, weight: 0.2, role: 'sub' }]);
@@ -71,6 +80,15 @@ function scenario({ env = aiEnv, ai, preferences, aesthetics, requestedCount = 3
   return { captured, invoke };
 }
 
+test('착용 이력 조회가 실패해도 AI 추천을 계속한다', async () => {
+  const { captured, invoke } = scenario({ feedbackStatus: 503, ai: () => response(200, {
+    sets: [{ item_ids: [topId, bottomId], score: 0.7 }], reasons: []
+  }) });
+  assert.equal((await invoke()).statusCode, 201);
+  assert.ok(captured.aiCalls[0].body.wardrobe.every(item => item.rating === null && item.wear_count === null));
+  assert.equal(captured.store.p_engine_version, 'ai-server-recommend-v1');
+});
+
 test('AI success: request is built from wardrobe, weather and styles; result is validated, capped and stored with the AI engine', async () => {
   const { captured, invoke } = scenario({ requestedCount: 2, ai: async () => response(200, { sets: [
     { item_ids: [topId, bottomId, coatId, shoesId], score: 0.71, aesthetic_score: 0.82, weather_score: 0.6, warmth: 6,
@@ -86,10 +104,10 @@ test('AI success: request is built from wardrobe, weather and styles; result is 
   assert.equal(call.options.method, 'POST');
   assert.deepEqual(call.body.weather, { temperature: 8.5, feels_like: 6, precipitation_type: 'rain', humidity: 45, wind_speed: null, precipitation_prob: 70 });
   assert.equal(call.body.main_style_id, 3); assert.deepEqual(call.body.sub_style_ids, [5, 7]);
-  assert.deepEqual(call.body.wardrobe[0], { item_id: topId, category: 'top', subcategory: 'knit',
+  assert.deepEqual(call.body.wardrobe[0], { item_id: topId, category: 'top', subcategory: 'knit', rating: 4.2, wear_count: 7,
     style_scores: [{ style_id: 3, score: 0.82 }, { style_id: 5, score: 0.41 }], sleeve: 'long', fit: 'oversized', off_shoulder: true, material: 'knit', warmth: 'warm' });
-  assert.deepEqual(call.body.wardrobe[2], { item_id: dressId, category: 'dress', subcategory: 'mini_dress', style_scores: [{ style_id: 7, score: 0.7 }], sleeve: 'short' });
-  assert.deepEqual(call.body.wardrobe[4], { item_id: coatId, category: 'outerwear', subcategory: null, style_scores: [] });
+  assert.deepEqual(call.body.wardrobe[2], { item_id: dressId, category: 'dress', subcategory: 'mini_dress', rating: null, wear_count: 0, style_scores: [{ style_id: 7, score: 0.7 }], sleeve: 'short' });
+  assert.deepEqual(call.body.wardrobe[4], { item_id: coatId, category: 'outerwear', rating: null, wear_count: null, subcategory: null, style_scores: [] });
   assert.equal(JSON.stringify(call.body).includes('private name'), false, 'user-entered names are not sent');
   assert.match(captured.aestheticsUrl, /select=id%2Cstyle_id/);
   const store = captured.store;
@@ -196,6 +214,7 @@ test('wardrobe items send back the colors and details stored by the AI v1 analys
     aesthetic_scores: [{ aesthetic_id: mainAesthetic, score: 0.5 }] } };
   const item = wardrobeItem(row, [{ style_id: 3, score: 0.82 }]);
   assert.deepEqual(item, { item_id: 'aaaaaaaa-0000-4000-8000-000000000001', category: 'top', subcategory: 'knit',
-    style_scores: [{ style_id: 3, score: 0.82 }], fit: 'oversized', colors: [{ hex: '#F2EDE4', ratio: 0.83 }], details: ['button'] });
+    style_scores: [{ style_id: 3, score: 0.82 }], fit: 'oversized', colors: [{ hex: '#F2EDE4', ratio: 0.83 }], details: ['button'],
+    rating: null, wear_count: null });
   assert.equal('colors' in wardrobeItem({ id: row.id, category: 'top', attributes: {} }, []), false);
 });

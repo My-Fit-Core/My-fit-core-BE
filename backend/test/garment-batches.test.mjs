@@ -35,6 +35,23 @@ function asset(overrides = {}) { return { id: assetId, batch_id: batchId, kind: 
   object_key: objectKey, content_type: 'image/jpeg', byte_size: 3, verified_at: null, deleted_at: null, ...overrides }; }
 function auth(url) { return String(url).includes('/auth/v1/user'); }
 
+test('직접 등록은 선택한 종류를 배치 생성 RPC에 전달한다', async () => {
+  let args;
+  const options = { method: 'POST', headers: { 'idempotency-key': 'register-beanie' },
+    body: { content_type: 'image/jpeg', file_size: 3, category: 'hat' }, request: async (url, init) => {
+      if (auth(url)) return response(200, { id: userId });
+      if (String(url).endsWith('/rpc/create_my_garment_batch')) {
+        args = JSON.parse(init.body);
+        return response(200, { batch: batch(), object_key: objectKey });
+      }
+      return response(200, { url: `/object/upload/sign/closet-private/${objectKey}?token=upload-fixture` });
+    } };
+  assert.equal((await invoke(createBatchHandler, options)).statusCode, 201);
+  assert.equal(args.p_category, 'hat');
+  options.body.category = 'dress';
+  assert.equal((await invoke(createBatchHandler, options)).statusCode, 422);
+});
+
 test('createGarmentBatch creates through RPC then returns an exact non-upsert signed upload contract', async () => {
   const calls = [];
   const result = await invoke(createBatchHandler, { method: 'POST', headers: { 'idempotency-key': 'create-key-one' },
