@@ -55,10 +55,13 @@ do $$ declare listed jsonb; draft_id uuid; patched jsonb; confirmed jsonb; begin
   begin perform public.update_my_garment_draft(draft_id,1,true,patched#>>'{}',false,null,false,null);
    raise exception 'FAIL draft patch to %',patched; exception when invalid_parameter_value then if sqlerrm<>'invalid_category' then raise; end if; end;
  end loop;
- patched:=public.update_my_garment_draft(draft_id,1,true,'outerwear',false,null,false,null);
- if patched#>>'{current_attributes,category}'<>'outerwear' or jsonb_typeof(patched#>'{predicted_attributes,category}')<>'null'
+ patched:=public.update_my_garment_draft(draft_id,1,true,'hat',true,'beanie',false,null);
+ if patched#>>'{current_attributes,category}'<>'hat' or jsonb_typeof(patched#>'{predicted_attributes,category}')<>'null'
  then raise exception 'FAIL user category choice'; end if;
  confirmed:=public.confirm_my_garment_batch('7b100000-0000-4000-8000-000000000001',array[draft_id],jsonb_build_object(draft_id::text,2),'six-confirm-ok');
+ if not exists(select 1 from public.garments where id=(confirmed#>>'{garment_ids,0}')::uuid
+  and category='hat' and attributes->>'subcategory'='beanie' and attributes->>'name' is null)
+ then raise exception 'FAIL 이름 없는 비니 등록 및 모자 필터'; end if;
  begin perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,1,true,'other',false,null,false,null);
   raise exception 'FAIL garment patch to other'; exception when invalid_parameter_value then if sqlerrm<>'invalid_garment_category' then raise; end if; end;
  perform public.update_my_garment((confirmed#>>'{garment_ids,0}')::uuid,1,true,'dress',false,null,false,null);
