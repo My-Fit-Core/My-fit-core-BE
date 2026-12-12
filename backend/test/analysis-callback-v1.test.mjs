@@ -169,3 +169,39 @@ test('AI v1 callback: result_status counts follow the old contract and error mes
   assert.deepEqual(args.p_errors, [{ code: 'STORAGE_UNAVAILABLE', message: '사진 다운로드 실패: <url>', client_item_key: null }]);
   assert.deepEqual(args.p_items, []); assert.equal(args.p_embedding_model, null);
 });
+
+// 임시 호환(2026-12-12): 현재 Modal 배포본의 예전 형식(AI app/callback.py _to_be_payload). AI #193 배포 뒤 이 시험도 지운다.
+function workerFormat(value = payload()) {
+  return { job_id: value.job_id, event_id: null, attempt: null, lease_token: null, status: value.result_status,
+    model_versions: { analysis: value.model_version }, embedding_model: value.embedding_model,
+    items: value.items.map(({ client_item_key, cutout_path, style_scores, ...rest }, idx) => ({ client_item_key, mask_object_key: cutout_path,
+      item_index: idx, attributes: { ...rest, color_hex: rest.colors[0]?.hex ?? null, formality: null, activity: null, warmth: null,
+        aesthetic_scores: style_scores } })), errors: value.errors };
+}
+function invokeWorker({ value = workerFormat(), key = env.AI_CALLBACK_HMAC_SECRET, useEnv = env, request }) {
+  const raw = Buffer.from(JSON.stringify(value)); const result = { headers: {}, statusCode: 200 };
+  const req = { method: 'POST', query: {}, headers: { 'x-worker-timestamp': timestamp, 'x-worker-signature': sign(raw, timestamp, key) } };
+  const res = { setHeader(k, v) { result.headers[k] = v; }, status(v) { result.statusCode = v; return this; }, json(v) { result.body = v; return result; } };
+  return createHandler({ env: useEnv, request, rawBody: raw, createRequestId: () => requestId, now: () => new Date(Number(timestamp) * 1000) })(req, res);
+}
+
+test('AI v1 callback: 현재 Modal의 예전 형식(x-worker 서명, status, attributes)도 v1과 같게 저장한다', async () => {
+  const workerEnv = { ...env, AI_CALLBACK_V1_SECRET: '' };
+  const v1Calls = []; await invoke({ request: stub(v1Calls), useEnv: { ...workerEnv, AI_CALLBACK_V1_SECRET: env.AI_CALLBACK_HMAC_SECRET },
+    signature: sign(Buffer.from(JSON.stringify(payload())), timestamp, env.AI_CALLBACK_HMAC_SECRET) });
+  const calls = []; const result = await invokeWorker({ request: stub(calls), useEnv: workerEnv });
+  assert.equal(result.statusCode, 200); assert.deepEqual(result.body, { job_id: aiJobId, applied: true });
+  const expected = rpcArgs(v1Calls, 'apply_analysis_ai_result'); const actual = rpcArgs(calls, 'apply_analysis_ai_result');
+  for (const key of ['p_ai_job_id', 'p_status', 'p_model_versions', 'p_items', 'p_errors', 'p_embedding_model', 'p_embeddings']) {
+    assert.deepEqual(actual[key], expected[key], key);
+  }
+});
+
+test('AI v1 callback: 예전 형식도 서명이 틀리면 네트워크 전에 거절하고, 필수 구조가 틀리면 422로 거절한다', async () => {
+  assert.equal((await invokeWorker({ key: 'wrong-secret-that-is-at-least-32-bytes-long', useEnv: { ...env, AI_CALLBACK_V1_SECRET: '' },
+    request: noNetwork })).statusCode, 401);
+  const broken = workerFormat(); delete broken.items[0].attributes.bbox;
+  const calls = [];
+  assert.equal((await invokeWorker({ value: broken, useEnv: { ...env, AI_CALLBACK_V1_SECRET: '' }, request: stub(calls) })).statusCode, 422);
+  assert.equal(calls.length, 0);
+});

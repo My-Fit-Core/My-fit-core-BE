@@ -3,6 +3,8 @@
 // 키는 AI_CALLBACK_V1_SECRET이다. 값이 없으면 AI 서버와 같은 이름인 AI_CALLBACK_HMAC_SECRET을 쓴다.
 // 내부 값(event_id·attempt·lease_token)은 AI가 보내지 않는다. 백엔드가 보낼 때 저장한 dispatch 행에서 꺼낸다.
 // 저장은 기존 apply_analysis_result를 감싼 apply_analysis_ai_result 하나로 한다(작업·초안·자산·배치·임베딩이 한 트랜잭션).
+// 임시 호환(2026-12-12): 현재 Modal 배포본은 예전 형식(x-worker-* 헤더, status, items[].attributes)으로 보낸다.
+// 이 형식도 같은 키로 서명을 확인하고 v1 모양으로 바꿔 같은 검증을 거친다. AI #193이 Modal에 배포되면 workerPayload와 x-worker-* 읽기를 지운다.
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { baseHeaders, failure } from './errors.js';
 import { imageMetadata, rawBody } from './analysis-callback.js';
@@ -67,6 +69,18 @@ function itemAttributes(item) {
 function validEmbedding(value) {
   return Array.isArray(value) && value.length === EMBEDDING_DIMENSIONS &&
     value.every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1);
+}
+
+// 예전 형식(AI app/callback.py _to_be_payload)을 v1 AnalyzeResult 모양으로 바꾼다. v1 형식이면 그대로 돌려준다.
+export function workerPayload(value) {
+  if (!object(value) || value.result_status !== undefined || typeof value.status !== 'string' || !object(value.model_versions)) return value;
+  const items = Array.isArray(value.items) ? value.items.map(item => {
+    if (!object(item) || !object(item.attributes)) return item;
+    const { aesthetic_scores: styleScores, color_hex: _hex, formality: _f, activity: _a, warmth: _w, ...attributes } = item.attributes;
+    return { ...attributes, style_scores: styleScores, client_item_key: item.client_item_key, cutout_path: item.mask_object_key };
+  }) : value.items;
+  return { job_id: value.job_id, result_status: value.status, model_version: value.model_versions.analysis,
+    embedding_model: value.embedding_model, items, errors: value.errors, overlaps: value.overlaps };
 }
 
 // 결과: { body } 또는 null(422). 항목 키·경로는 보낸 업로드 대상과 정확히 맞아야 한다.
@@ -178,7 +192,9 @@ export function createAnalysisCallbackV1Handler(dependencies = {}) {
       if (req.method !== 'POST') result = failure(405, 'METHOD_NOT_ALLOWED', requestId, false, { Allow: 'POST' });
       else {
         const secret = callbackV1Secret(env); const now = (dependencies.now ?? (() => new Date()))();
-        const timestamp = req.headers?.['x-ai-timestamp']; const signature = req.headers?.['x-ai-signature'];
+        const worker = req.headers?.['x-ai-signature'] === undefined;
+        const timestamp = req.headers?.[worker ? 'x-worker-timestamp' : 'x-ai-timestamp'];
+        const signature = req.headers?.[worker ? 'x-worker-signature' : 'x-ai-signature'];
         if (!secret) result = failure(503, 'INTERNAL_INTEGRATION_NOT_CONFIGURED', requestId);
         else if (typeof timestamp !== 'string' || !/^[1-9][0-9]{0,12}$/.test(timestamp) ||
             Math.abs(Math.floor(now.getTime() / 1000) - Number(timestamp)) > 300 ||
@@ -189,7 +205,7 @@ export function createAnalysisCallbackV1Handler(dependencies = {}) {
           else if (!signatureValid(secret, timestamp, raw, signature)) result = failure(401, 'INVALID_WORKER_SIGNATURE', requestId);
           else {
             let parsed; try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = null; }
-            const body = parseV1Payload(parsed);
+            const body = parseV1Payload(workerPayload(parsed));
             result = body ? await applyV1(body, raw, { env, request: dependencies.request, requestId, now }) : validation(requestId);
           }
         }
