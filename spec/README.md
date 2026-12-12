@@ -4,6 +4,8 @@
 
 [기능별 API 명세](API.md) · [도면 19개](diagrams/README.md) · [실행 중인 데모](https://mafico-demo.vercel.app/)
 
+프론트에서 실제 API 연결을 시작할 때는 [시험 서버·인증·사진 분석 시험표](frontend-test-environment.md)를 먼저 확인한다.
+
 제품 목표를 확인할 때는 PRD부터 읽는다. 기능을 검토할 때는 기능 지도에서 시작한다. 구현 여부는 검증 기록에서 확인한다.
 
 | 검토 대상 | 기준 문서 | 확인할 내용 |
