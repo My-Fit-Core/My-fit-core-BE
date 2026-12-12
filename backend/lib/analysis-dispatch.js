@@ -13,9 +13,13 @@ const SECRET_HEADER = 'X-AI-Server-Secret';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+// AI 서버는 결과 서명 키를 AI_CALLBACK_HMAC_SECRET 한 이름으로 쓴다.
+// 별도 키 AI_CALLBACK_V1_SECRET이 없으면 같은 이름의 값을 v1 경로에도 쓴다.
 export function callbackV1Secret(env) {
-  const value = env?.AI_CALLBACK_V1_SECRET;
-  return typeof value === 'string' && value.length >= 32 ? value : null;
+  for (const value of [env?.AI_CALLBACK_V1_SECRET, env?.AI_CALLBACK_HMAC_SECRET]) {
+    if (typeof value === 'string' && value.length >= 32) return value;
+  }
+  return null;
 }
 
 // PUBLIC_API_BASE_URL은 배포 주소의 origin이다(예: https://mafico.vercel.app). https만, 로컬 개발은 http://localhost 허용.

@@ -99,7 +99,7 @@ test('AI v1 callback: bad signature, stale timestamp, missing prefix and old-sec
   assert.equal((await invoke({ headers: { 'x-ai-timestamp': String(Number(timestamp) - 301) }, request: noNetwork })).statusCode, 401);
   assert.equal((await invoke({ signature: sign(raw).slice(7), raw, request: noNetwork })).statusCode, 401);
   assert.equal((await invoke({ signature: sign(raw, timestamp, env.AI_CALLBACK_HMAC_SECRET), raw, request: noNetwork })).statusCode, 401);
-  const unconfigured = await invoke({ request: noNetwork, useEnv: { ...env, AI_CALLBACK_V1_SECRET: '' } });
+  const unconfigured = await invoke({ request: noNetwork, useEnv: { ...env, AI_CALLBACK_V1_SECRET: '', AI_CALLBACK_HMAC_SECRET: '' } });
   assert.equal(unconfigured.statusCode, 503); assert.equal(unconfigured.body.error.code, 'INTERNAL_INTEGRATION_NOT_CONFIGURED');
 });
 

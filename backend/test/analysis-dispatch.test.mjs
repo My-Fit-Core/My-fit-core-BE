@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHandler as createJobHandler } from '../api/v1/garment-batches/[batchId]/analysis-jobs.js';
 import { createHandler as retryJobHandler } from '../api/v1/analysis-jobs/[jobId]/retry.js';
 import { createHandler as getJobHandler } from '../api/v1/analysis-jobs/[jobId].js';
-import { analyzeDispatchConfig, callbackUrl, dispatchAnalysisJob } from '../lib/analysis-dispatch.js';
+import { analyzeDispatchConfig, callbackUrl, callbackV1Secret, dispatchAnalysisJob } from '../lib/analysis-dispatch.js';
 
 const requestId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -130,4 +130,14 @@ test('callback URL accepts https origins and localhost http only', () => {
   }
   assert.equal(analyzeDispatchConfig({ ...env, AI_SERVER_SECRET: '' }), null);
   assert.equal(String(analyzeDispatchConfig(env).analyzeUrl), 'https://ai.example/v1/analyze');
+});
+
+test('the v1 callback key falls back to the AI team name AI_CALLBACK_HMAC_SECRET', () => {
+  const { AI_CALLBACK_V1_SECRET, ...withoutV1 } = env;
+  const shared = 'fixture-shared-hmac-secret-at-least-32-bytes';
+  assert.equal(callbackV1Secret({ ...withoutV1, AI_CALLBACK_HMAC_SECRET: shared }), shared);
+  assert.ok(analyzeDispatchConfig({ ...withoutV1, AI_CALLBACK_HMAC_SECRET: shared }));
+  assert.equal(callbackV1Secret({ ...env, AI_CALLBACK_HMAC_SECRET: shared }), callbackSecret);
+  assert.equal(callbackV1Secret({ ...withoutV1, AI_CALLBACK_HMAC_SECRET: 'short' }), null);
+  assert.equal(analyzeDispatchConfig(withoutV1), null);
 });

@@ -1,6 +1,6 @@
 // AI 서버 v1 분석 콜백(2026-12-02 이슈 #3). AI 계약: My-fit-core-ai app/schemas.py AnalyzeResult, app/callback.py.
 // 인증: X-AI-Timestamp(유닉스 초, ±300초) + X-AI-Signature: sha256=<hex HMAC-SHA256(키, timestamp + "." + 원본 바이트)>.
-// 키는 AI_CALLBACK_V1_SECRET이다(AI 서버 쪽 환경변수 이름은 AI_CALLBACK_HMAC_SECRET, 값이 같아야 한다).
+// 키는 AI_CALLBACK_V1_SECRET이다. 값이 없으면 AI 서버와 같은 이름인 AI_CALLBACK_HMAC_SECRET을 쓴다.
 // 내부 값(event_id·attempt·lease_token)은 AI가 보내지 않는다. 백엔드가 보낼 때 저장한 dispatch 행에서 꺼낸다.
 // 저장은 기존 apply_analysis_result를 감싼 apply_analysis_ai_result 하나로 한다(작업·초안·자산·배치·임베딩이 한 트랜잭션).
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
