@@ -17,6 +17,14 @@ python -m http.server 4174 --bind 127.0.0.1 --directory spec
 
 표의 첫 주소를 여세요. 이 화면은 읽기 전용입니다. 인터넷 연결이 끊기면 같은 화면의 **검색용 API 표**를 여세요.
 
+## 전달용 HTML
+
+`api-reference.html`을 브라우저에서 직접 열거나 파일 하나만 전달합니다. 외부 CDN이나 서버 없이 검색, 영역·메서드 필터, 중첩 스키마 조회, cURL 복사, OpenAPI 다운로드를 사용할 수 있습니다. 기본은 프런트 API이며 전체 범위에서 deprecated·내부 API도 확인할 수 있습니다.
+
+정본 변경 후 `npm run build:reference`로 다시 생성합니다. `reference.template.html`은 화면 템플릿이며 `api-reference.html`은 정본에서 생성한 배포 산출물이므로 직접 편집하지 않습니다. cURL은 자리표시자가 포함된 구조 예시이며 실제 입력을 채워야 합니다.
+
+디자인 참고: [Awwwards Typography](https://www.awwwards.com/websites/typography/), [Figma Developer Docs](https://developers.figma.com/docs/rest-api/). 타이포그래피 중심 구성과 영역별 문서 탐색을 참고해 제작했습니다.
+
 ## 정본과 동기화
 
 - 정본: `backend/docs/openapi.yaml`

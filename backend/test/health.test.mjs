@@ -23,10 +23,12 @@ test('health does not claim product readiness', () => {
 test('unimplemented integration is unavailable, not mock success', () => {
   assert.equal(invoke(readiness).statusCode, 503);
   assert.equal(invoke(readiness).body.ready, false);
+  assert.equal(invoke(readiness).body.dependencies.kakaoAuth, 'jwt_supported_oauth_unverified');
 });
-test('catalog has exactly 5 styles and marks no persistence', () => {
+test('catalog has exactly 7 styles with style ids 1-7 and marks no persistence', () => {
   const result = invoke(catalog);
-  assert.equal(result.body.aesthetics.length, 5);
+  assert.equal(result.body.aesthetics.length, 7);
+  assert.deepEqual(result.body.aesthetics.map(item => item.style_id), [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(result.body.persistence, 'none');
 });
 test('all endpoints reject writes', () => {

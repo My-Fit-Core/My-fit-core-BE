@@ -1,3 +1,4 @@
+import { validLinks } from './settings.js';
 import { randomUUID } from 'node:crypto';
 import { bearerToken } from './auth.js';
 import { baseHeaders, failure } from './errors.js';
@@ -24,6 +25,12 @@ export function validProfile(row) {
   if (typeof row.training_consent !== 'boolean') return null;
   if (row.avatar_object_key !== null && (typeof row.avatar_object_key !== 'string' ||
       !row.avatar_object_key.startsWith(`${row.id.toLowerCase()}/avatar/`))) return null;
+  const sns_links = { instagram: null, blog: null, youtube: null };
+  if (!Array.isArray(row.links)) return null;
+  for (const link of row.links) {
+    if (!link || !Object.hasOwn(sns_links, link.service) || !validLinks({ [link.service]: link.url })) return null;
+    sns_links[link.service] = link.url;
+  }
   const preferences = [];
   for (const preference of row.preferences) {
     if (
@@ -42,7 +49,7 @@ export function validProfile(row) {
   if (preferences.length && preferences.filter(item => item.role === 'main').length !== 1) return null;
   preferences.sort((a, b) => (a.role === b.role ? 0 : a.role === 'main' ? -1 : 1));
   return {
-    id: row.id,
+    id: row.id, sns_links,
     display_name: row.display_name,
     timezone: row.timezone,
     default_tpo: row.default_tpo,
@@ -73,7 +80,7 @@ export async function authenticatedUser(req, { env, request, requestId }) {
 export async function readProfile(client, userId, dependencies, missingStatus = 404) {
   const { requestId } = dependencies;
   const profileResult = await client.select('profiles', [
-    ['select', 'id,display_name,timezone,default_tpo,onboarding_completed,ai_notice_accepted_at,training_consent,avatar_object_key,preferences:user_aesthetic_preferences(aesthetic_id,role,weight)'],
+    ['select', 'id,display_name,timezone,default_tpo,onboarding_completed,ai_notice_accepted_at,training_consent,avatar_object_key,preferences:user_aesthetic_preferences(aesthetic_id,role,weight),links:profile_links(service,url)'],
     ['id', `eq.${userId}`],
     ['preferences.order', 'role.asc,aesthetic_id.asc']
   ]);

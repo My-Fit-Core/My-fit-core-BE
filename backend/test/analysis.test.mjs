@@ -81,20 +81,27 @@ test('draft list consumes only the safe RPC projection and signs verified cutout
 test('draft PATCH validates fields and sends presence-aware optimistic arguments', async () => {
   const calls = [];
   const result = await invoke(updateDraftHandler, { method: 'PATCH', query: { draftId },
-    body: { expected_version: 1, attributes: { subcategory: 'tee', note: null } }, request: async (url, options) => {
+    body: { expected_version: 1, attributes: { subcategory: 'tshirt', name: '🧥'.repeat(40), note: null, warmth: 'warm' } }, request: async (url, options) => {
       calls.push({ url: String(url), options }); const value = String(url);
       if (auth(url)) return response(200, { id: userId });
       if (value.includes('/rpc/update_my_garment_draft')) return response(200, draft({ status: 'edited', version: 2,
-        current_attributes: { category: 'top', subcategory: 'tee', note: null } }));
+        current_attributes: { category: 'top', subcategory: 'tshirt', name: '🧥'.repeat(40), note: null, warmth: 'warm' } }));
       if (value.includes('/rest/v1/garment_assets')) return response(200, []);
       assert.fail(`unexpected ${value}`);
     } });
   assert.equal(result.statusCode, 200); assert.equal(result.body.version, 2); assert.equal(result.body.image, null);
+  assert.equal(result.body.current_attributes.name, '🧥'.repeat(40)); assert.equal(result.body.current_attributes.warmth, 'warm');
   assert.deepEqual(JSON.parse(calls[1].options.body), { p_draft_id: draftId, p_expected_version: 1,
-    p_has_category: false, p_category: null, p_has_subcategory: true, p_subcategory: 'tee', p_has_note: true, p_note: null });
+    p_has_name: true, p_name: '🧥'.repeat(40), p_has_category: false, p_category: null, p_has_subcategory: true, p_subcategory: 'tshirt', p_has_note: true, p_note: null, p_has_warmth: true, p_warmth: 'warm' });
   const invalid = await invoke(updateDraftHandler, { method: 'PATCH', query: { draftId }, body: { expected_version: 1, attributes: {} },
     request: async () => assert.fail('network called') });
   assert.equal(invalid.statusCode, 422);
+  // 2026-12-02: 소분류는 고정 목록, 따뜻함은 thin·normal·warm·null만 받는다.
+  for (const attributes of [{ subcategory: 'tee' }, { category: 'top', subcategory: 'mini_dress' }, { warmth: 'hot' }, { warmth: 1 }]) {
+    const rejected = await invoke(updateDraftHandler, { method: 'PATCH', query: { draftId }, body: { expected_version: 1, attributes },
+      request: async () => assert.fail('network called') });
+    assert.equal(rejected.statusCode, 422, JSON.stringify(attributes));
+  }
 });
 
 test('confirm enforces the exact version key set and rereads safe garment projections', async () => {
@@ -130,7 +137,7 @@ test('G4 path/body/idempotency validation happens before authentication', async 
   }
 });
 
-test('drafts whose AI category was outside the six surface category null and only the six can be chosen', async () => {
+test('drafts whose AI category was outside the seven surface category null and only the seven can be chosen', async () => {
   const unknown = draft({ predicted_attributes: { category: null, subcategory: null }, current_attributes: { category: null, subcategory: null, note: null } });
   const result = await invoke(listDraftsHandler, { query: { batchId }, request: async url => {
     const value = String(url); if (auth(url)) return response(200, { id: userId });
@@ -140,7 +147,7 @@ test('drafts whose AI category was outside the six surface category null and onl
   } });
   assert.equal(result.statusCode, 200); assert.equal(result.body.items[0].predicted_attributes.category, null);
   assert.equal(result.body.items[0].current_attributes.category, null);
-  for (const category of ['dress', 'other']) {
+  for (const category of ['other', 'onepiece']) {
     const legacy = await invoke(listDraftsHandler, { query: { batchId }, request: async url => auth(url) ? response(200, { id: userId })
       : response(200, { items: [draft({ predicted_attributes: { category, subcategory: null } })] }) });
     assert.equal(legacy.statusCode, 500);

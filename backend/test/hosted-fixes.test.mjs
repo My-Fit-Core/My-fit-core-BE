@@ -40,8 +40,8 @@ test('#1 CORS preflight allows every request header the browser API reads', asyn
     const source = await fs.readFile(new URL(`../lib/${file}`, import.meta.url), 'utf8');
     for (const match of source.matchAll(/req\.headers\?\.\['([a-z-]+)'\]/g)) read.add(match[1]);
   }
-  // x-worker-* are server-to-server HMAC callback headers, never sent from a browser.
-  for (const name of [...read].filter(name => !name.startsWith('x-worker-'))) assert.ok(header.includes(name), name);
+  // x-worker-* and x-ai-* (AI v1 callback) are server-to-server HMAC callback headers, never sent from a browser.
+  for (const name of [...read].filter(name => !name.startsWith('x-worker-') && !name.startsWith('x-ai-'))) assert.ok(header.includes(name), name);
   assert.ok(header.includes('idempotency-key'));
 });
 
@@ -71,7 +71,7 @@ test('#6 feed list propagates a PostgREST 403 as 503 DATABASE_SCHEMA_NOT_READY (
 test('N2/#6 feed signs with relative signedURL and keeps microsecond cursors', async () => {
   const objectKey = `${userId}/${postId}/m.png`; const created = '2026-10-01T03:00:00.123456+00:00';
   const post = { id: postId, author: { id: userId, display_name: 'A' }, caption: 'look', aesthetic_id: '66666666-6666-4666-8666-666666666666',
-    weather_code: 'unknown', temperature_c: null, visibility: 'public', liked_by_me: false, like_count: 0, created_at: created,
+    weather_code: 'unknown', weather_tag: null, temperature_c: null, visibility: 'public', saved_by_me: false, liked_by_me: false, like_count: 0, created_at: created,
     media: [{ bucket_id: 'feed-private', object_key: objectKey, position: 0 }], linked_items: [] };
   const second = '77777777-7777-4777-8777-777777777777';
   const request = async url => { const value = String(url);
@@ -182,7 +182,7 @@ test('#8 OOTD calendar days carry the saved-weather summary', async () => {
   const calls = [];
   const result = await invoke(ootdCalendar, async (url, options) => { const value = String(url); calls.push(value);
     if (value.includes('/rpc/get_my_ootd_calendar')) return response(200, [{ date: '2026-10-01', count: 1, representative_ootd_id: ootdId,
-      has_photo: false, weather_snapshot_id: snapshotId }, { date: '2026-09-30', count: 1, representative_ootd_id: postId, has_photo: false, weather_snapshot_id: null }]);
+      has_photo: false, weather_snapshot_id: snapshotId, weather_tag: null, aesthetic_id: null }, { date: '2026-09-30', count: 1, representative_ootd_id: postId, has_photo: false, weather_snapshot_id: null, weather_tag: null, aesthetic_id: null }]);
     if (value.includes('/rpc/get_my_ootd_weather')) {
       assert.deepEqual(JSON.parse(options.body), { p_snapshot_ids: [snapshotId] });
       return response(200, [{ weather_snapshot_id: snapshotId, valid_at: '2026-10-01T03:00:00+00:00', temperature_c: 18,

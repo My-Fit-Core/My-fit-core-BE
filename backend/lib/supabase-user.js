@@ -63,7 +63,7 @@ export function signedStorageUrl(signedURL, base, bucket) {
 }
 
 const VALIDATION_MESSAGES = new Set([
-  'empty_profile_patch', 'invalid_display_name', 'invalid_timezone', 'invalid_preferences',
+  'invalid_folder', 'invalid_archive', 'invalid_settings', 'invalid_sns_links', 'invalid_mimic_source', 'empty_profile_patch', 'invalid_display_name', 'invalid_timezone', 'invalid_preferences',
   'invalid_preference_count', 'duplicate_aesthetic', 'invalid_preference_weight_sum',
   'inactive_or_unknown_aesthetic', 'invalid_onboarding_state', 'invalid_garment_patch',
   'invalid_garment_category', 'invalid_garment_subcategory', 'invalid_garment_memo',
@@ -87,6 +87,8 @@ async function rpcFailure(response, requestId) {
   }
   if (response.status === 429) return upstreamFailure(response, requestId, 'rest');
   if (code === '22023' && VALIDATION_MESSAGES.has(message)) return failure(422, 'VALIDATION_ERROR', requestId);
+  if (code === 'P0002' && message === 'folder_not_found') return failure(404, 'FOLDER_NOT_FOUND', requestId);
+  if (code === 'P0001' && ['folder_limit', 'folder_name_taken'].includes(message)) return failure(409, message.toUpperCase(), requestId);
   if (code === 'P0002' && message === 'profile_not_found') return failure(404, 'PROFILE_NOT_FOUND', requestId);
   if (code === 'P0002' && message === 'garment_not_found') return failure(404, 'GARMENT_NOT_FOUND', requestId);
   if (code === 'P0002' && ['batch_not_found', 'asset_not_found'].includes(message)) return failure(404, 'BATCH_NOT_FOUND', requestId);
@@ -139,7 +141,7 @@ async function rpcFailure(response, requestId) {
     return failure(409, 'RECOMMENDATION_CONFLICT', requestId);
   }
   if (code === '22023' && ['invalid_draft_ids', 'invalid_draft_patch', 'empty_draft_patch', 'invalid_category',
-      'invalid_subcategory', 'invalid_note', 'invalid_confirmation', 'invalid_job_id'].includes(message)) {
+      'invalid_subcategory', 'invalid_garment_name', 'invalid_note', 'invalid_confirmation', 'invalid_job_id'].includes(message)) {
     return failure(422, 'VALIDATION_ERROR', requestId);
   }
   if (code === '22023' && ['invalid_recommendation_accept', 'invalid_worn_on'].includes(message)) {
@@ -211,7 +213,9 @@ export function createUserClient({ env, token, request = fetch, requestId }) {
         'create_my_mimic_job', 'get_my_mimic_job',
         'update_my_profile_with_avatar', 'create_my_ootd_with_photo', 'update_my_ootd_with_photo',
         'create_my_media_upload', 'complete_my_media_upload',
-        'update_my_profile_settings', 'get_my_ootd_calendar', 'get_my_ootd_weather'
+        'update_my_profile_settings', 'get_my_ootd_calendar', 'get_my_ootd_weather',
+        'set_my_post_save', 'write_my_folder', 'get_my_post_states', 'get_my_archive',
+        'get_my_folder_cover', 'get_my_folder_count', 'my_notification_settings'
       ].includes(name)) {
         return Promise.resolve({ error: failure(500, 'INTERNAL_ERROR', requestId) });
       }

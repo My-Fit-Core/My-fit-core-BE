@@ -12,7 +12,7 @@ insert into public.post_likes(user_id,post_id) values
 insert into public.mimic_requests(user_id,post_id,result) values
  ('bbbbbbbb-0000-0000-0000-000000000002','33333333-0000-0000-0000-000000000003','{"internal":true}');
 do $$ begin
- if (select count(*) from public.aesthetics where code in ('feminine','y2k','minimal','grunge','casual'))<>5 then raise exception 'missing seeds'; end if;
+ if (select count(*) from public.aesthetics where active and code in ('minimal','casual','feminine','street','y2k_vintage','office_classic','bohemian') and style_id between 1 and 7)<>7 then raise exception 'missing seeds'; end if;
  begin
   insert into public.ootd_entries(user_id,worn_on,saved_outfit_id) values
    ('bbbbbbbb-0000-0000-0000-000000000002','2026-09-28','11111111-0000-0000-0000-000000000001');
