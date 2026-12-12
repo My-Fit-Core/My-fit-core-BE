@@ -13,3 +13,4 @@ node_modules/
 # OS가 만드는 파일
 .DS_Store
 Thumbs.db
+__pycache__/
