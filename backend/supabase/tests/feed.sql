@@ -67,7 +67,7 @@ begin
  insert into storage.objects(bucket_id,name,owner_id,metadata)
  values('feed-private',object_name,auth.uid(),'{"mimetype":"image/jpeg","size":3}');
  select id,updated_at into storage_id,storage_updated from storage.objects where bucket_id='feed-private' and name=object_name;
- completed:=public.complete_my_feed_media(v_post_id,media_id,'feed-complete-one','valid',storage_id,storage_updated);
+ completed:=public.complete_my_feed_media(v_post_id,media_id,'feed-complete-one','valid',storage_id,storage_updated,720,960);
  if completed->>'invalid'<>'false' or completed->>'replayed'<>'false'
  or public.complete_my_feed_media(v_post_id,media_id,'feed-complete-one','valid',storage_id,storage_updated)->>'replayed'<>'true'
  then raise exception 'FAIL media complete replay'; end if;
@@ -124,6 +124,9 @@ reset role;
 set local role service_role;
 do $$ declare projected jsonb; begin
  projected:=public.project_feed_posts('77000000-0000-4000-8000-000000000002',array[current_setting('test.feed_post')::uuid]);
+ if projected#>>'{0,media,0,width}' is distinct from '720' or projected#>>'{0,media,0,height}' is distinct from '960' then
+  raise exception 'FAIL feed media dimensions';
+ end if;
  if jsonb_array_length(projected)<>1 or projected->0?'source_ootd_id' or projected->0?'garment_ids'
  or projected->0->>'liked_by_me'<>'true' or (projected->0->>'like_count')::integer<>2
  or projected->0->'media'->0->>'object_key'<>current_setting('test.feed_object')

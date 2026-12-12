@@ -23,7 +23,7 @@ async function folderView(auth,f,d) {
  if(raw.data?.post_id) {
   if(!okId(raw.data.post_id))return {error:broken(d)};
   const views=await savedPostViews(auth,[raw.data.post_id],d);if(views.error)return views;
-  const post=views.data.get(raw.data.post_id); if(post?.status==='available'&&post.media[0])cover={...post.media[0],source:'auto'};
+  const post=views.data.get(raw.data.post_id); if(post?.status==='available'&&post.media[0])cover={url:post.media[0].url,expires_at:post.media[0].expires_at,source:'auto'};
  } else if(raw.data) {
   const c=raw.data;
   if(!['profile-media','closet-private'].includes(c.bucket)||typeof c.key!=='string'||!c.key.startsWith(`${auth.user.id}/`)||!['upload','auto'].includes(c.source))return {error:broken(d)};
