@@ -1,6 +1,7 @@
 import { baseHeaders, failure } from './errors.js';
 import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { authenticatedUser } from './profile.js';
+import { categorySet } from './taxonomy.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY = /^[A-Za-z0-9._:-]{8,128}$/;
@@ -10,7 +11,7 @@ const FAILURE_CODES = new Set(['DEADLINE_EXCEEDED', 'ATTEMPTS_EXHAUSTED', 'SOURC
   'CANDIDATE_SNAPSHOT_CHANGED', 'MODEL_UNAVAILABLE', 'WORKER_TIMEOUT', 'MIMIC_FAILED']);
 const RESULT_KEYS = new Set(['id', 'post_id', 'status', 'matches', 'model_version', 'coverage', 'grade', 'error']);
 const MATCH_KEYS = new Set(['source_item_key', 'post_item_id', 'category', 'garment_id', 'grade', 'reason']);
-const CATEGORIES = new Set(['outerwear', 'top', 'bottom', 'shoes', 'bag', 'accessory']);
+const CATEGORIES = categorySet();
 // Display grades only (2026-10-10 decision: 높음·보통·낮음). Scores stay internal; thresholds live in
 // SQL g10_mimic_grade (high >= 0.75, medium >= 0.5, else low; overall = mean over linked items).
 const GRADES = new Set(['high', 'medium', 'low']);

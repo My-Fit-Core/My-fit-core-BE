@@ -30,9 +30,9 @@ do $$ begin
  exception when insufficient_privilege then null; end;
  begin perform public.update_my_garment('72500000-0000-4000-8000-000000000003',1,true,'bag',false,null,false,null);
   raise exception 'FAIL cross owner update'; exception when no_data_found then null; end;
- perform public.update_my_garment('72500000-0000-4000-8000-000000000001',1,true,'bag',true,'tote',true,null);
+ perform public.update_my_garment('72500000-0000-4000-8000-000000000001',1,true,'bag',true,'tote_bag',true,null);
  if not exists(select 1 from public.garments where id='72500000-0000-4000-8000-000000000001'
-   and category='bag' and attributes->>'category'='bag' and attributes->>'subcategory'='tote' and memo is null and version=2)
+   and category='bag' and attributes->>'category'='bag' and attributes->>'subcategory'='tote_bag' and memo is null and version=2)
  then raise exception 'FAIL garment patch'; end if;
  begin perform public.update_my_garment('72500000-0000-4000-8000-000000000001',1,false,null,false,null,true,'stale');
   raise exception 'FAIL stale version'; exception when raise_exception then

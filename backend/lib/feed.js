@@ -1,3 +1,4 @@
+import { categorySet } from './taxonomy.js';
 import { baseHeaders, failure } from './errors.js';
 import { readJsonObject, hasOnlyKeys } from './json-body.js';
 import { authenticatedUser } from './profile.js';
@@ -8,9 +9,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const IDEMPOTENCY = /^[A-Za-z0-9._:-]{8,128}$/;
 const CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const WEATHER = new Set(['clear', 'cloudy', 'rain', 'snow', 'wind', 'unknown']);
-const LIST_KEYS = new Set(['cursor', 'limit', 'aesthetic_id', 'weather_code', 'temperature_min', 'temperature_max']);
+const WEATHER_TAGS = new Set(['hot', 'rain', 'cloudy', 'clear', 'cold', 'humid', 'snow']);
+const LIST_KEYS = new Set(['cursor', 'limit', 'aesthetic_id', 'weather_tag']);
 const SIMPLE_LIST_KEYS = new Set(['cursor', 'limit']);
-const CATEGORIES = new Set(['outerwear', 'top', 'bottom', 'shoes', 'bag', 'accessory']);
+const CATEGORIES = categorySet();
 // A post links 1..10 of the author's own closet items (2026-10-10 decision).
 const MAX_LINKED_ITEMS = 10;
 
@@ -20,10 +22,6 @@ function pathId(req, name) { const value = scalar(req.query?.[name]); return typ
 function idempotencyKey(req) {
   const value = req.headers?.['idempotency-key'] ?? req.headers?.['Idempotency-Key'];
   return typeof value === 'string' && IDEMPOTENCY.test(value) ? value : null;
-}
-function finite(value) {
-  if (typeof value !== 'string' || !/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(value)) return null;
-  const number = Number(value); return Number.isFinite(number) ? number : null;
 }
 // Keep the DB timestamp text as-is: PostgREST returns microseconds ("...123456+00:00"); toISOString() would
 // truncate to milliseconds and the keyset boundary would repeat or skip rows.
@@ -47,20 +45,19 @@ function decodeCursor(value, kind, filters) {
 }
 function listParams(req, requestId, kind) {
   const query = req.query ?? {}; const allowed = kind === 'feed' ? LIST_KEYS : SIMPLE_LIST_KEYS;
+  if (kind === 'feed' && ['weather_code', 'temperature_min', 'temperature_max'].some(key => Object.hasOwn(query, key))) {
+    return { error: failure(422, 'UNSUPPORTED_FIELD', requestId) };
+  }
   if (Object.keys(query).some(key => !allowed.has(key))) return { error: validation(requestId, 400) };
   const rawLimit = query.limit === undefined ? '20' : scalar(query.limit);
   if (typeof rawLimit !== 'string' || !/^(?:[1-9]|[1-9][0-9]|100)$/.test(rawLimit)) return { error: validation(requestId, 400) };
   const filters = {};
   if (kind === 'feed') {
     const aesthetic = query.aesthetic_id === undefined ? null : scalar(query.aesthetic_id);
-    const weather = query.weather_code === undefined ? null : scalar(query.weather_code);
-    const min = query.temperature_min === undefined ? null : finite(scalar(query.temperature_min));
-    const max = query.temperature_max === undefined ? null : finite(scalar(query.temperature_max));
-    if (aesthetic !== null && (typeof aesthetic !== 'string' || !UUID.test(aesthetic)) ||
-        weather !== null && !WEATHER.has(weather) || query.temperature_min !== undefined && min === null ||
-        query.temperature_max !== undefined && max === null || min !== null && (min < -90 || min > 60) ||
-        max !== null && (max < -90 || max > 60) || min !== null && max !== null && min >= max) return { error: validation(requestId, 400) };
-    Object.assign(filters, { aesthetic: aesthetic?.toLowerCase() ?? null, weather, min, max });
+    const weather = query.weather_tag === undefined ? null : scalar(query.weather_tag);
+    if (aesthetic !== null && (typeof aesthetic !== 'string' || !UUID.test(aesthetic))) return { error: validation(requestId, 400) };
+    if (query.weather_tag !== undefined && !WEATHER_TAGS.has(weather)) return { error: validation(requestId) };
+    Object.assign(filters, { aesthetic: aesthetic?.toLowerCase() ?? null, weather });
   }
   const cursor = query.cursor === undefined ? null : decodeCursor(scalar(query.cursor), kind, filters);
   if (query.cursor !== undefined && !cursor) return { error: validation(requestId, 400) };
@@ -85,8 +82,8 @@ function validPost(value) {
   return value && typeof value === 'object' && UUID.test(value.id ?? '') && UUID.test(value.author?.id ?? '') &&
     (value.author.display_name === null || typeof value.author.display_name === 'string') &&
     typeof value.caption === 'string' && value.caption.length <= 2000 && UUID.test(value.aesthetic_id ?? '') &&
-    WEATHER.has(value.weather_code) && (value.temperature_c === null || Number.isFinite(Number(value.temperature_c)) && Number(value.temperature_c) >= -90 && Number(value.temperature_c) <= 60) &&
-    ['private', 'public'].includes(value.visibility) && typeof value.liked_by_me === 'boolean' &&
+    WEATHER.has(value.weather_code) && (value.weather_tag === null || WEATHER_TAGS.has(value.weather_tag)) && (value.temperature_c === null || Number.isFinite(Number(value.temperature_c)) && Number(value.temperature_c) >= -90 && Number(value.temperature_c) <= 60) &&
+    ['private', 'public'].includes(value.visibility) && typeof value.liked_by_me === 'boolean' && typeof value.saved_by_me === 'boolean' &&
     Number.isInteger(Number(value.like_count)) && Number(value.like_count) >= 0 && Number.isFinite(Date.parse(value.created_at)) &&
     Array.isArray(value.media) && value.media.every(validMedia) &&
     Array.isArray(value.linked_items) && value.linked_items.length <= MAX_LINKED_ITEMS && value.linked_items.every(validLinkedItem);
@@ -95,7 +92,7 @@ function rawFingerprint(rows) {
   return JSON.stringify(rows.map(row => ({ id: row.id, visibility: row.visibility,
     media: row.media.map(item => [item.object_key, item.position]) })));
 }
-async function projectAndSign(actorId, postIds, d) {
+export async function projectAndSign(actorId, postIds, d) {
   if (!postIds.length) return { data: [] };
   const internal = createInternalClient(d); if (internal.error) return internal;
   const first = await internal.projectFeedPosts(actorId, postIds); if (first.error) return first;
@@ -122,11 +119,11 @@ async function projectAndSign(actorId, postIds, d) {
     return { error: failure(409, 'FEED_CONFLICT', d.requestId, true) };
   }
   return { data: first.data.map(row => ({ id: row.id.toLowerCase(), author: { id: row.author.id.toLowerCase(), display_name: row.author.display_name },
-    caption: row.caption, aesthetic_id: row.aesthetic_id.toLowerCase(), weather_code: row.weather_code,
+    caption: row.caption, aesthetic_id: row.aesthetic_id.toLowerCase(), weather_code: row.weather_code, weather_tag: row.weather_tag,
     temperature_c: row.temperature_c === null ? null : Number(row.temperature_c), visibility: row.visibility,
     media: row.media.map(item => signed.get(item.object_key)),
     linked_items: row.linked_items.map(item => ({ id: item.id.toLowerCase(), position: item.position, category: item.category })),
-    liked_by_me: row.liked_by_me,
+    liked_by_me: row.liked_by_me, saved_by_me: row.saved_by_me,
     like_count: Number(row.like_count), created_at: row.created_at })) };
 }
 async function projectOne(auth, id, d, status) {
@@ -138,9 +135,7 @@ async function idsPage(auth, parsed, kind, d) {
   if (kind === 'feed') {
     filters.push(['visibility', 'eq.public'], ['deleted_at', 'is.null']);
     if (parsed.filters.aesthetic) filters.push(['aesthetic_id', `eq.${parsed.filters.aesthetic}`]);
-    if (parsed.filters.weather) filters.push(['weather_code', `eq.${parsed.filters.weather}`]);
-    if (parsed.filters.min !== null) filters.push(['temperature_c', `gte.${parsed.filters.min}`]);
-    if (parsed.filters.max !== null) filters.push(['temperature_c', `lt.${parsed.filters.max}`]);
+    if (parsed.filters.weather) filters.push(['weather_tag', `eq.${parsed.filters.weather}`]);
   } else if (kind === 'mine') filters.push(['user_id', `eq.${auth.user.id}`], ['deleted_at', 'is.null']);
   if (kind === 'likes') {
     const internal = createInternalClient(d); if (internal.error) return internal;
@@ -164,7 +159,7 @@ async function listResponse(req, d, kind) {
 
 export const listFeedResponse = (req, d) => listResponse(req, d, 'feed');
 export const listMyPostsResponse = (req, d) => listResponse(req, d, 'mine');
-export const listLikedPostsResponse = (req, d) => listResponse(req, d, 'likes');
+export { listLikedPostsResponse } from './post-saves.js';
 
 export async function getFeedPostResponse(req, d) {
   const id = pathId(req, 'postId'); if (!id) return validation(d.requestId);
@@ -175,17 +170,18 @@ export async function getFeedPostResponse(req, d) {
 }
 function postBody(req, requestId, patch) {
   const parsed = readJsonObject(req); if (parsed.error) return { error: failure(400, parsed.error, requestId) }; const b = parsed.data;
-  const allowed = patch ? new Set(['caption', 'aesthetic_id', 'visibility', 'garment_ids'])
-    : new Set(['source_ootd_id', 'caption', 'aesthetic_id', 'weather_code', 'temperature_c', 'visibility', 'garment_ids']);
+  if (Object.hasOwn(b, 'weather_code')) return { error: failure(422, 'UNSUPPORTED_FIELD', requestId) };
+  const allowed = patch ? new Set(['caption', 'aesthetic_id', 'visibility', 'garment_ids', 'weather_tag'])
+    : new Set(['source_ootd_id', 'caption', 'aesthetic_id', 'weather_tag', 'temperature_c', 'visibility', 'garment_ids']);
   if (!hasOnlyKeys(b, allowed) || patch && Object.keys(b).length < 1 || !patch &&
-      (!Object.hasOwn(b, 'caption') || !Object.hasOwn(b, 'aesthetic_id') || b.visibility !== 'private')) return { error: validation(requestId) };
+      (!Object.hasOwn(b, 'caption') || (!Object.hasOwn(b, 'aesthetic_id') && !b.source_ootd_id) || b.visibility !== 'private')) return { error: validation(requestId) };
   // garment_ids may be omitted only when importing an OOTD (its items are linked automatically).
   if (Object.hasOwn(b, 'garment_ids') && !validGarmentIds(b.garment_ids) ||
       !patch && !Object.hasOwn(b, 'garment_ids') && typeof b.source_ootd_id !== 'string') return { error: validation(requestId) };
   if (Object.hasOwn(b, 'caption') && (typeof b.caption !== 'string' || b.caption.length > 2000 || b.caption.includes('\0')) ||
       Object.hasOwn(b, 'aesthetic_id') && (typeof b.aesthetic_id !== 'string' || !UUID.test(b.aesthetic_id)) ||
       Object.hasOwn(b, 'source_ootd_id') && !(b.source_ootd_id === null || typeof b.source_ootd_id === 'string' && UUID.test(b.source_ootd_id)) ||
-      Object.hasOwn(b, 'weather_code') && (typeof b.weather_code !== 'string' || !WEATHER.has(b.weather_code)) ||
+      Object.hasOwn(b, 'weather_tag') && !(b.weather_tag === null || WEATHER_TAGS.has(b.weather_tag)) ||
       Object.hasOwn(b, 'temperature_c') && !(b.temperature_c === null || Number.isFinite(b.temperature_c) && b.temperature_c >= -90 && b.temperature_c <= 60) ||
       Object.hasOwn(b, 'visibility') && !['private', 'public'].includes(b.visibility)) return { error: validation(requestId) };
   return { data: b };
@@ -194,7 +190,8 @@ export async function createFeedPostResponse(req, d) {
   const parsed = postBody(req, d.requestId, false); if (parsed.error) return parsed.error; const key = idempotencyKey(req); if (!key) return validation(d.requestId);
   const auth = await authenticatedUser(req, d); if (auth.error) return auth.error; const b = parsed.data;
   const write = await auth.client.rpc('create_my_feed_post', { p_source_ootd_id: b.source_ootd_id ?? null, p_caption: b.caption,
-    p_aesthetic_id: b.aesthetic_id.toLowerCase(), p_weather_code: b.weather_code ?? null, p_temperature_c: b.temperature_c ?? null, p_idempotency_key: key,
+    p_has_aesthetic_id: Object.hasOwn(b, 'aesthetic_id'), p_aesthetic_id: b.aesthetic_id?.toLowerCase() ?? null,
+    p_has_weather_tag: Object.hasOwn(b, 'weather_tag'), p_weather_tag: b.weather_tag ?? null, p_weather_code: null, p_temperature_c: b.temperature_c ?? null, p_idempotency_key: key,
     p_garment_ids: b.garment_ids?.map(value => value.toLowerCase()) ?? null });
   if (write.error) return write.error; const id = write.data?.post_id; if (!UUID.test(id ?? '')) return failure(500, 'INTERNAL_ERROR', d.requestId);
   const post = await projectOne(auth, id, d, 500); return post.error ?? { status: 201, headers: baseHeaders(d.requestId), body: post.data };
@@ -204,6 +201,7 @@ export async function updateFeedPostResponse(req, d) {
   const auth = await authenticatedUser(req, d); if (auth.error) return auth.error; const b = parsed.data;
   const write = await auth.client.rpc('update_my_feed_post', { p_post_id: id, p_has_caption: Object.hasOwn(b, 'caption'), p_caption: b.caption ?? null,
     p_has_aesthetic_id: Object.hasOwn(b, 'aesthetic_id'), p_aesthetic_id: b.aesthetic_id ?? null,
+    p_has_weather_tag: Object.hasOwn(b, 'weather_tag'), p_weather_tag: b.weather_tag ?? null,
     p_has_visibility: Object.hasOwn(b, 'visibility'), p_visibility: b.visibility ?? null,
     p_has_garment_ids: Object.hasOwn(b, 'garment_ids'), p_garment_ids: b.garment_ids?.map(value => value.toLowerCase()) ?? null }); if (write.error) return write.error;
   const post = await projectOne(auth, id, d, 500); return post.error ?? { status: 200, headers: baseHeaders(d.requestId), body: post.data };

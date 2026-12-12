@@ -1,6 +1,6 @@
 # DB 흐름과 상세 ERD
 
-2026-10-10 갱신. 현재 migration 18개를 일회용 PGlite에 적용해 **public 테이블 28개**의 실제 컬럼·PK·FK·UNIQUE를 조회했다. 원격 DB는 접근하지 않았고 Auth/Storage는 로컬 스텁이다.
+2026-10-10 갱신. 현재 migration 27개를 일회용 PGlite에 적용해 **public 테이블 35개**의 실제 컬럼·PK·FK·UNIQUE를 조회했다. 원격 DB는 접근하지 않았고 Auth/Storage는 로컬 스텁이다.
 
 도메인 요약도의 화살표는 업무 흐름이며 FK가 아니다. 상세 ERD는 실제 FK만 표시하며, 읽기 쉽게 PK·FK와 주요 업무 필드만 보여준다. 겹치는 테이블은 같은 테이블의 재표시다. 전체 컬럼·제약은 [migration](../../backend/supabase/migrations/)과 [DB 설계](../../backend/docs/DB_DESIGN.md)가 기준이다.
 
@@ -29,7 +29,7 @@ flowchart TD
 - 관계 끝의 한 줄은 1, 원은 0 허용, 갈퀴는 여러 행을 뜻한다. 컬럼 주석 nullable은 NULL 허용이다.
 - 실선은 FK 컬럼이 자식 PK에 포함되는 식별 관계, 점선은 비식별 FK다. **점선도 실제 FK**이며 논리적 추정 관계라는 뜻이 아니다.
 - FK의 NULL 허용과 UNIQUE/PK 제약을 기준으로 관계 수를 도출한다. 부분 unique index 및 RPC의 추가 업무 제약은 관계 수에 모두 표현하지 않는다.
-- profiles와 auth_users는 같은 ID를 쓰며 auth_users는 외부 auth.users 표시용 이름이다. 24개 public 테이블 집계에는 넣지 않는다.
+- profiles와 auth_users는 같은 ID를 쓰며 auth_users는 외부 auth.users 표시용 이름이다. 35개 public 테이블 집계에는 넣지 않는다.
 
 ## 2. 계정·취향·중복 요청
 
@@ -38,6 +38,8 @@ erDiagram
   direction TB
   profiles ||--o{ idempotency_keys : "user_id"
   profiles ||..o{ media_uploads : "user_id"
+  profiles ||--o| notification_settings : "user_id"
+  profiles ||--o{ profile_links : "user_id"
   media_uploads o|..o| profiles : "id_avatar_object_key"
   tpo_presets o|..o{ profiles : "default_tpo"
   auth_users ||--o| profiles : "id"
@@ -53,9 +55,21 @@ erDiagram
     boolean onboarding_completed "required"
     text avatar_object_key FK,UK "nullable"
   }
+  profile_links {
+    uuid user_id PK,FK "required"
+    text service PK "required"
+    text url "required"
+  }
+  notification_settings {
+    uuid user_id PK,FK "required"
+    boolean outfit_reminder_enabled "required"
+    time_without_time_zone outfit_reminder_time "required"
+    integer version "required"
+  }
   aesthetics {
     uuid id PK "required"
     text code UK "required"
+    text version "required"
   }
   user_aesthetic_preferences {
     uuid user_id PK,FK "required"
@@ -86,6 +100,8 @@ erDiagram
 ```mermaid
 erDiagram
   direction TB
+  analysis_jobs ||..o{ analysis_ai_dispatches : "job_id"
+  profiles ||..o{ analysis_ai_dispatches : "user_id"
   garment_batches ||..o| analysis_jobs : "batch_id"
   profiles ||..o{ analysis_jobs : "user_id"
   aesthetics ||--o{ garment_aesthetic_scores : "aesthetic_id"
@@ -93,6 +109,7 @@ erDiagram
   garment_batches ||..o{ garment_assets : "batch_id"
   profiles ||..o{ garment_assets : "user_id"
   profiles ||..o{ garment_batches : "user_id"
+  garment_drafts ||..o| garment_draft_embeddings : "draft_id"
   analysis_jobs ||..o{ garment_drafts : "batch_id_job_id"
   garment_assets ||..o{ garment_drafts : "asset_id"
   garment_batches ||..o{ garment_drafts : "batch_id"
@@ -116,6 +133,7 @@ erDiagram
   aesthetics {
     uuid id PK "required"
     text code UK "required"
+    text version "required"
   }
   garment_batches {
     uuid id PK "required"
@@ -133,6 +151,12 @@ erDiagram
     uuid batch_id FK,UK "required"
     text status "required"
   }
+  analysis_ai_dispatches {
+    uuid ai_job_id PK "required"
+    uuid user_id FK "required"
+    uuid job_id FK "required"
+    text status "required"
+  }
   garment_drafts {
     uuid id PK "required"
     uuid user_id FK "required"
@@ -140,6 +164,11 @@ erDiagram
     uuid job_id FK "required"
     uuid asset_id FK "required"
     text status "required"
+    integer version "required"
+  }
+  garment_draft_embeddings {
+    uuid draft_id PK,FK "required"
+    uuid user_id FK "required"
   }
   garments {
     uuid id PK "required"
@@ -147,6 +176,7 @@ erDiagram
     uuid source_draft_id FK,UK "required"
     uuid asset_id FK "required"
     text category "required"
+    integer version "required"
   }
   garment_aesthetic_scores {
     uuid user_id FK "required"
@@ -203,6 +233,7 @@ erDiagram
     uuid source_draft_id FK,UK "required"
     uuid asset_id FK "required"
     text category "required"
+    integer version "required"
   }
   weather_snapshots {
     uuid id PK "required"
@@ -229,6 +260,10 @@ erDiagram
     uuid id PK "required"
     uuid user_id FK "required"
     uuid source_recommendation_id FK "nullable"
+    integer version "required"
+    uuid source_mimic_job_id FK "nullable"
+    uuid source_post_id FK "nullable"
+    text source_kind "required"
   }
   saved_outfit_items {
     uuid user_id FK "required"
@@ -243,10 +278,13 @@ erDiagram
     date worn_on "required"
     text visibility "required"
     jsonb item_snapshot "required"
+    integer version "required"
     uuid saved_outfit_id FK "nullable"
     text wear_status "required"
     uuid weather_snapshot_id FK "nullable"
     text photo_object_key FK,UK "nullable"
+    text weather_tag "nullable"
+    uuid aesthetic_id FK "nullable"
   }
   media_uploads {
     uuid id PK "required"
@@ -271,6 +309,7 @@ erDiagram
   feed_posts ||..o{ mimic_requests : "post_id"
   profiles ||..o{ mimic_requests : "user_id"
   mimic_requests ||--o{ mimic_source_items : "job_id"
+  aesthetics o|..o{ ootd_entries : "aesthetic_id"
   profiles ||..o{ ootd_entries : "user_id"
   feed_posts ||--o{ post_likes : "post_id"
   profiles ||--o{ post_likes : "user_id"
@@ -288,6 +327,7 @@ erDiagram
   aesthetics {
     uuid id PK "required"
     text code UK "required"
+    text version "required"
   }
   ootd_entries {
     uuid id PK "required"
@@ -296,10 +336,13 @@ erDiagram
     date worn_on "required"
     text visibility "required"
     jsonb item_snapshot "required"
+    integer version "required"
     uuid saved_outfit_id FK "nullable"
     text wear_status "required"
     uuid weather_snapshot_id FK "nullable"
     text photo_object_key FK,UK "nullable"
+    text weather_tag "nullable"
+    uuid aesthetic_id FK "nullable"
   }
   feed_posts {
     uuid id PK "required"
@@ -307,6 +350,7 @@ erDiagram
     uuid source_ootd_id FK "nullable"
     uuid aesthetic_id FK "nullable"
     text visibility "required"
+    text weather_tag "nullable"
   }
   feed_media {
     uuid id PK "required"
@@ -332,6 +376,7 @@ erDiagram
     uuid source_draft_id FK,UK "required"
     uuid asset_id FK "required"
     text category "required"
+    integer version "required"
   }
   mimic_requests {
     uuid id PK "required"
@@ -353,6 +398,95 @@ erDiagram
     uuid asset_id "required"
     integer garment_version "required"
     uuid storage_object_id "required"
+  }
+```
+
+## 6. 폴더·게시물 저장·따라입기 출처
+
+```mermaid
+erDiagram
+  direction TB
+  feed_posts ||--o{ feed_post_saves : "post_id"
+  profiles ||--o{ feed_post_saves : "user_id"
+  profiles ||..o{ feed_posts : "user_id"
+  profiles ||..o{ media_uploads : "user_id"
+  feed_posts ||..o{ mimic_requests : "post_id"
+  profiles ||..o{ mimic_requests : "user_id"
+  feed_posts o|..o{ outfit_folder_entries : "post_id"
+  profiles ||..o{ outfit_folder_entries : "user_id"
+  outfit_folders ||..o{ outfit_folder_entries : "folder_id"
+  feed_post_saves o|..o{ outfit_folder_entries : "post_id"
+  saved_outfits o|..o{ outfit_folder_entries : "saved_outfit_id"
+  media_uploads o|..o{ outfit_folders : "cover_upload_id"
+  profiles ||..o{ outfit_folders : "user_id"
+  media_uploads o|..o| profiles : "id_avatar_object_key"
+  auth_users ||--o| profiles : "id"
+  saved_outfits ||..o{ saved_outfit_items : "saved_outfit_id"
+  mimic_requests o|..o{ saved_outfits : "source_mimic_job_id"
+  feed_posts o|..o{ saved_outfits : "source_post_id"
+  profiles ||..o{ saved_outfits : "user_id"
+  auth_users {
+    uuid id PK
+  }
+  profiles {
+    uuid id PK,FK "required"
+    text display_name "nullable"
+    text default_tpo FK "nullable"
+    boolean onboarding_completed "required"
+    text avatar_object_key FK,UK "nullable"
+  }
+  outfit_folders {
+    uuid id PK "required"
+    uuid user_id FK "required"
+    text name "required"
+    integer position "required"
+    uuid cover_upload_id FK "nullable"
+    integer version "required"
+  }
+  outfit_folder_entries {
+    uuid id PK "required"
+    uuid user_id FK "required"
+    uuid folder_id FK "required"
+    uuid saved_outfit_id FK "nullable"
+    uuid post_id FK "nullable"
+  }
+  feed_post_saves {
+    uuid user_id PK,FK "required"
+    uuid post_id PK,FK "required"
+  }
+  feed_posts {
+    uuid id PK "required"
+    uuid user_id FK "required"
+    uuid source_ootd_id FK "nullable"
+    uuid aesthetic_id FK "nullable"
+    text visibility "required"
+    text weather_tag "nullable"
+  }
+  saved_outfits {
+    uuid id PK "required"
+    uuid user_id FK "required"
+    uuid source_recommendation_id FK "nullable"
+    integer version "required"
+    uuid source_mimic_job_id FK "nullable"
+    uuid source_post_id FK "nullable"
+    text source_kind "required"
+  }
+  saved_outfit_items {
+    uuid user_id FK "required"
+    uuid saved_outfit_id PK,FK "required"
+    uuid garment_id PK,FK "required"
+    integer position "required"
+  }
+  mimic_requests {
+    uuid id PK "required"
+    uuid user_id FK "required"
+    uuid post_id FK "required"
+    text status "required"
+  }
+  media_uploads {
+    uuid id PK "required"
+    uuid user_id FK "required"
+    text purpose "required"
   }
 ```
 

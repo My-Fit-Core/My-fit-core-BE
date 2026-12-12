@@ -34,7 +34,7 @@ function invoke(createHandler, { method, body, contentType = 'application/json',
 
 function profile() {
   return { id: userId, display_name: '새 이름', timezone: 'UTC', default_tpo: null,
-    onboarding_completed: false, ai_notice_accepted_at: null, training_consent: false, avatar_object_key: null, preferences: [] };
+    onboarding_completed: false, ai_notice_accepted_at: null, training_consent: false, avatar_object_key: null, links: [], preferences: [] };
 }
 
 test('PATCH /me sends all presence arguments, accepts void 204 and re-reads the Profile with the user JWT', async () => {
@@ -47,14 +47,14 @@ test('PATCH /me sends all presence arguments, accepts void 204 and re-reads the 
   };
   const result = await invoke(createMeHandler, { method: 'PATCH', body: { display_name: null, timezone: 'UTC' }, request });
   assert.equal(result.statusCode, 200);
-  const { avatar_object_key: _avatarKey, ...expected } = profile();
-  assert.deepEqual(result.body, { ...expected, avatar: null });
+  const { avatar_object_key: _avatarKey, links: _links, ...expected } = profile();
+  assert.deepEqual(result.body, { ...expected, avatar: null, sns_links: { instagram: null, blog: null, youtube: null } });
   assert.equal(calls.length, 3);
   assert.equal(calls[1].options.method, 'POST');
   assert.deepEqual(JSON.parse(calls[1].options.body), {
     p_set_display_name: true, p_display_name: null, p_set_timezone: true, p_timezone: 'UTC',
     p_set_avatar: false, p_avatar_upload_id: null,
-    p_accept_ai_notice: false, p_set_training_consent: false, p_training_consent: null
+    p_accept_ai_notice: false, p_set_training_consent: false, p_training_consent: null, p_sns_links: null
   });
   assert.equal(calls[1].options.headers.Authorization, `Bearer ${token}`);
   assert.equal(calls[2].options.headers.Authorization, `Bearer ${token}`);

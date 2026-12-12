@@ -2,7 +2,10 @@ import { baseHeaders, failure, MESSAGES } from './errors.js';
 import { hasOnlyKeys, readJsonObject } from './json-body.js';
 import { readGarmentsByIds } from './garments.js';
 import { authenticatedUser } from './profile.js';
+import { dispatchAnalysisJob, expireStaleDispatch } from './analysis-dispatch.js';
 import { projectUrl, signedStorageUrl } from './supabase-user.js';
+import { ALL_SUBCATEGORIES, WARMTH_LEVELS, categorySet, productPrediction, subcategoryAllowed } from './taxonomy.js';
+import { OVERLAP_ERROR, overlapRegionsDto } from './analysis-overlaps.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIMESTAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
@@ -11,10 +14,9 @@ const RETRYABLE_ANALYSIS_ERRORS = new Set([
   'WORKER_TIMEOUT', 'MODEL_UNAVAILABLE', 'STORAGE_UNAVAILABLE', 'INTERNAL_ERROR', 'CALLBACK_TIMEOUT'
 ]);
 const DRAFT_STATUSES = new Set(['predicted', 'edited', 'confirmed', 'rejected']);
-// 2026-10-09 user decision: the user flow's six categories (아우터·상의·하의·신발·가방·액세서리).
-const CATEGORIES = new Set(['outerwear', 'top', 'bottom', 'shoes', 'bag', 'accessory']);
+const CATEGORIES = categorySet();
 const PATCH_KEYS = new Set(['expected_version', 'attributes']);
-const ATTRIBUTE_KEYS = new Set(['category', 'subcategory', 'note']);
+const ATTRIBUTE_KEYS = new Set(['category', 'subcategory', 'note', 'name', 'warmth']);
 const CONFIRM_KEYS = new Set(['draft_ids', 'draft_versions']);
 
 function validation(requestId, status = 422) { return failure(status, status === 400 ? 'INVALID_REQUEST_BODY' : 'VALIDATION_ERROR', requestId); }
@@ -35,10 +37,23 @@ function jobDto(row, requestId) {
       (row.error_code !== null && (typeof row.error_code !== 'string' || row.error_code.length > 100)) ||
       !TIMESTAMP.test(row.created_at) || !TIMESTAMP.test(row.updated_at)) return null;
   const retryable = row.status === 'failed' && row.attempt < row.max_attempts && RETRYABLE_ANALYSIS_ERRORS.has(row.error_code);
+  // 내부 오류 코드는 숨기고 ANALYSIS_FAILED로 준다. 겹침 반려만 앱이 재촬영을 안내하도록 코드를 그대로 준다(이슈 #11).
+  const code = overlapRejected(row) ? OVERLAP_ERROR : 'ANALYSIS_FAILED';
   return { id: row.id.toLowerCase(), batch_id: row.batch_id.toLowerCase(), status: row.status, attempt: row.attempt,
     max_attempts: row.max_attempts, stage: row.stage, progress: row.progress, retryable,
-    error: row.error_code === null ? null : { code: 'ANALYSIS_FAILED', message: MESSAGES.ANALYSIS_FAILED,
-      retryable, request_id: requestId }, created_at: row.created_at, updated_at: row.updated_at };
+    error: row.error_code === null ? null : { code, message: MESSAGES[code], retryable, request_id: requestId },
+    created_at: row.created_at, updated_at: row.updated_at };
+}
+function overlapRejected(row) { return row.status === 'failed' && row.error_code === OVERLAP_ERROR; }
+// 겹침 반려 작업에만 overlap_regions(bbox·category·overlapped_by_count)를 붙인다. 비율·번호·경로는 없다.
+// 영역은 사용자 JWT로 읽는다(RLS + 열 권한 overlap_regions만). 원본(overlap_report)은 서버 전용이다.
+async function attachOverlapRegions(client, userId, job, requestId) {
+  if (!(job.status === 'failed' && job.error?.code === OVERLAP_ERROR)) return { data: job };
+  const result = await client.select('analysis_jobs', [['select', 'overlap_regions'], ['user_id', `eq.${userId}`], ['id', `eq.${job.id}`]]);
+  if (result.error) return result;
+  if (!Array.isArray(result.data) || result.data.length !== 1) return { error: failure(500, 'INTERNAL_ERROR', requestId) };
+  const regions = overlapRegionsDto(result.data[0]?.overlap_regions);
+  return regions ? { data: { ...job, overlap_regions: regions } } : { error: failure(500, 'INTERNAL_ERROR', requestId) };
 }
 function rpcJob(value, requestId) { return jobDto(value?.job ?? value, requestId); }
 async function readJob(client, userId, jobId, requestId) {
@@ -51,12 +66,13 @@ async function readJob(client, userId, jobId, requestId) {
   return job ? { data: job } : { error: failure(500, 'INTERNAL_ERROR', requestId) };
 }
 function safeAttributes(value, requireNote) {
-  // category null = AI label outside the six; the user must pick one before confirming.
+  // category null = AI label outside the product categories; the user must pick one before confirming.
   if (!value || typeof value !== 'object' || Array.isArray(value) || (value.category !== null && !CATEGORIES.has(value.category)) ||
       (value.subcategory !== null && (typeof value.subcategory !== 'string' || codePoints(value.subcategory) > 80)) ||
       (requireNote && value.note !== null && (typeof value.note !== 'string' || codePoints(value.note) > 1000))) return null;
-  return requireNote ? { category: value.category, subcategory: value.subcategory, note: value.note }
-    : { category: value.category, subcategory: value.subcategory };
+  return requireNote ? { category: value.category, subcategory: value.subcategory, name: value.name ?? null, note: value.note,
+      warmth: WARMTH_LEVELS.includes(value.warmth) ? value.warmth : null }
+    : productPrediction(value.category, value.subcategory);
 }
 function draftDto(row) {
   const predicted = safeAttributes(row?.predicted_attributes, false);
@@ -104,27 +120,46 @@ function parseDraftPayload(value, requestId) {
   return { data: drafts };
 }
 
+// 작업 생성·재시도 뒤 queued이면 AI 서버 v1로 보낸다(설정이 있을 때만, lib/analysis-dispatch.js).
+// 보내기 실패는 재시도 가능한 failed 작업으로 202에 담긴다. 설정이 없으면 기존 응답 그대로다.
+async function acceptedJob(data, dependencies) {
+  let job = rpcJob(data, dependencies.requestId);
+  if (!job) return failure(500, 'INTERNAL_ERROR', dependencies.requestId);
+  if (job.status === 'queued') {
+    const dispatched = await dispatchAnalysisJob({ env: dependencies.env, request: dependencies.request,
+      requestId: dependencies.requestId, jobId: job.id });
+    if (dispatched) { const next = rpcJob(dispatched.job, dependencies.requestId); if (next && next.id === job.id) job = next; }
+  }
+  return { status: 202, headers: baseHeaders(dependencies.requestId), body: job };
+}
 export async function createAnalysisJobResponse(req, dependencies) {
   const batchId = pathId(req, 'batchId'); const key = idempotencyKey(req); const bodyError = noBody(req, dependencies.requestId);
   if (!batchId || !key) return validation(dependencies.requestId); if (bodyError) return bodyError;
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
   const result = await auth.client.rpc('create_my_analysis_job', { p_batch_id: batchId, p_idempotency_key: key });
-  if (result.error) return result.error; const job = rpcJob(result.data, dependencies.requestId);
-  return job ? { status: 202, headers: baseHeaders(dependencies.requestId), body: job } : failure(500, 'INTERNAL_ERROR', dependencies.requestId);
+  if (result.error) return result.error; return acceptedJob(result.data, dependencies);
 }
 export async function getAnalysisJobResponse(req, dependencies) {
   const jobId = pathId(req, 'jobId'); if (!jobId) return validation(dependencies.requestId);
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
-  const result = await readJob(auth.client, auth.user.id, jobId, dependencies.requestId);
-  return result.error ? result.error : { status: 200, headers: baseHeaders(dependencies.requestId), body: result.data };
+  const read = await readJob(auth.client, auth.user.id, jobId, dependencies.requestId);
+  if (read.error) return read.error;
+  const result = await attachOverlapRegions(auth.client, auth.user.id, read.data, dependencies.requestId);
+  if (result.error) return result.error;
+  // AI v1 경로: 임대가 끝났는데 콜백이 없으면 재시도 가능한 실패(WORKER_TIMEOUT)로 바꾼 뒤 돌려준다.
+  if (result.data.status === 'running') {
+    const expired = await expireStaleDispatch({ env: dependencies.env, request: dependencies.request, requestId: dependencies.requestId, jobId });
+    const job = expired ? rpcJob(expired.job, dependencies.requestId) : null;
+    if (job && job.id === result.data.id) return { status: 200, headers: baseHeaders(dependencies.requestId), body: job };
+  }
+  return { status: 200, headers: baseHeaders(dependencies.requestId), body: result.data };
 }
 export async function retryAnalysisJobResponse(req, dependencies) {
   const jobId = pathId(req, 'jobId'); const key = idempotencyKey(req); const bodyError = noBody(req, dependencies.requestId);
   if (!jobId || !key) return validation(dependencies.requestId); if (bodyError) return bodyError;
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
   const result = await auth.client.rpc('retry_my_analysis_job', { p_job_id: jobId, p_idempotency_key: key });
-  if (result.error) return result.error; const job = rpcJob(result.data, dependencies.requestId);
-  return job ? { status: 202, headers: baseHeaders(dependencies.requestId), body: job } : failure(500, 'INTERNAL_ERROR', dependencies.requestId);
+  if (result.error) return result.error; return acceptedJob(result.data, dependencies);
 }
 export async function listGarmentDraftsResponse(req, dependencies) {
   const batchId = pathId(req, 'batchId'); if (!batchId) return validation(dependencies.requestId);
@@ -142,14 +177,21 @@ export async function updateGarmentDraftResponse(req, dependencies) {
       !hasOnlyKeys(body.attributes, ATTRIBUTE_KEYS) || Object.keys(body.attributes).length < 1) return validation(dependencies.requestId);
   const attrs = body.attributes; const setCategory = Object.hasOwn(attrs, 'category'); const setSubcategory = Object.hasOwn(attrs, 'subcategory');
   const setNote = Object.hasOwn(attrs, 'note');
+  const setName = Object.hasOwn(attrs, 'name');
+  const setWarmth = Object.hasOwn(attrs, 'warmth');
+  if (setWarmth && attrs.warmth !== null && !WARMTH_LEVELS.includes(attrs.warmth)) return validation(dependencies.requestId);
+  if (setName && attrs.name !== null && (typeof attrs.name !== 'string' || codePoints(attrs.name) > 40 || attrs.name.includes('\0'))) return validation(dependencies.requestId);
   if (setCategory && !CATEGORIES.has(attrs.category)) return validation(dependencies.requestId);
-  if (setSubcategory && attrs.subcategory !== null && (typeof attrs.subcategory !== 'string' || codePoints(attrs.subcategory) > 80 || attrs.subcategory.includes('\0'))) return validation(dependencies.requestId);
+  if (setSubcategory && attrs.subcategory !== null && (typeof attrs.subcategory !== 'string' || !ALL_SUBCATEGORIES.has(attrs.subcategory) ||
+      (setCategory && !subcategoryAllowed(attrs.category, attrs.subcategory)) || codePoints(attrs.subcategory) > 80 || attrs.subcategory.includes('\0'))) return validation(dependencies.requestId);
   if (setNote && attrs.note !== null && (typeof attrs.note !== 'string' || codePoints(attrs.note) > 1000 || attrs.note.includes('\0'))) return validation(dependencies.requestId);
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
   const result = await auth.client.rpc('update_my_garment_draft', { p_draft_id: draftId, p_expected_version: body.expected_version,
+    p_has_name: setName, p_name: setName ? attrs.name : null,
     p_has_category: setCategory, p_category: setCategory ? attrs.category : null,
     p_has_subcategory: setSubcategory, p_subcategory: setSubcategory ? attrs.subcategory : null,
-    p_has_note: setNote, p_note: setNote ? attrs.note : null });
+    p_has_note: setNote, p_note: setNote ? attrs.note : null,
+    p_has_warmth: setWarmth, p_warmth: setWarmth ? attrs.warmth : null });
   if (result.error) return result.error; const projected = draftDto(result.data?.draft ?? result.data);
   if (!projected) return failure(500, 'INTERNAL_ERROR', dependencies.requestId);
   const images = await attachDraftImages(auth.client, [projected], dependencies.env, dependencies.requestId, dependencies.now ?? (() => new Date()));

@@ -1,0 +1,50 @@
+name: 백엔드 배포
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/lib/**'
+      - 'backend/api/**'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
+      - '.github/workflows/deploy-service.yml'
+      - '.github/scripts/deploy_service.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mafico-service
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: mafico-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 백엔드 시험
+        working-directory: backend
+        run: |
+          npm ci
+          npm test
+          npm run test:schema
+      - run: npm install --global vercel@59.14.0
+      - name: mafico-service 배포 및 응답 확인
+        env:
+          MAFICO_SERVICE_DEPLOY_TOKEN: ${{ secrets.MAFICO_SERVICE_DEPLOY_TOKEN }}
+        run: |
+          test -n "$MAFICO_SERVICE_DEPLOY_TOKEN" || { echo '::error::백엔드 배포 토큰을 등록하세요.'; exit 1; }
+          python .github/scripts/deploy_service.py "$GITHUB_SHA"

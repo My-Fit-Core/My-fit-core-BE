@@ -20,7 +20,24 @@ function valueAfter(text, label) {
   return index >= 0 ? all.slice(index + 1).find(Boolean) ?? null : null;
 }
 
-export async function loadDemoEnv() {
+export function localOrigin(value) {
+  const url = new URL(value);
+  if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname) ||
+      url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw Error('Local integration requires a loopback HTTP origin.');
+  }
+  return url.origin;
+}
+
+export async function loadDemoEnv({ local = false } = {}) {
+  if (local) {
+    const env = { SUPABASE_URL: localOrigin(process.env.SUPABASE_URL) };
+    for (const key of ['SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SECRET_KEY', 'AI_CALLBACK_HMAC_SECRET']) {
+      if (!process.env[key]) throw Error('Local integration requires ' + key);
+      env[key] = process.env[key];
+    }
+    return { env, kma: {} };
+  }
   const settings = await read('supabase_project_settings.txt');
   const ref = settings.match(/project id\s*[:=]\s*([a-z0-9]{20})/i)?.[1];
   const publishable = settings.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0];

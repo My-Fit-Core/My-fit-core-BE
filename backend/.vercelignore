@@ -5,4 +5,9 @@ test/
 scripts/
 coverage/
 fixtures/
+.artifacts/
+demo/
+records/
+tools/
+worklogs/
 .env*

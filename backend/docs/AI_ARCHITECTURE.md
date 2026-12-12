@@ -39,7 +39,7 @@ flowchart LR
   L --> H[홈 추천과 코디 보관]
 ```
 
-현재 구현된 것은 HTTP 배포/연결 확인 골격과 스키마다. 위 제품 흐름은 구현 목표이며 여성용 추구미 파인튜닝 성공을 전제하지 않는다. 무거운 학습/추론과 짧은 API 요청 처리를 분리한다. TPO 입력은 유지 여부 결정 전 구조의 필수 입력으로 고정하지 않는다.
+이 그림은 제품 목표를 나타낸다. 백엔드는 사진 업로드, 분석 작업, 서명 콜백, 검수·확정, 규칙 기반 추천을 구현했다. 실제 AI 서버와의 계약 차이는 아래 6절에서 확인한다.
 
 ## 2. 남성용 스타일로 확장하는 후속 구조
 
@@ -82,3 +82,52 @@ flowchart TD
 6. 수치 목표·테스트 장비·입력크기·지연시간 측정 구간은 실험 후 합의. 초기 90%/2초를 확정 성능으로 제시하지 않음.
 
 이 문서는 설계 제안이며 특정 모델/서버 제품의 도입 결정을 대신하지 않는다.
+
+## 5. 백엔드와 AI 서버의 연동 명세 초안 (2026-11-25)
+
+이 절은 AI 팀과 검토할 계약이다. 현재 실행 가능한 API는 [OpenAPI](openapi.yaml)를 따른다. [시스템 흐름도](../../deliverables/visuals/ARCHITECTURE.md#ai-contract-flow)에서 분석과 추천의 연결 순서를 확인할 수 있다.
+
+| 단계 | 현재 백엔드 (2026-12-02 이슈 #3, 로컬 구현) | 남은 일 |
+|---|---|---|
+| 작업 전달 | 설정 4개(`AI_SERVER_BASE_URL`·`AI_SERVER_SECRET`·`PUBLIC_API_BASE_URL`·`AI_CALLBACK_V1_SECRET`)가 있으면 백엔드가 작업을 임대하고 AI `POST /v1/analyze`를 `X-AI-Server-Secret`으로 부른다. 요청 키와 콜백 키는 다르다. 설정이 없으면 기존 worker가 작업을 가져간다. | 실제 Storage signed upload와 배포 주소로 시험한다. |
+| 분석 결과 수신 | `POST /api/internal/ai/analysis-result`가 `X-AI-Timestamp`·`X-AI-Signature: sha256=`를 원본 바이트로 검사한다. 항목은 보낸 업로드 대상(`client_item_key`·`path`)과 맞춘다. 항목마다 `embedding`(768차원)을 받고 결과 전체의 `embedding_model`을 한 번 받는다. | 실제 모델이 낸 결과로 시험한다(로컬 AI는 ML 패키지 없이 실행). |
+| 검수와 저장 | 벡터는 비공개 초안(`garment_draft_embeddings`)에 붙는다. 사용자가 확정한 옷에만 `garment_embeddings`로 옮긴다. 제외한 초안의 벡터는 지운다. 같은 콜백을 다시 받으면 `applied=false`로 한 번만 적용한다. | 원격 DB 적용. pgvector 전환 여부. |
+| 추천 | 백엔드가 날씨와 옷 카테고리에 따라 코디를 구성한다. | 백엔드는 요청 사용자 소유의 추천 후보만 선택한다. AI 서버에 옷 ID와 호환되는 임베딩을 보낸다. AI 서버는 후보 ID로 조합을 반환한다. 백엔드는 반환된 ID가 보낸 후보에 속하는지 확인한다. |
+| 모델 교체 | 기존 따라입기 SQL은 같은 모델 버전의 벡터를 비교한다. | 다른 버전의 벡터는 함께 비교하지 않는다. 백엔드는 재계산할 옷을 식별한다. AI 서버가 새 벡터를 계산한다. |
+| 옷 겹침 반려 (2026-12-02 이슈 #11) | AI가 `result_status: "failed"`, `errors[{code: "GARMENTS_OVERLAP", client_item_key: null}]`, 선택 필드 `overlaps[{index, bbox, category, occluded_ratio, overlapped_by}]`를 보낸다. 누끼는 올리지 않는다. 백엔드는 `overlaps`를 검사하고(최대 20개, bbox 0~1, 대분류 7종, index 중복 없음, `overlapped_by`는 목록 안의 다른 index) 작업에 저장한다. 사용자에게는 `bbox`·`category`·`overlapped_by_count`만 준다. 재시도하지 않는다. | 기준값 5%는 측정 전 값이다. 실제 사진으로 잘못 반려한 비율을 측정한다. 입은 사진의 검사 여부를 정한다. |
+
+### 무늬와 추구미
+
+현재 분석 콜백은 `attributes.pattern`에 최대 40자의 문자열, null 또는 생략을 허용한다. AI 팀이 제안한 값은 `solid`, `stripe`, `check`, `dot`, `floral`, `animal`, `graphic`, `other`다. 아래 판정 기준은 검토안이다.
+
+- 옷 한 벌에서 주로 보이는 무늬를 기록한다. 얼룩말의 털 무늬를 재현한 옷은 `animal`, 얼룩말 한 마리를 크게 인쇄한 옷은 `graphic`으로 분류한다.
+- 목록 밖의 무늬를 확인했을 때는 `other`를 쓴다. 가림이나 흐림으로 판단하기 어려울 때는 null을 제안한다.
+- 추구미 점수는 옷 이미지를 보고 평가한다. 얼룩말 무늬 크롭톱은 `animal`과 높은 Y2K 점수를 함께 가질 수 있다. `animal`을 이유로 고정 감점을 적용하지 않는다. 착장 전체의 추구미는 별도 평가 대상이다.
+
+### 구현 전 합의와 검증
+
+| 합의할 항목 | 인수 검증 예시 |
+|---|---|
+| 임베딩 차원, 모델 버전 식별값, 정규화, 유사도 계산 방식, 최대 전송 크기 | 합의한 차원의 유한한 숫자만 수락한다. 여러 옷이 있는 한 배치가 콜백 크기 제한 안에 드는지 검사한다. 모델 확정 후 pgvector 전환 여부를 결정한다. |
+| 벡터 누락, 재계산 중 추천, 조합 부족 시 응답 | 하의가 없는 옷장과 하의의 벡터만 구버전인 옷장을 각각 시험한다. 전자는 옷 구성 문제이고 후자는 재계산으로 복구할 수 있다. 반환할 부분 결과와 상태는 미결이다. |
+| 무늬 판정 방식과 라벨링 범위 | AI 팀이 VLM 사용 여부와 학습용 라벨 필요 여부를 확인한다. 양 팀이 혼합 무늬, 작은 로고, 판정 불가 사진의 기대값을 정한다. |
+| 확정·제외·재전송·접근 범위 | 두 옷 중 한 벌만 확정하고 같은 결과를 재전송한다. 확정한 옷에만 벡터 하나가 연결되어야 한다. 타인 소유 옷과 벡터는 추천 요청에서 제외한다. |
+
+## 6. AI v1과 백엔드의 실제 계약 대조 (2026-11-27)
+
+5절은 11월 25일의 연동 초안이다. 아래 표는 AI 저장소의 `develop` 커밋 `3762e77`과 백엔드 작업본을 대조한 결과다. 팀 공유본은 [Notion BE](https://app.notion.com/p/BE-60a2d7a97843834ab09901491bd44204)에 있다.
+
+| 항목 | AI 구현 | 백엔드 구현과 필요한 변경 |
+|---|---|---|
+| 분석 전달 | `POST /v1/analyze`는 원본 URL, 콜백 URL, 최대 6개의 업로드 대상을 받는다. 요청 키와 콜백 HMAC 키를 구분한다. | 현재 시험 워커가 DB 작업을 인수한다. 직접 호출을 연결할 때 작업 인수 회차와 임대 토큰을 보존해야 한다. |
+| 결과 서명과 본문 | `X-AI-Timestamp`, `X-AI-Signature`에 `sha256=` 접두사를 쓴다. 본문에 `result_status`, `model_version`, `cutout_path`를 쓴다. | 분석 콜백은 `X-Worker-Timestamp`, `X-Worker-Signature`와 접두사 없는 64자리 16진수를 검사한다. `event_id`, `attempt`, `lease_token`, `status`, `model_versions`, 항목별 `item_index`, `mask_object_key`, `attributes`, `confidence`가 필요하다. 재전송과 만료된 작업을 시험한다. |
+| 추구미 | AI 설정은 7종과 정수 ID 1~7을 확정으로 기록한다. 태거가 스타일별 독립 점수를 계산한다. | 현재 5종과 UUID를 쓴다. 콜백은 각 점수의 0~1 범위를 검사한다. 번호 대응표와 기존 선호·착용 기록의 이관 규칙이 필요하다. |
+| 옷 분류와 속성 | AI 설정에는 원피스와 미디스커트가 있다. 소분류 후보와 숨은 속성 필드가 있다. 가방은 4종이며 모자는 액세서리에 속한다. | 6종 밖의 AI 분류는 초안의 `ai_category`에 보존한다. 사용자가 분류를 선택한 뒤 확정한다. 새 분류와 숨은 속성의 보존·수정 규칙은 미합의다. 가방 8종, 모자 5종, 액세서리 8종은 팀 제안이다. |
+| 임베딩 | FashionSigLIP은 768차원 L2 정규화 벡터를 만든다. 결과의 `embedding_model`로 모델을 식별한다. | DB는 `real[]`를 사용한다. v1 콜백은 marqo-fashion-siglip 벡터를 초안에 저장한다. 검수에서 확정한 옷에만 연결한다. 기존 512차원 자료를 보존한다. |
+| 추천 | AI에는 동기 추천과 아이템 교체 경로가 있다. 따뜻함 입력은 `thin/normal/warm`이다. | 앱의 `POST /api/v1/recommendations`는 백엔드 규칙을 실행한다. 콜백의 `warmth`는 0~1 숫자다. 사용자 선택값과 추론값의 관계, 원피스 단독 조합, 후보 부족 응답을 합의해야 한다. |
+
+근거는 [AI 스키마](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/app/schemas.py), [AI 콜백](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/app/callback.py), [스타일 번호](https://github.com/My-Fit-Core/My-fit-core-ai/blob/3762e77d72826181afcc75249ada5e3b7608f1d2/configs/style_ids.yaml), [백엔드 콜백](../lib/analysis-callback.js), [백엔드 추천](../lib/recommendations.js), [OpenAPI](openapi.yaml)에서 확인한다.
+
+2026-12-02 반영(로컬, 원격 DB 미적용): 위 표의 추구미·옷 분류·추천 행은 백엔드가 AI 계약에 맞췄다. 추구미는 7종과 `aesthetics.style_id`, 옷 분류는 `dress`와 소분류 목록·숨은 속성 저장, 추천은 백엔드가 `POST /v1/recommend`를 `X-AI-Server-Secret`으로 부르고 실패하면 규칙 엔진으로 대신한다. 분석 전달·결과 서명과 본문·임베딩 행은 그대로 남아 있다. 상세: [추천연동 RESULT](../worklogs/2026-12-02_추천연동_RESULT.md).
+
+2026-12-02 이슈 #3 반영(로컬, 원격 DB 미적용): 분석 전달·결과 서명과 본문·임베딩 행도 AI v1 계약에 맞췄다. 기존 worker 경로는 그대로 두고 새 경로를 더했다. 5절 표와 [분석콜백v1 RESULT](../worklogs/2026-12-02_분석콜백v1_RESULT.md)를 본다.

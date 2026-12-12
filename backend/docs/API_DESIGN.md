@@ -1,15 +1,72 @@
 # MAFICO(마피코) API 설계 v0.4
 
-최신 정리 PRD `../product/PRD.md`와 변경표를 반영한 **모바일 웹 우선 설계 계약**이다. `openapi.yaml`은 39개 경로·53개 operation을 포함하며 53개 모두 `x-implementation-status: implemented-local`이다(2026-10-10 결정 반영으로 `DELETE /me`와 `GET /ootd/calendar`가 구현됨, 구현 현황은 `node backend/scripts/report-coverage.mjs`). v0.4는 2026-10-10 설계 보드 결정([DECISIONS](../records/decisions/DECISIONS.md), PM 협의 안건: [링크](../worklogs/2026-10-10_PM_협의안건.md))을 반영했다. health/readiness와 로컬 검증을 hosted 통합 완료로 해석하지 않는다.
+현재 제품 분류는 의류 대분류 8종과 소분류 36종이다. [분류표와 비니 등록 예시](../../spec/product-taxonomy.md)를 참조한다. 아래 날짜별 절은 당시 계약을 기록한다.
+
+### 2026-12-02 옷 겹침 반려 (이슈 #11, 로컬 구현, 원격 미적용)
+
+결과: [겹침반려 RESULT](../worklogs/2026-12-02_겹침반려_RESULT.md). 결정: [DECISIONS](../records/decisions/DECISIONS.md) 맨 위 블록.
+
+- AI 서버가 판정한다. 옷 한 벌에서 다른 옷에 가려진 넓이가 그 옷 크기의 5% 이상이면 사진을 반려한다. 여러 옷이 가린 넓이는 합친다.
+- 반려한 작업: `status=failed`, `retryable=false`, `error.code=GARMENTS_OVERLAP`. 다른 실패는 지금처럼 `ANALYSIS_FAILED`로 숨긴다. 이 코드만 앱에 그대로 준다.
+- `GET /analysis-jobs/{jobId}`가 반려한 작업에만 `overlap_regions: [{bbox, category, overlapped_by_count}]`를 준다. `bbox`는 원본 사진 기준 0~1 비율 `[x_min, y_min, x_max, y_max]`다. AI가 영역을 보내지 않았으면 빈 배열이다. 가려진 비율, 내부 번호, 경로는 주지 않는다.
+- 배치는 `failed`로 끝난다. 앱이 이미 처리하는 분석 실패 상태다. 배치 조회에는 새 필드를 넣지 않는다. 앱은 작업 조회의 `error.code`로 다시 촬영을 안내한다.
+- `POST /analysis-jobs/{jobId}/retry`는 409 `ANALYSIS_CONFLICT`다. 실패한 배치에는 새 사진을 올리거나 새 분석을 만들 수 없다.
+- 다시 촬영: `POST /garment-batches` → 응답의 업로드 URL에 `PUT` → `POST /garment-batches/{batchId}/complete-upload` → `POST /garment-batches/{batchId}/analysis-jobs` → `GET /analysis-jobs/{jobId}` 폴링. 이전 배치는 그대로 둔다(열린 배치 한도 20개는 `awaiting_upload`만 센다).
+- 두 콜백 경로(`/internal/ai/analysis-result`, `/internal/analysis-jobs/{jobId}/result`)가 선택 필드 `overlaps`를 받는다. 형식이 틀리면 422다. 필드 규칙은 OpenAPI `AnalysisOverlap`에 있다.
+
+### 2026-12-02 AI 서버 v1 분석 요청·콜백 (이슈 #3, 로컬 구현, 원격 미적용)
+
+결과: [분석콜백v1 RESULT](../worklogs/2026-12-02_분석콜백v1_RESULT.md). 결정(개발 제안): [DECISIONS](../records/decisions/DECISIONS.md) 맨 위 블록.
+
+- 서버 환경변수 `AI_SERVER_BASE_URL`·`AI_SERVER_SECRET`·`PUBLIC_API_BASE_URL`·`AI_CALLBACK_V1_SECRET`이 모두 있으면 `POST /garment-batches/{batchId}/analysis-jobs`와 `POST /analysis-jobs/{jobId}/retry`가 queued 작업을 바로 AI 서버 `POST /v1/analyze`로 보낸다. 하나라도 없으면 기존 동작(queued, pull worker)이다.
+- 보내기 전에 서버가 그 회차를 임대한다(900초). 응답 status는 running이다. 보내기가 실패하면 같은 202 응답에 status=failed, retryable=true가 담긴다(내부 코드 WORKER_TIMEOUT·MODEL_UNAVAILABLE·STORAGE_UNAVAILABLE). 500을 내지 않는다.
+- AI 요청 본문: `job_id`(회차마다 새 UUID), `image_url`(원본 signed URL, 900초), `callback_url`(`PUBLIC_API_BASE_URL` + `/api/internal/ai/analysis-result`), `items`(item-0~5, 누끼 PNG signed upload URL과 `path` = `<user>/<batch>/cutouts/item-N.png`). 사용자 지정 `category`는 보내지 않는다(배치에 그 입력이 없다).
+- `GET /analysis-jobs/{jobId}`: AI v1 회차의 임대가 끝났는데 결과가 오지 않았으면 조회 때 failed(retryable, 내부 WORKER_TIMEOUT)로 바꿔 돌려준다.
+- 새 내부 경로 `POST /api/internal/ai/analysis-result`(AI v1 콜백). 서명·필드 규칙은 OpenAPI `receiveAiAnalysisResultV1`에 있다. 저장은 기존 `apply_analysis_result`를 감싼 서버 전용 RPC 하나로 한다. 작업·초안·자산·배치·임베딩이 한 트랜잭션에서 바뀐다.
+- 초안 응답 모양은 같다. 사용자는 계속 category·subcategory를 검토·수정한다. AI의 소분류·숨은 속성·색·디테일·추구미 점수는 확정 때 옷으로 옮겨진다. 임베딩은 어떤 사용자 응답에도 나오지 않는다.
+- 기존 worker 경로(`/internal/analysis-jobs/{jobId}/result`, `claim_analysis_job`)는 바꾸지 않았다.
+
+### 2026-12-02 추구미 7종·원피스·AI 추천 연동 (로컬 구현, 원격 미적용)
+
+사용자 결정은 [DECISIONS](../records/decisions/DECISIONS.md)의 2026-12-02 블록, 결과는 [추천연동 RESULT](../worklogs/2026-12-02_추천연동_RESULT.md)에 있다. 아래 내용이 이 문서의 이전 5종·6종 설명을 대체한다.
+
+- `GET /aesthetics`는 7종을 `style_id` 순서로 반환한다. 항목에 `style_id`(1~7, 번호 없는 행은 null)를 추가했다. `y2k`와 `vintage_layered`는 `y2k_vintage` 하나로 합쳤다. 프론트는 code 대신 `id`(UUID)로 선호를 저장하고, AI와 맞출 때는 `style_id`를 쓴다.
+- `GarmentCategory`에 `dress`(원피스)를 추가해 7종이다. 의류·초안·피드 연결 스냅샷·따라입기 매칭이 같은 목록을 쓴다.
+- 소분류는 대분류마다 고정 목록(`GarmentSubcategory`)이다. 목록 밖 값과 다른 대분류의 값은 422다. 대분류만 바꾸고 기존 소분류가 새 목록 밖이면 서버가 null로 비운다. `GET /garments?category=&subcategory=` 필터는 모든 대분류에서 쓴다(category 필수). 액세서리는 디자인 7종과 AI의 scarf를 합친 8종이다(확인 대기).
+- 의류·초안의 `attributes`에 `warmth`(thin·normal·warm·null, 생략은 유지, null은 제거)를 추가했다. 응답에는 항상 들어 있다. 소매·소재·핏·오프숄더는 AI 추천에만 쓰는 숨은 속성이라 응답에 넣지 않는다.
+- `POST /recommendations`는 서버 환경변수 `AI_SERVER_BASE_URL`·`AI_SERVER_SECRET`이 있으면 AI 서버 `POST /v1/recommend`를 4초 제한으로 부른다. 메인 추구미는 고른 Chip(없으면 메인), 보조는 나머지 선호 최대 2개다. 응답의 옷 id가 보낸 옷장 밖이거나 형식이 틀리면 결과 전체를 버린다. 설정이 없거나 실패하면 규칙 엔진으로 추천하고 오류를 내지 않는다. 결과 응답 모양은 같다. `engine_version`·`rules_version`이 실제 엔진과 대체 원인을 알려 준다. AI 세트별 점수 내역이 있으면 `scores`와 설명 문장에 쓴다. 규칙 엔진도 원피스를 뼈대로 쓴다.
+- 분석 callback 계약(인증 헤더·필드)은 이번에 바꾸지 않았다. callback이 `dress`를 받으면 이제 그대로 category로 저장한다.
+
+2026-11-17 R7 반영: OOTD·피드 계약에 이어 폴더, 게시물 저장, 알림 설정, SNS 링크, 액세서리 필터, 따라입기 출처, 빈티지 레이어드 이름을 로컬 구현했다. 진단은 이미지 세트 대기로 제외했다. 원격 DB 적용·배포·실제 연동은 수행하지 않았다. Q2의 날씨 선택 UI 확정과 API 계약은 별개다.
+
+### R7 연결 계약
+
+- `GET/POST /outfit-folders`, `GET/PATCH/DELETE /outfit-folders/{folderId}`, entries 조회·추가·삭제를 제공한다. 기본 4개 폴더도 일반 폴더처럼 수정·삭제하며 사용자당 최대 50개다. 생성은 Idempotency-Key, 수정은 expected_version이 필수다. 하나의 코디·게시물을 여러 폴더에 넣을 수 있다.
+- 폴더에 게시물을 추가하면 자동으로 저장한다. 폴더·항목 삭제는 저장을 취소하지 않는다. 게시물 저장 해제는 해당 게시물의 모든 폴더 항목을 함께 제거한다. `POST /saved-outfits`의 folder_ids(최대 10개)는 코디 생성과 원자적으로 처리한다.
+- `PUT/DELETE /feed/{postId}/save`는 204, `GET /me/saved-posts`는 saved_at이 포함된 페이지다. 좋아요와 저장은 독립이다. FeedPost에 saved_by_me를 추가했다. 저장·좋아요·폴더의 SavedPostView는 available일 때 평평한 FeedPost + post_id/status, private일 때 post_id/status만 반환한다. 저장 목록은 두 경우 모두 saved_at을 포함한다. 삭제된 게시물은 제거한다.
+- `GET/PUT /me/notification-settings`는 outfit_reminder와 version을 반환한다. 초기값은 비활성·08:30·version 1이며 PUT은 expected_version과 enabled/time을 요구한다. 시간은 15분 간격이며 꺼도 선택 시간을 보존한다. 발송 기능은 없다.
+- `PATCH /me`의 sns_links는 instagram/blog/youtube 부분 수정이다. 생략은 유지, null은 삭제다. HTTPS·300자 이내이며 Instagram/YouTube는 서비스 도메인을 검증한다. Profile에는 세 키를 모두 반환한다.
+- `GET /garments?category=accessory&subcategory=hat`처럼 필터링한다. 하위 값은 hat/muffler/socks/gloves/eyewear/belt/jewelry이다. 의류·초안의 최종 카테고리가 accessory이면 이 값 또는 null만 저장할 수 있다. (2026-12-02: scarf 추가, 모든 대분류로 확장. 맨 위 블록 참고)
+- `POST /saved-outfits`의 source_mimic_job_id는 본인의 succeeded 작업이어야 한다. 추천 출처와 동시에 지정할 수 없다. 응답 source는 type/manual·recommendation·mimic과 post_id를 포함하며 원본 비공개·삭제 시 post_id=null이다. source의 mimic 유형은 원본 삭제 후에도 유지한다.
+- 폴더 커버는 purpose=folder_cover로 업로드·검증한 뒤 cover_upload_id로 연결한다. null로 변경하면 최신 접근 가능한 항목의 이미지로 자동 선택한다. 개인 옷장 이미지는 타인에게 공개하지 않는다.
+
+새 operation 13개를 포함한 OpenAPI 66개가 implemented-local이다. 적용 파일과 검증 범위는 [R7 결과](../worklogs/2026-11-17_R7_v05_RESULT.md)에 기록한다.
+
+- OOTD POST는 두 필드 선택·null 허용, PATCH는 생략=유지/null=제거다. 추구미는 활성 카탈로그여야 하며 사용자 선호 등록 여부는 제한하지 않는다. 목록·상세·캘린더 응답에 두 필드를 반환하고 캘린더는 대표 기록 값을 쓴다. 기존 `weather` 관측값은 별개로 유지한다.
+- 피드 POST/PATCH·목록 필터는 `weather_tag` 7종(hot/rain/cloudy/clear/cold/humid/snow)을 쓴다. `weather_code` 요청과 `temperature_min/max` 필터는 422 `UNSUPPORTED_FIELD`. `weather_code`는 v0.5 응답 호환용으로만 남기고 `temperature_c` 저장은 유지한다.
+- 피드 생성 시 `source_ootd_id`와 함께 날씨·추구미를 생략하면 본인 OOTD 값을 복사한다. 명시 날씨 null은 선택 없음, 추구미 null은 422다. 원본 추구미도 없으면 422로 선택을 요구한다. caption과 visibility:private은 필수다. 복사는 생성 시점 값이며 이후 원본 수정으로 게시물이 바뀌지 않는다. 같은 멱등 키의 재시도는 원본 변경 전 요청 결과를 재사용한다.
+- `source_ootd_id`는 사진을 복사하거나 공개하지 않는다. CAL-05는 피드 초안 생성 → 별도 피드 미디어 업로드·검증 → PATCH public 순서를 따른다. 개인 옷장 이미지 공개 제한은 유지한다.
+
+최신 정리 PRD `../product/PRD.md`와 변경표를 반영한 **모바일 웹 우선 설계 계약**이다. `openapi.yaml`은 46개 경로·66개 operation을 포함하며 66개 모두 `x-implementation-status: implemented-local`이다(2026-10-10 결정 반영으로 `DELETE /me`와 `GET /ootd/calendar`가 구현됨, 구현 현황은 `node backend/scripts/report-coverage.mjs`). v0.4는 2026-10-10 설계 보드 결정([DECISIONS](../records/decisions/DECISIONS.md), PM 협의 안건: [링크](../worklogs/2026-10-10_PM_협의안건.md))을 반영했다. health/readiness와 로컬 검증을 hosted 통합 완료로 해석하지 않는다.
 
 ## 계약 기준과 변경점
 
 - `/api/v1`, Supabase JWT. 카카오 OAuth 로그인·로그아웃은 Supabase Auth SDK 경유하며 별도의 비밀번호 API를 만들지 않는다.
-- 추구미는 **5종(개수 확정)** 중 메인 1개 + 보조 0~2개를 고른다. `role`(main/sub)이 정본이고 weight는 선택 입력(전부/전무, 생략 시 1/n, main ≥ sub)이다. 최종 5종의 명칭·정의는 팀 선정 대기이며, 종전 페미닌/Y2K/미니멀/그런지/캐주얼은 이전 제안·구현 seed 이력이다. 사진 탐색 분기의 점수 산식은 아직 미결이다. 추천의 Chip/메인/보조 가중(0.6/0.25/0.15)은 우리 쪽 임시 기준이다(PM 협의).
+- 추구미는 **7종**(2026-12-02, 이전 5종 대체) 중 메인 1개 + 보조 0~2개를 고른다. `role`(main/sub)이 정본이고 weight는 선택 입력(전부/전무, 생략 시 1/n, main ≥ sub)이다. 최종 5종의 명칭·정의는 팀 선정 대기이며, 종전 페미닌/Y2K/미니멀/그런지/캐주얼은 이전 제안·구현 seed 이력이다. 사진 탐색 분기의 점수 산식은 아직 미결이다. 추천의 Chip/메인/보조 가중(0.6/0.25/0.15)은 우리 쪽 임시 기준이다(PM 협의).
 - TPO는 2026-10-10 제외 확정(PM 협의)이다. 조회 API·테이블은 deprecated로 남기며 v0.3 제안은 입력 생략/null만 허용하고 예전 프로필 기본값을 몰래 적용하지 않는다. `/tpo-presets`는 이전 호환 후보로 deprecated 처리했다. 팀 결정 후 별도 계약 변경한다.
 - 코디 보관, 날짜별 착용 기록, 공유 게시물을 분리했다. 추천 채택 외에 직접 고른 옷으로 OOTD를 생성할 수 있다.
 - 좋아요가 아카이브 역할을 한다. 독립 스크랩 API는 추가하지 않았다.
-- 옷 카테고리(`GarmentCategory`)는 유저플로우 6종 outerwear·top·bottom·shoes·bag·accessory다(2026-10-09, dress·other 제거). AI callback의 `attributes.category`는 1~40자 라벨을 받되 6종 밖이면 draft `category=null`로 저장하고, 사용자가 draft PATCH로 6종 중 하나를 고르기 전까지 confirm은 422다. 추천의 옷장 충분 기준은 카테고리 무관 2벌 이상이다(2026-10-10, 아래 G5 절).
+- 옷 카테고리(`GarmentCategory`)는 2026-12-02부터 7종 outerwear·top·bottom·dress·shoes·bag·accessory다(맨 위 블록). 아래는 6종 시기의 규칙이며 "6종 밖"은 이제 "7종 밖"으로 읽는다. 유저플로우 6종 outerwear·top·bottom·shoes·bag·accessory(2026-10-09, dress·other 제거). AI callback의 `attributes.category`는 1~40자 라벨을 받되 6종 밖이면 draft `category=null`로 저장하고, 사용자가 draft PATCH로 6종 중 하나를 고르기 전까지 confirm은 422다. 추천의 옷장 충분 기준은 카테고리 무관 2벌 이상이다(2026-10-10, 아래 G5 절).
 - 색상·추구미 예측은 내부 데이터로 보존하되 옷 상세/편집 DTO는 카테고리·하위분류·비고 중심으로 제한했다.
 
 ### 구현된 첫 수직 슬라이스: GET/HEAD `/me`
@@ -70,7 +127,7 @@ Idempotency-Key 필수. ① 사용자 JWT 확인 ② 서버 키로 `purge_accoun
 | 좋아요 | `/feed/{postId}/like` PUT/DELETE, `/me/likes`, `/me/posts` | FED-003, MYP-003/005 |
 | 따라입기 | `/mimic-jobs` 생성, `/{jobId}` 결과 폴링 | FED-004/005 |
 
-G2 옷장 읽기는 사용자 JWT/RLS로 활성 의류를 keyset 조회하고 검증된 cutout과 같은 batch의 source asset만 사용자 JWT로 5분 signed URL로 바꾼다. 응답 attributes는 `category` 컬럼, `attributes.subcategory`, `memo→note` allowlist로 새로 구성한다. signed URL 자체에는 Storage bucket/object 경로가 포함될 수 있으나 raw DB 경로와 내부 AI 속성을 별도 필드로 노출하지 않는다. 수정·삭제는 본인 고정 narrow RPC, optimistic version, SQL idempotency replay, soft-delete·asset cleanup marker를 사용한다. 실제 hosted Storage signing과 객체 cleanup worker는 미검증이다.
+G2 옷장 읽기는 사용자 JWT/RLS로 활성 의류를 keyset 조회하고 검증된 cutout과 같은 batch의 source asset만 사용자 JWT로 5분 signed URL로 바꾼다. 응답 attributes는 `category` 컬럼, `attributes.subcategory`, `attributes.name`, `memo→note` allowlist로 새로 구성한다. signed URL 자체에는 Storage bucket/object 경로가 포함될 수 있으나 raw DB 경로와 내부 AI 속성을 별도 필드로 노출하지 않는다. 수정·삭제는 본인 고정 narrow RPC, optimistic version, SQL idempotency replay, soft-delete·asset cleanup marker를 사용한다. 실제 hosted Storage signing과 객체 cleanup worker는 미검증이다.
 
 G3 등록은 body와 idempotency key를 엄격히 검증한 뒤 본인 고정 RPC가 batch, source asset, 서버 생성 object key를 한 transaction에서 만든다. signed upload는 등록된 본인 source 경로에만 INSERT 가능한 Storage RLS로 제한하고 upsert를 사용하지 않는다. 완료 요청은 최대 64 KiB ranged GET으로 MIME·크기·JPEG/PNG/WebP magic bytes를 확인하며, RPC가 `storage.objects` owner·size·MIME를 독립적으로 재검증한다. object 부재는 retry 가능한 409, 존재하지만 invalid인 객체는 422와 terminal `failed`로 처리한다. hosted Storage의 URL·Range·RLS 동작은 미검증이다.
 
@@ -118,7 +175,7 @@ G5 날씨·추천은 한국 지원영역의 시간당 current slot, 10분 fresh/
 | 계약 | 현재 SQL와의 관계 |
 |---|---|
 | 보관함·수동 OOTD·피드·좋아요·mimic | 로컬 HTTP·RPC·RLS 구현 완료, hosted Auth/Storage/worker E2E 미검증 |
-| 의류 note/subcategory | API note는 신규 garments.memo 컬럼에 매핑; subcategory는 attributes의 허용 키로 저장하는 제안. 수정 allowlist 필요 |
+| 의류 이름·비고 | 검수 초안과 옷장 API는 사용자 입력 이름을 `name`으로 반환한다. 최대 40 Unicode 코드포인트다. 생략하면 유지하고 null이면 지운다. `note`는 독립된 비고다. |
 | 온보딩 인지 분기·튜토리얼 상태 | additive 필드·narrow RPC·HTTP handler 로컬 완료. hosted 검증 필요 |
 | 프로필 이미지 | G9 `media_uploads`·`avatar_upload_id` 로컬 완료. 타인에게 보이는 작성자 아바타·객체 정리 미구현 |
 | 피드 작성자 표시 정보·like_count | service-only 안전 projection 구현, hosted 동시성 검증 필요 |
