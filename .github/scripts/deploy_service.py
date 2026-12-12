@@ -46,6 +46,27 @@ def api(path):
     return json.loads(vc('api', path, '--raw'))
 
 
+def deployment_id(raw):
+    """vercel deploy --json의 출력 형식이 버전마다 달라 여러 위치에서 배포 ID를 찾는다."""
+    text = raw.decode('utf-8', errors='replace')
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = {}
+    if isinstance(data, dict):
+        nested = data.get('deployment')
+        for value in ((nested or {}).get('id') if isinstance(nested, dict) else None, data.get('id'), data.get('uid')):
+            if isinstance(value, str) and re.fullmatch(r'dpl_[A-Za-z0-9]+', value):
+                return value
+    found = re.search(r'dpl_[A-Za-z0-9]+', text)
+    if found:
+        return found[0]
+    url = re.search(r'https://([a-z0-9-]+\.vercel\.app)', text)
+    if url:
+        return api('/v13/deployments/' + url[1])['id']
+    raise RuntimeError('배포 결과에서 배포 ID를 찾지 못했습니다.')
+
+
 def live():
     deployment = api('/v13/deployments/' + HOST)
     if deployment['projectId'] != PROJECT:
@@ -147,7 +168,7 @@ def deploy(sha):
         assemble(package)
         raw = vc('deploy', '--json', '--yes', '--prod', '--skip-domain', '--archive=tgz',
                  '-m', 'serviceBackendCommit=' + sha, directory=package)
-        candidate = json.loads(raw)['deployment']['id']
+        candidate = deployment_id(raw)
         if live() != baseline:
             raise RuntimeError('작업 중 공개 배포가 바뀌었습니다. 최신 배포로 다시 실행하세요.')
         if os.environ.get('GITHUB_ACTIONS') == 'true':
