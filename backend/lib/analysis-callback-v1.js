@@ -8,7 +8,7 @@ import { baseHeaders, failure } from './errors.js';
 import { imageMetadata, rawBody } from './analysis-callback.js';
 import { callbackV1Secret } from './analysis-dispatch.js';
 import { createInternalClient } from './supabase-internal.js';
-import { categorySet, subcategoryAllowed } from './taxonomy.js';
+import { categorySet, productPrediction, subcategoryAllowed } from './taxonomy.js';
 import { isOverlapRejection, parseOverlaps } from './analysis-overlaps.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,10 +28,9 @@ function safeMessage(value) { return typeof value === 'string' ? value.replace(/
 
 // 선택 필드는 형식이 틀리면 버린다(null = 모름). 필수 구조(job_id·상태·항목 키·경로·bbox·category·embedding)가 틀리면 전체 거절.
 function itemAttributes(item) {
-  const inSeven = CATEGORIES.has(item.category);
-  const attributes = inSeven ? { category: item.category } : { category: null, ai_category: item.category };
-  attributes.subcategory = inSeven && typeof item.subcategory === 'string' && subcategoryAllowed(item.category, item.subcategory)
-    ? item.subcategory : null;
+  const attributes = CATEGORIES.has(item.category)
+    ? productPrediction(item.category, item.subcategory)
+    : { category: null, subcategory: null, ai_category: item.category };
   if (Array.isArray(item.category_candidates)) {
     const candidates = item.category_candidates.filter(c => object(c) && CATEGORIES.has(c.category) && typeof c.subcategory === 'string' &&
       subcategoryAllowed(c.category, c.subcategory) && unit(c.score)).slice(0, 5)

@@ -12,7 +12,7 @@ const WEATHER = new Set(['clear', 'cloudy', 'rain', 'snow', 'wind', 'unknown']);
 const WEATHER_TAGS = new Set(['hot', 'rain', 'cloudy', 'clear', 'cold', 'humid', 'snow']);
 const LIST_KEYS = new Set(['cursor', 'limit', 'aesthetic_id', 'weather_tag']);
 const SIMPLE_LIST_KEYS = new Set(['cursor', 'limit']);
-const CATEGORIES = categorySet(); // 2026-12-02: 7종(dress 추가), lib/taxonomy.js
+const CATEGORIES = categorySet();
 // A post links 1..10 of the author's own closet items (2026-10-10 decision).
 const MAX_LINKED_ITEMS = 10;
 

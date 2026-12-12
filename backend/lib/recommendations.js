@@ -78,14 +78,14 @@ export function combinations(rows, weather, count, aestheticByGarment) {
   }
   if (by.has('dress')) bases.push(...by.get('dress').map(id => [id]));
   if (!bases.length) {
-    const axis = ['outerwear', 'shoes', 'bag', 'accessory'].find(category => by.has(category));
+    const axis = ['outerwear', 'shoes', 'bag', 'hat', 'accessory'].find(category => by.has(category));
     if (!axis) return [];
     axes.push(axis); bases = by.get(axis).map(id => [id]);
   }
   bases.sort((a, b) => a.join(':').localeCompare(b.join(':')));
   const extra = category => (axes.includes(category) ? [] : (by.get(category) ?? []));
   const shoes = extra('shoes'); const outerwear = weather.temperature_c < 18 ? extra('outerwear') : [];
-  const fillers = [...extra('bag'), ...extra('accessory')];
+  const fillers = [...extra('bag'), ...extra('hat'), ...extra('accessory')];
   const band = weather.temperature_c < 10 ? 'cold' : weather.temperature_c < 20 ? 'mild' : 'warm';
   const candidates = []; const seen = new Set();
   for (let index = 0; index < bases.length; index += 1) {
