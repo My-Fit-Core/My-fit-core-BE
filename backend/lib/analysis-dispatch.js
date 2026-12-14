@@ -5,7 +5,10 @@
 import { aiServerEndpoint } from './ai-recommend.js';
 import { createInternalClient } from './supabase-internal.js';
 
-export const ANALYZE_TIMEOUT_MS = 5000;
+// 사용자 요청 안에서 AI 접수 응답을 오래 기다리지 않는다. 켜져 있는 Modal은 1초 안에 답한다.
+// 꺼져 있던 Modal은 20초 넘게 걸린다(2026-12-14 운영 기록). 기다림을 끊어도 Modal은 요청을 받아 분석하고 결과를 보낸다.
+// 그래서 시간 초과는 실패가 아니다(아래 dispatchAnalysisJob 참고). 앱은 바로 분석 중 화면으로 넘어간다.
+export const ANALYZE_TIMEOUT_MS = 3000;
 export const DISPATCH_LEASE_SECONDS = 900; // AI가 CPU에서 모델을 처음 불러오면 1~2분 걸린다(AI 02-specs §8).
 export const SOURCE_URL_SECONDS = 900;
 export const CALLBACK_PATH = '/api/internal/ai/analysis-result';
@@ -70,18 +73,17 @@ export async function dispatchAnalysisJob({ env, request = fetch, requestId, job
   if (!UUID.test(aiJobId ?? '') || !Array.isArray(items) || items.length < 1 || items.length > 6) {
     return finish(client, aiJobId, 'INTERNAL_ERROR', begun.data.job);
   }
-  const source = await client.signClosetObject(begun.data.source_object_key, SOURCE_URL_SECONDS);
-  if (source.error) return finish(client, aiJobId, 'STORAGE_UNAVAILABLE', begun.data.job);
-  const targets = [];
-  for (const item of items) {
-    const upload = await client.createClosetUploadUrl(item.object_key);
-    if (upload.error) return finish(client, aiJobId, 'STORAGE_UNAVAILABLE', begun.data.job);
-    targets.push({ client_item_key: item.client_item_key, upload_url: upload.data.url, path: item.object_key });
-  }
+  // 원본 서명과 누끼 업로드 주소는 서로 기다릴 필요가 없어 한꺼번에 만든다(2026-12-14 측정: 차례로 만들면 옷당 약 0.3초).
+  const [source, ...uploads] = await Promise.all([client.signClosetObject(begun.data.source_object_key, SOURCE_URL_SECONDS),
+    ...items.map(item => client.createClosetUploadUrl(item.object_key))]);
+  if (source.error || uploads.some(upload => upload.error)) return finish(client, aiJobId, 'STORAGE_UNAVAILABLE', begun.data.job);
+  const targets = items.map((item, i) => ({ client_item_key: item.client_item_key, upload_url: uploads[i].data.url, path: item.object_key }));
   // category(사용자가 직접 고른 대분류)는 보내지 않는다. 지금 배치에는 그 입력이 없다.
   const failed = await postAnalyze({ config, request, aiJobId, timeoutMs,
     body: { job_id: aiJobId, image_url: source.data.url, callback_url: config.callbackUrl, items: targets } });
-  if (failed) return finish(client, aiJobId, failed, begun.data.job);
+  // 시간 초과는 AI가 요청을 받지 못했다는 뜻이 아니다. 받았다면 결과를 보내므로 실패로 바꾸지 않고 running으로 둔다.
+  // 받지 못했다면 임대(DISPATCH_LEASE_SECONDS)가 끝난 뒤 작업 조회 때 expireStaleDispatch가 WORKER_TIMEOUT으로 바꾼다.
+  if (failed && failed !== 'WORKER_TIMEOUT') return finish(client, aiJobId, failed, begun.data.job);
   const accepted = await client.finishAnalysisAiDispatch(aiJobId, true);
   return { job: accepted.data?.job ?? begun.data.job };
 }
