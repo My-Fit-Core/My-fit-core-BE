@@ -4,6 +4,8 @@
 
 ## 근거와 작업 범위
 
+실행 전 [시험 환경 인계표](frontend-test-environment.md)에서 서버 주소, 배포 버전, DB 적용 범위와 시험용 워커 모드를 확인하라.
+
 | 항목 | 작업 지시 |
 |---|---|
 | 프론트 기준 | [제품 React 커밋 e73f7d7](https://github.com/My-Fit-Core/My-Fit-Core-Front/tree/e73f7d75d2d671ef46e0508c6daecc64d28d35bc)을 기준으로 삼아라. 작업 전에 현재 브랜치의 차이를 확인하라. 기존 화면과 디자인을 유지하라. |
