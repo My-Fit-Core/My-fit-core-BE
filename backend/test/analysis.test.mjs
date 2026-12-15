@@ -137,6 +137,23 @@ test('G4 path/body/idempotency validation happens before authentication', async 
   }
 });
 
+test('draft list passes AI candidates that are still in the product taxonomy', async () => {
+  const candidates = [{ category: 'bottom', subcategory: 'midi_skirt', score: 0.6 }, { category: 'bottom', subcategory: 'cargo_pants', score: 0.3 },
+    { category: 'bottom', subcategory: 'long_skirt', score: 2 }, { category: 'bottom', subcategory: 'mini_skirt', score: 0.1 }];
+  const item = draft({ predicted_attributes: { category: 'bottom', subcategory: 'midi_skirt', category_candidates: candidates },
+    current_attributes: { category: 'bottom', subcategory: 'midi_skirt', note: null } });
+  const result = await invoke(listDraftsHandler, { query: { batchId }, request: async url => {
+    const value = String(url); if (auth(url)) return response(200, { id: userId });
+    if (value.includes('/rpc/list_my_garment_drafts')) return response(200, { items: [item, draft()] });
+    if (value.includes('/rest/v1/garment_assets')) return response(200, []);
+    assert.fail(`unexpected ${value}`);
+  } });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.body.items[0].predicted_attributes, { category: 'bottom', subcategory: 'midi_skirt',
+    category_candidates: [{ category: 'bottom', subcategory: 'midi_skirt', score: 0.6 }, { category: 'bottom', subcategory: 'mini_skirt', score: 0.1 }] });
+  assert.deepEqual(result.body.items[1].predicted_attributes.category_candidates, []);
+});
+
 test('drafts whose AI category was outside the seven surface category null and only the seven can be chosen', async () => {
   const unknown = draft({ predicted_attributes: { category: null, subcategory: null }, current_attributes: { category: null, subcategory: null, note: null } });
   const result = await invoke(listDraftsHandler, { query: { batchId }, request: async url => {

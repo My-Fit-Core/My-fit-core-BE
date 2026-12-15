@@ -1,12 +1,12 @@
 # 옷장 분류표
 
-의류는 대분류 8종과 소분류 36종을 쓴다. 추구미는 별도 목록이다. AI는 미니멀, 캐주얼, 러블리/페미닌, 걸리시 스트릿, Y2K/빈티지, 오피스/클래식, 보헤미안에 1~7번을 쓴다. [프론트 분류 결정](https://github.com/My-Fit-Core/My-Fit-Core-Front/blob/e73f7d75d2d671ef46e0508c6daecc64d28d35bc/docs/analysis/02-design-system.md) · [AI 팀 결정](https://app.notion.com/p/42b2d7a9784380019ea2ca3451e2f518)
+의류는 대분류 8종과 소분류 38종을 쓴다. 추구미는 별도 목록이다. AI는 미니멀, 캐주얼, 러블리/페미닌, 걸리시 스트릿, Y2K/빈티지, 오피스/클래식, 보헤미안에 1~7번을 쓴다. [프론트 분류 결정](https://github.com/My-Fit-Core/My-Fit-Core-Front/blob/e73f7d75d2d671ef46e0508c6daecc64d28d35bc/docs/analysis/02-design-system.md) · [AI 팀 결정](https://app.notion.com/p/42b2d7a9784380019ea2ca3451e2f518)
 
 | 대분류 | 소분류 | 수 |
 |---|---|---:|
 | 상의 `top` | tshirt, shirt, blouse, knit, hoodie, sweatshirt, sleeveless | 7 |
-| 하의 `bottom` | jeans, slacks, shorts, mini_skirt, long_skirt | 5 |
-| 원피스 `dress` | mini_dress, long_dress | 2 |
+| 하의 `bottom` | jeans, slacks, shorts, mini_skirt, midi_skirt, long_skirt | 6 |
+| 원피스 `dress` | mini_dress, midi_dress, long_dress | 3 |
 | 아우터 `outerwear` | jacket, blazer, coat, cardigan, padding | 5 |
 | 신발 `shoes` | sneakers, flats, loafers, heels, boots, sandals | 6 |
 | 가방 `bag` | shoulder_bag, tote_bag, backpack, crossbody_bag | 4 |

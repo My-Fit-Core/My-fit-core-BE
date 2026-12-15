@@ -91,6 +91,8 @@ do $$ declare ai uuid:=(select id from v1_ids where name='main'); items jsonb; e
   jsonb_build_object('item_index',0,'client_item_key','item-0','mask_object_key',k0,'content_type','image/png','byte_size',321,
    'storage_object_id',f0->>'object_id','storage_updated_at',f0->>'object_updated_at','bbox',jsonb_build_array(0.1,0.1,0.5,0.6),'confidence',null,
    'attributes',jsonb_build_object('category','top','subcategory','knit','fit','oversized','sleeve','long','material','knit','off_shoulder',true,
+    'category_candidates',jsonb_build_array(jsonb_build_object('category','top','subcategory','knit','score',0.7),
+     jsonb_build_object('category','top','subcategory','sweatshirt','score',0.2)),
     'colors',jsonb_build_array(jsonb_build_object('hex','#F2EDE4','ratio',0.83)),'color_hex','#F2EDE4','pattern','solid',
     'style_scores',jsonb_build_array(jsonb_build_object('style_id',3,'score',0.82),jsonb_build_object('style_id',1,'score',0.31),
      jsonb_build_object('style_id',99,'score',0.9)))),
@@ -140,6 +142,13 @@ do $$ declare d0 public.garment_drafts; listed jsonb; confirmed jsonb; begin
  listed:=public.list_my_garment_drafts('b1310000-0000-4000-8000-000000000001');
  if listed::text like '%embedding%' or listed::text like '%aesthetic_scores%' or listed#>>'{items,0,current_attributes,subcategory}'<>'knit'
  then raise exception 'FAIL draft projection %',listed; end if;
+ -- 검수 화면 AI 후보: 저장한 후보가 그대로 나오고, 후보가 없던 초안은 빈 배열
+ if listed#>'{items,0,predicted_attributes,category_candidates}'<>jsonb_build_array(
+   jsonb_build_object('category','top','subcategory','knit','score',0.7),jsonb_build_object('category','top','subcategory','sweatshirt','score',0.2))
+ or listed#>'{items,1,predicted_attributes,category_candidates}'<>'[]'::jsonb
+ then raise exception 'FAIL draft candidates %',listed; end if;
+ if not public.g12_subcategory_allowed('bottom','midi_skirt') or not public.g12_subcategory_allowed('dress','midi_dress')
+ or public.g12_subcategory_allowed('bottom','cargo_pants') then raise exception 'FAIL midi subcategories'; end if;
 end $$;
 reset role;
 set local role service_role;

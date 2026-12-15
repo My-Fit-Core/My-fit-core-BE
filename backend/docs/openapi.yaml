@@ -5427,6 +5427,33 @@
                     "type": "null"
                   }
                 ]
+              },
+              "category_candidates": {
+                "type": "array",
+                "maxItems": 5,
+                "description": "AI 소분류 후보(점수 순이 아닐 수 있음, 1위가 subcategory). 검수 화면에서 먼저 보여 준다. 지금 분류표에 없는 후보는 뺀다. 후보가 없으면 빈 배열.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "category",
+                    "subcategory",
+                    "score"
+                  ],
+                  "properties": {
+                    "category": {
+                      "$ref": "#/components/schemas/GarmentCategory"
+                    },
+                    "subcategory": {
+                      "$ref": "#/components/schemas/GarmentSubcategory"
+                    },
+                    "score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                }
               }
             }
           },
@@ -9618,7 +9645,7 @@
       },
       "GarmentSubcategory": {
         "type": "string",
-        "description": "제품 소분류 36종. top = tshirt, shirt, blouse, knit, hoodie, sweatshirt, sleeveless. bottom = jeans, slacks, shorts, mini_skirt, long_skirt. dress = mini_dress, long_dress. outerwear = jacket, blazer, coat, cardigan, padding. shoes = sneakers, flats, loafers, heels, boots, sandals. bag = shoulder_bag, tote_bag, backpack, crossbody_bag. hat = baseball_cap, bucket_hat, beanie, beret, wide_brim_hat. accessory = scarf, jewelry",
+        "description": "제품 소분류 38종. top = tshirt, shirt, blouse, knit, hoodie, sweatshirt, sleeveless. bottom = jeans, slacks, shorts, mini_skirt, midi_skirt, long_skirt. dress = mini_dress, midi_dress, long_dress. outerwear = jacket, blazer, coat, cardigan, padding. shoes = sneakers, flats, loafers, heels, boots, sandals. bag = shoulder_bag, tote_bag, backpack, crossbody_bag. hat = baseball_cap, bucket_hat, beanie, beret, wide_brim_hat. accessory = scarf, jewelry",
         "enum": [
           "tshirt",
           "shirt",
@@ -9631,8 +9658,10 @@
           "slacks",
           "shorts",
           "mini_skirt",
+          "midi_skirt",
           "long_skirt",
           "mini_dress",
+          "midi_dress",
           "long_dress",
           "jacket",
           "blazer",
