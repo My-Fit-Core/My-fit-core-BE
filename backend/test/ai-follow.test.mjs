@@ -1,3 +1,4 @@
+import { repairMissingSiglip } from '../lib/siglip-repair.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { followMatches, validSiglip } from '../lib/ai-follow.js';
@@ -12,7 +13,7 @@ const row = (n, category = 'top') => ({ item_id: id(n), category, embedding, pat
 const data = { revision: 'rev', post_items: [row(1)], wardrobe: [row(2),row(3)] };
 const match = { post_item_id: 'p0', wardrobe_item_id: 'w1', similarity: 0.82 };
 const value = { rate: 80, model_mismatch: false, matches: [match] };
-const ok = payload => ({ status: 200, json: async () => payload });
+const ok = payload => ({ ok: true, status: 200, json: async () => payload });
 const args = { p_post_id: id(10), p_idempotency_key: 'follow-test' };
 const req = { headers: { authorization: 'Bearer header.payload.signature', 'idempotency-key': args.p_idempotency_key,
   'content-type': 'application/json' }, body: { post_id: args.p_post_id } };
@@ -26,7 +27,7 @@ test('따라입기는 사용자 확인 후 서버에서만 벡터를 읽고 요�
   const request = async (url, opts) => {
     calls.push({ url: String(url), opts });
     if (String(url).endsWith('/user')) return ok({ id: id(7) });
-    if (String(url).endsWith('/follow_inputs')) return ok(data);
+    if (String(url).endsWith('/prepare_follow')) return ok(data);
     if (String(url).endsWith('/v1/follow')) return ok(value);
     if (String(url).endsWith('/store_follow_result')) return ok({stored:true});
     return ok(result('ai-follow-siglip-v1'));
@@ -37,7 +38,7 @@ test('따라입기는 사용자 확인 후 서버에서만 벡터를 읽고 요�
   assert.equal(calls.length,5);
   assert.match(calls[4].url,/create_my_mimic_job$/);
   assert.equal(calls[4].opts.headers.Authorization,req.headers.authorization);
-  assert.deepEqual(JSON.parse(calls[1].opts.body), { p_actor_id: id(7), p_post_id: id(10) });
+  assert.deepEqual(JSON.parse(calls[1].opts.body), { p_actor_id: id(7), ...args });
   const ai = calls[2];
   assert.equal(ai.url,'https://ai.example.test/v1/follow');
   assert.equal(ai.opts.redirect,'error');
@@ -68,7 +69,7 @@ test('벡터 누락, AI 오류, 시간 초과, 저장 응답 유실 때 같은 �
     let retry,aiCalls=0;
     const request=async(url,opts)=>{
       if (String(url).endsWith('/user')) return ok({id:id(7)});
-      if (String(url).endsWith('/follow_inputs')) return ok(mode==='missing'?{}:data);
+      if (String(url).endsWith('/prepare_follow')) return ok(mode==='missing'?{}:data);
       if (String(url).endsWith('/v1/follow')) {
         aiCalls++;
         if(mode==='network') throw new Error('offline');
@@ -83,5 +84,57 @@ test('벡터 누락, AI 오류, 시간 초과, 저장 응답 유실 때 같은 �
     assert.deepEqual(retry,args,mode);
     assert.equal(aiCalls,mode==='missing'?0:1);
     assert.equal(r.body.model_version,'rule-v1');
+  }
+});
+
+test('특징값이 있는 옷만 비교하고 빠진 원본도 결과에 포함한다', async () => {
+  const missing = { ...row(5), embedding: null };
+  const result = await followMatches({ post_items: [missing, row(1)], wardrobe: [row(2), missing, row(3)] },
+    { env, request: async (_, opts) => {
+      const sent = JSON.parse(opts.body);
+      assert.equal(sent.post_items.length, 1);
+      assert.equal(sent.wardrobe.length, 2);
+      return ok(value);
+    } });
+  assert.deepEqual(result, [{ post_item_id: id(5), garment_id: null, similarity: null },
+    { post_item_id: id(1), garment_id: id(3), similarity: 0.82 }]);
+  assert.equal(await followMatches({ post_items: [missing], wardrobe: [row(3)] }, { env }), null);
+});
+
+test('확정한 내 옷의 누락분만 보충한다. 실패해도 등록 결과는 유지한다', async () => {
+  const row = { id: id(2), asset_id: id(3), object_key: 'private/item.png', content_type: 'image/png',
+    byte_size: 3, object_id: id(8), updated_at: '2026-12-16T00:00:00Z' };
+  for (const mode of ['valid', 'present', 'truncated', 'wrong-model', 'offline', 'timeout', 'zero']) {
+    let stored, form, read, query;
+    const request = async (url, opts) => {
+      if (url.pathname.endsWith('/list_my_missing_siglip')) {
+        query = JSON.parse(opts.body);
+        return ok(mode === 'present' ? [] : [row, { ...row, id: id(9) }]);
+      }
+      if (url.pathname.endsWith('/insert_missing_siglip')) {
+        stored = JSON.parse(opts.body);
+        return ok(true);
+      }
+      read = (read ?? 0) + 1;
+      return new Response(new Uint8Array(mode === 'truncated' ? 2 : 3));
+    };
+    const aiRequest = async (url, opts) => {
+      form = { path: url.pathname, name: opts.body.get('file').name, headers: opts.headers };
+      if (mode === 'offline') throw new Error('offline');
+      if (mode === 'timeout') return new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 100);
+        opts.signal.addEventListener('abort', () => { clearTimeout(timer); reject(opts.signal.reason); });
+      });
+      return ok({ model_version: mode === 'wrong-model' ? 'other' : 'marqo-fashion-siglip',
+        embedding: mode === 'zero' ? Array(768).fill(0) : embedding });
+    };
+    await repairMissingSiglip(id(1), [row.id], { env, request, aiRequest, repairTimeoutMs: 15 });
+    assert.deepEqual(query, { p_actor_id: id(1), p_ids: [row.id] });
+    assert.equal(read ?? 0, mode === 'present' ? 0 : 1);
+    if (mode === 'present' || mode === 'truncated') assert.equal(form, undefined);
+    else assert.deepEqual(form, { path: '/v1/embed', name: 'item.png', headers: { 'X-AI-Server-Secret': env.AI_SERVER_SECRET } });
+    if (mode === 'valid') assert.deepEqual(stored, { p_id: row.id, p_asset_id: row.asset_id,
+      p_object_id: row.object_id, p_updated_at: row.updated_at, p_embedding: embedding });
+    else assert.equal(stored, undefined);
   }
 });

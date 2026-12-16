@@ -32,6 +32,18 @@ insert into public.feed_posts(id,user_id,visibility) values
 insert into public.mimic_requests(id,user_id,post_id,status,completed_at,retention_expires_at) values
  ('77100000-0000-4000-8000-000000000001','76000000-0000-4000-8000-000000000001','77000000-0000-4000-8000-000000000001','succeeded',now(),now()+interval '7 days'),
  ('77100000-0000-4000-8000-000000000002','76000000-0000-4000-8000-000000000002','77000000-0000-4000-8000-000000000001','succeeded',now(),now()+interval '7 days');
+-- 실제 조회할 수 있는 따라입기 결과와 사진을 준비한다.
+insert into storage.objects(bucket_id,name,owner_id,metadata)
+ select bucket_id,object_key,user_id::text,'{"mimetype":"image/png","size":10}'
+ from public.garment_assets where id='76200000-0000-4000-8000-000000000001';
+insert into public.mimic_candidate_items(job_id,garment_id,asset_id,garment_version,bucket_id,object_key,
+ storage_object_id,storage_updated_at,asset_verified_at)
+select '77100000-0000-4000-8000-000000000001',g.id,a.id,g.version,a.bucket_id,a.object_key,o.id,o.updated_at,a.verified_at
+from public.garments g join public.garment_assets a on a.id=g.asset_id
+join storage.objects o on o.bucket_id=a.bucket_id and o.name=a.object_key
+where g.id='76500000-0000-4000-8000-000000000001';
+update public.mimic_requests set result='{"matches":[{"garment_id":"76500000-0000-4000-8000-000000000001","similarity":0.8}]}'
+ where id='77100000-0000-4000-8000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','76000000-0000-4000-8000-000000000001',true);
 do $$ declare f uuid; f2 uuid; e jsonb; saved uuid; before_n integer; n jsonb; begin

@@ -262,3 +262,12 @@ test('AI v1 callback: 누끼 여러 벌의 Storage 확인을 한꺼번에 하고
   assert.ok(peak >= 3, `storage checks ran one by one (peak ${peak})`);
   assert.deepEqual(rpcArgs(calls, 'apply_analysis_ai_result').p_items.map(stored => stored.item_index), [0, 1]);
 });
+
+test('값이 모두 0인 특징값은 등록 후 보충할 수 있게 비운다', async () => {
+  const calls = [];
+  const result = await invoke({ value: payload({ items: [item({ embedding: Array(768).fill(0) })] }), request: stub(calls) });
+  assert.equal(result.statusCode, 200);
+  const args = rpcArgs(calls, 'apply_analysis_ai_result');
+  assert.deepEqual(args.p_embeddings, {});
+  assert.equal(args.p_embedding_model, null);
+});

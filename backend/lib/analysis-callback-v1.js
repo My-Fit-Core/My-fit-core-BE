@@ -105,7 +105,7 @@ export function parseV1Payload(value) {
     if (item.embedding !== undefined && item.embedding !== null && (!validEmbedding(item.embedding) || typeof value.embedding_model !== 'string')) return null;
     keys.add(item.client_item_key);
     parsedItems.push({ client_item_key: item.client_item_key, cutout_path: item.cutout_path, bbox: item.bbox,
-      attributes: itemAttributes(item), embedding: item.embedding ?? null });
+      attributes: itemAttributes(item), embedding: item.embedding?.some(n => n !== 0) ? item.embedding : null });
   }
   const parsedErrors = [];
   for (const error of errors) {
