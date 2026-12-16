@@ -1,12 +1,16 @@
-// AI 추천 서버 어댑터(2026-12-02 사용자 결정: 점수 계산은 AI 서버 My-fit-core-ai의 POST /v1/recommend).
+// AI 추천 서버 어댑터(2026-12-02 사용자 결정: 점수 계산은 AI 서버 My-fit-core-ai).
+// 2026-12-16: POST /v1/recommend/daily로 바꿨다. 사용자의 추구미를 한 번에 보내 추구미끼리 겹치는 코디를 빼고,
+// 2차 LLM 검수까지 거친 결과에서 고른 칩의 추구미 결과만 쓴다.
 // 백엔드는 옷장·날씨·추구미를 모아 보내고, 응답을 엄격히 검사한 뒤 저장 형식으로 바꾼다.
 // 실패(설정 없음·시간 초과·2xx 아님·응답 형식 오류)는 사용자 오류로 만들지 않는다. 호출자는 기존 규칙 엔진으로 대신한다.
 // 비밀값(AI_SERVER_SECRET)은 서버 환경변수에서만 읽고 응답·로그에 넣지 않는다.
 import { SUBCATEGORIES, WARMTH_LEVELS } from './taxonomy.js';
 
-export const AI_ENGINE_VERSION = 'ai-server-recommend-v1';
+export const AI_ENGINE_VERSION = 'ai-server-daily-v1';
+const REVIEW_STATES = new Set(['applied', 'skipped', 'failed', 'unreadable']);
 export const AI_RULES_VERSION = 'my-fit-core-ai-api-v1';
-export const AI_TIMEOUT_MS = 4000;
+// AI 추천 서버가 꺼져 있다 켜지면 약 5초가 걸린다(추천 전용 CPU 서버, 2026-12-16). 그 안에 답을 받게 10초를 기다린다.
+export const AI_TIMEOUT_MS = 10000;
 const SECRET_HEADER = 'X-AI-Server-Secret';
 const MAX_RESPONSE_BYTES = 262144;
 const MAX_SUB_STYLES = 2;
@@ -18,7 +22,9 @@ const REASON_CODES = Object.freeze({
   weather_unavailable: 'weather_unavailable',
   cold_rules_relaxed: 'cold_rules_relaxed',
   skipped_unknown_subcategory: 'garments_skipped_unknown_subcategory',
-  off_shoulder_outer_for_warmth: 'off_shoulder_outer_for_warmth'
+  off_shoulder_outer_for_warmth: 'off_shoulder_outer_for_warmth',
+  // 옷장이 작아 다른 추구미와 같은 코디가 섞였다(AI /daily)
+  repeated_across_styles: 'repeated_across_styles'
 });
 const PRECIPITATION = Object.freeze({ none: 'none', rain: 'rain', snow: 'snow', mixed: 'rain' });
 
@@ -27,7 +33,11 @@ function unitScore(value) { return finite(value) && value >= 0 && value <= 1; }
 function round3(value) { return Math.round(value * 1000) / 1000; }
 
 // 설정 확인: 두 값이 모두 있어야 AI를 부른다. 주소는 https만, 로컬 개발은 localhost http를 허용한다.
-export function aiServerUrl(env) { return aiServerEndpoint(env, 'v1/recommend'); }
+// 추천은 AI_RECOMMEND_BASE_URL(추천 전용 CPU 서버)이 있으면 그 주소로 보낸다. 없으면 AI_SERVER_BASE_URL.
+export function aiServerUrl(env, path = 'v1/recommend/daily') {
+  const base = typeof env?.AI_RECOMMEND_BASE_URL === 'string' && env.AI_RECOMMEND_BASE_URL.trim() ? env.AI_RECOMMEND_BASE_URL : env?.AI_SERVER_BASE_URL;
+  return aiServerEndpoint({ ...env, AI_SERVER_BASE_URL: base }, path);
+}
 // 분석 요청(lib/analysis-dispatch.js)도 같은 설정·검사를 쓴다.
 export function aiServerEndpoint(env, path) {
   const base = env?.AI_SERVER_BASE_URL; const secret = env?.AI_SERVER_SECRET;
@@ -88,11 +98,21 @@ export function styleSelection(preferences, selectedAestheticId, styleIdByAesthe
     .sort((a, b) => (a.role === b.role ? a.aesthetic_id.localeCompare(b.aesthetic_id) : a.role === 'main' ? -1 : 1))
     .map(preference => styleIdByAesthetic.get(preference.aesthetic_id))
     .filter(styleId => Number.isInteger(styleId) && styleId !== main);
-  return { main_style_id: main, sub_style_ids: [...new Set(rest)].slice(0, MAX_SUB_STYLES) };
+  const subs = [...new Set(rest)].slice(0, MAX_SUB_STYLES);
+  // 칩과 상관없는 선호 순서(메인 먼저). /daily에 보낼 순서를 정한다
+  const order = [...preferences].sort((a, b) => (a.role === b.role ? a.aesthetic_id.localeCompare(b.aesthetic_id) : a.role === 'main' ? -1 : 1))
+    .map(preference => styleIdByAesthetic.get(preference.aesthetic_id)).filter(Number.isInteger);
+  return { main_style_id: main, sub_style_ids: subs, order };
+}
+
+// /daily의 style_ids. 고른 칩과 상관없이 늘 같은 순서(메인 → 나머지, 최대 3개)로 보낸다.
+// AI는 이 순서대로 앞 추구미가 쓴 코디를 뒤 추구미에서 빼므로, 칩마다 같은 순서여야 결과가 서로 겹치지 않는다.
+export function dailyStyleIds(styles) {
+  return [styles.main_style_id, ...styles.sub_style_ids].sort((a, b) => styles.order.indexOf(a) - styles.order.indexOf(b));
 }
 
 export function buildRecommendRequest({ weather, styles, wardrobe }) {
-  return { weather: weatherInput(weather), main_style_id: styles.main_style_id, sub_style_ids: styles.sub_style_ids, wardrobe };
+  return { weather: weatherInput(weather), style_ids: dailyStyleIds(styles), wardrobe };
 }
 
 // 응답 검사. 형식이 하나라도 틀리면 전체를 버린다. 반환한 옷 id는 모두 보낸 옷장 안이어야 한다.
@@ -137,9 +157,17 @@ export function mapAiReasons(reasons) {
 
 function cleanup(timer) { clearTimeout(timer); }
 
-// POST /v1/recommend. 결과: { data: {sets, reasons} } 또는 { fallback: '<원인>' }. 예외를 밖으로 던지지 않는다.
-export async function requestAiRecommendation({ env, request = fetch, payload, wardrobeIds, requestedCount, timeoutMs = AI_TIMEOUT_MS }) {
-  const url = aiServerUrl(env);
+// /daily 응답 { results[{style_id, sets, reasons}], review } → 고른 추구미의 { sets, reasons, review }.
+// 그 추구미 결과가 없거나 세트가 0개면 null(호출자가 예비 추천으로 대신한다).
+export function pickDailyResult(value, styleId) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.results)) return null;
+  const found = value.results.find(result => result && result.style_id === styleId);
+  if (!found || !Array.isArray(found.sets) || !found.sets.length) return null;
+  return { sets: found.sets, reasons: found.reasons, review: REVIEW_STATES.has(value.review) ? value.review : 'failed' };
+}
+
+// AI 서버에 JSON POST. 결과: { value: <파싱한 응답> } 또는 { fallback: '<원인>' }. 예외를 밖으로 던지지 않는다.
+async function postAi({ env, request, url, payload, timeoutMs }) {
   if (!url) return { fallback: 'not_configured' };
   const controller = new AbortController();
   let timer;
@@ -156,16 +184,23 @@ export async function requestAiRecommendation({ env, request = fetch, payload, w
     return { fallback: controller.signal.aborted ? 'timeout' : 'network' };
   } finally { cleanup(timer); deadline.catch(() => {}); }
   if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_RESPONSE_BYTES) return { fallback: 'invalid_response' };
-  let parsed; try { parsed = JSON.parse(text); } catch { return { fallback: 'invalid_response' }; }
-  const result = validateRecommendResult(parsed, wardrobeIds, requestedCount);
-  return result ? { data: result } : { fallback: 'invalid_response' };
+  try { return { value: JSON.parse(text) }; } catch { return { fallback: 'invalid_response' }; }
+}
+
+// POST /v1/recommend/daily. 결과: { data: {sets, reasons, review} } 또는 { fallback: '<원인>' }. 예외를 밖으로 던지지 않는다.
+export async function requestAiRecommendation({ env, request = fetch, payload, styleId, wardrobeIds, requestedCount, timeoutMs = AI_TIMEOUT_MS }) {
+  const posted = await postAi({ env, request, url: aiServerUrl(env), payload, timeoutMs });
+  if (posted.fallback) return posted;
+  const picked = pickDailyResult(posted.value, styleId);
+  const result = picked && validateRecommendResult(picked, wardrobeIds, requestedCount);
+  return result ? { data: { ...result, review: picked.review } } : { fallback: 'invalid_response' };
 }
 
 const BAND_LABELS = { cold: '추운', mild: '선선한', warm: '따뜻한' };
 function percent(value) { return Math.round(value * 100); }
 
 // AI 세트 → 저장 형식(combinations()와 같은 모양). 설명은 사실 값으로 만든 템플릿 문장이다.
-export function outfitsFromAi(sets, rows, weather) {
+export function outfitsFromAi(sets, rows, weather, review) {
   const categoryById = new Map(rows.map(row => [row.id.toLowerCase(), row.category]));
   const band = weather.temperature_c < 10 ? 'cold' : weather.temperature_c < 20 ? 'mild' : 'warm';
   const wet = ['rain', 'snow', 'mixed'].includes(weather.precipitation_type);
@@ -182,7 +217,29 @@ export function outfitsFromAi(sets, rows, weather) {
       : `선택한 추구미와 현재 ${BAND_LABELS[band]} 날씨를 함께 반영해 고른 코디입니다. 종합 점수는 ${percent(set.score)}점입니다.`;
     if (set.warmth !== undefined) explanation += ` 코디 따뜻함은 ${round3(set.warmth)}단계로 계산했습니다.`;
     if (wet) explanation += ' 비나 눈 예보를 반영했습니다.';
+    // 2차 LLM 검수(AI /daily) 결과는 reason_facts에만 남긴다. 설명 문장은 바꾸지 않는다(2026-12-16 사용자)
+    if (review) reason_facts.push(`llm_review:${review}`);
     return { garment_ids: ordered, scores: { weather: weatherScore, tpo: null, aesthetic, harmony: round3(set.score) },
       reason_facts, explanation, explanation_source: 'template' };
   });
+}
+
+// 옷장 빈틈(AI POST /v1/wardrobe/gaps, 2026-12-16). 무엇이 없어서 코디·추천이 막히는지. 화면은 message를 그대로 보여 준다.
+const GAP_CODES = new Set(['no_base', 'few_items', 'no_heavy_outer', 'no_long_sleeve', 'style_category_empty']);
+export function validateGaps(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.gaps) || value.gaps.length > 20) return null;
+  const gaps = [];
+  for (const gap of value.gaps) {
+    if (!gap || typeof gap !== 'object' || !GAP_CODES.has(gap.code) || typeof gap.message !== 'string' ||
+        gap.message.length < 1 || gap.message.length > 300) return null;
+    gaps.push({ code: gap.code, message: gap.message, category: typeof gap.category === 'string' ? gap.category : null });
+  }
+  return gaps;
+}
+
+export async function requestAiGaps({ env, request = fetch, payload, timeoutMs = AI_TIMEOUT_MS }) {
+  const posted = await postAi({ env, request, url: aiServerUrl(env, 'v1/wardrobe/gaps'), payload, timeoutMs });
+  if (posted.fallback) return posted;
+  const gaps = validateGaps(posted.value);
+  return gaps ? { data: gaps } : { fallback: 'invalid_response' };
 }
