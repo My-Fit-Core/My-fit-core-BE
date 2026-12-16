@@ -13,8 +13,7 @@ const FAILURE_CODES = new Set(['DEADLINE_EXCEEDED', 'ATTEMPTS_EXHAUSTED', 'SOURC
 const RESULT_KEYS = new Set(['id', 'post_id', 'status', 'matches', 'model_version', 'coverage', 'grade', 'error']);
 const MATCH_KEYS = new Set(['source_item_key', 'post_item_id', 'category', 'garment_id', 'grade', 'reason']);
 const CATEGORIES = categorySet();
-// Display grades only (2026-10-10 decision: 높음·보통·낮음). Scores stay internal; thresholds live in
-// SQL g10_mimic_grade (high >= 0.75, medium >= 0.5, else low; overall = mean over linked items).
+// 개별 점수는 등급으로만 보낸다. AI 전체 보정 매칭률은 coverage와 별개다.
 const GRADES = new Set(['high', 'medium', 'low']);
 const ERROR_KEYS = new Set(['code', 'message', 'retryable']);
 
@@ -35,7 +34,10 @@ function exact(value, keys) {
     Object.keys(value).every(key => keys.has(key));
 }
 function resultDto(value, requestId) {
-  if (!exact(value, RESULT_KEYS) || !UUID.test(value.id ?? '') || !UUID.test(value.post_id ?? '') ||
+  const rated = Object.hasOwn(value ?? {}, 'ai_rate');
+  if (rated && (value.model_version !== 'ai-follow-siglip-v1' || !['succeeded', 'no_match'].includes(value.status) ||
+      !Number.isFinite(value.ai_rate) || value.ai_rate < 0 || value.ai_rate > 100)) return null;
+  if (!exact(value, rated ? new Set([...RESULT_KEYS, 'ai_rate']) : RESULT_KEYS) || !UUID.test(value.id ?? '') || !UUID.test(value.post_id ?? '') ||
       !STATUSES.has(value.status) || !Array.isArray(value.matches) || value.matches.length > 10) return null;
   const waiting = value.status === 'queued' || value.status === 'running';
   const terminal = value.status === 'succeeded' || value.status === 'no_match';
@@ -64,7 +66,7 @@ function resultDto(value, requestId) {
   if (value.status === 'succeeded' && !matches.some(item => item.garment_id !== null)) return null;
   if (value.status === 'no_match' && (matches.some(item => item.garment_id !== null) || value.coverage !== 0)) return null;
   return { id: value.id.toLowerCase(), post_id: value.post_id.toLowerCase(), status: value.status, matches,
-    model_version: value.model_version, coverage: value.coverage, grade: value.grade,
+    model_version: value.model_version, coverage: value.coverage, grade: value.grade, ...(rated && { ai_rate: value.ai_rate }),
     error: value.status === 'failed' ? { ...value.error, request_id: requestId } : null };
 }
 

@@ -1,4 +1,4 @@
-import { aiServerEndpoint, postAi } from './ai-recommend.js';
+import { aiServerUrl, postAi } from './ai-recommend.js';
 import { createInternalClient } from './supabase-internal.js';
 import { repairClaimedSiglip, validSiglip } from './siglip-repair.js';
 
@@ -8,8 +8,11 @@ function encode(rows, prefix) {
     ({ item_id: prefix + i, category, pattern, embedding }));
 }
 
-export async function followMatches(inputs, { env, aiRequest, request, aiTimeoutMs = 3000 }) {
-  const url = aiServerEndpoint(env, 'v1/follow');
+async function scoreFollow(inputs, { env, aiRequest, request, aiTimeoutMs }) {
+  const url = aiServerUrl(env, 'v1/follow');
+  // 추천 전용 CPU 서버가 처음 기동할 때까지 기다린다. 기존 GPU 경로의 제한은 유지한다.
+  const dedicated = typeof env?.AI_RECOMMEND_BASE_URL === 'string' && env.AI_RECOMMEND_BASE_URL.trim();
+  const timeoutMs = aiTimeoutMs ?? (dedicated ? 7500 : 3000);
   const { post_items: all, wardrobe: candidatesIn } = inputs;
   if (!url || !Array.isArray(all) || all.length > 10 ||
       !Array.isArray(candidatesIn) || candidatesIn.length > 200 ||
@@ -19,7 +22,7 @@ export async function followMatches(inputs, { env, aiRequest, request, aiTimeout
   const closet = candidatesIn.filter(usable);
   if (!src.some(s => closet.some(c => c.category === s.category))) return null;
   const payload = { post_items: encode(src, 'p'), wardrobe: encode(closet, 'w') };
-  const { value } = await postAi({ env, request: aiRequest ?? request ?? fetch, url, payload, timeoutMs: aiTimeoutMs });
+  const { value } = await postAi({ env, request: aiRequest ?? request ?? fetch, url, payload, timeoutMs });
   if (!value || value.model_mismatch !== false || !Number.isFinite(value.rate) || value.rate < 0 || value.rate > 100 ||
       !Array.isArray(value.matches) || value.matches.length !== src.length) return null;
 
@@ -41,11 +44,16 @@ export async function followMatches(inputs, { env, aiRequest, request, aiTimeout
     result.push({ post_item_id: item.item_id, garment_id: found ? chosen.item_id : null,
       similarity: found ? match.similarity : null });
   }
-  return result;
+  // 원본 일부가 빠진 경우 AI가 받은 항목의 점수를 전체 점수로 쓰지 않는다.
+  return { matches: result, rate: src.length === all.length ? value.rate : null };
+}
+
+export async function followMatches(inputs, dependencies) {
+  return (await scoreFollow(inputs, dependencies))?.matches ?? null;
 }
 
 export async function tryAiFollow(actor, args, dependencies) {
-  if (!aiServerEndpoint(dependencies.env, 'v1/follow')) return null;
+  if (!aiServerUrl(dependencies.env, 'v1/follow')) return null;
   const client = createInternalClient(dependencies);
   if (client.error) return null;
   const scope = { p_actor_id: actor, ...args };
@@ -56,7 +64,8 @@ export async function tryAiFollow(actor, args, dependencies) {
     ({ data } = await client.followInputs(scope));
   }
   if (!data?.revision) return null;
-  const matches = await followMatches(data, dependencies);
-  if (!matches) return null;
-  await client.storeFollowResult({ ...scope, p_revision: data.revision, p_matches: matches });
+  const scored = await scoreFollow(data, dependencies);
+  if (!scored) return null;
+  await client.storeFollowResult({ ...scope, p_revision: data.revision, p_matches: scored.matches,
+    ...(scored.rate !== null && { p_ai_rate: scored.rate }) });
 }

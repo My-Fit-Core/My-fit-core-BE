@@ -78,9 +78,10 @@ export async function dispatchAnalysisJob({ env, request = fetch, requestId, job
     ...items.map(item => client.createClosetUploadUrl(item.object_key))]);
   if (source.error || uploads.some(upload => upload.error)) return finish(client, aiJobId, 'STORAGE_UNAVAILABLE', begun.data.job);
   const targets = items.map((item, i) => ({ client_item_key: item.client_item_key, upload_url: uploads[i].data.url, path: item.object_key }));
-  // category(사용자가 직접 고른 대분류)는 보내지 않는다. 지금 배치에는 그 입력이 없다.
+  // 직접 등록과 재시도는 DB가 보관한 대분류를 쓴다. 자동 분석은 키를 생략한다.
+  const category = begun.data.category;
   const failed = await postAnalyze({ config, request, aiJobId, timeoutMs,
-    body: { job_id: aiJobId, image_url: source.data.url, callback_url: config.callbackUrl, items: targets } });
+    body: { job_id: aiJobId, image_url: source.data.url, callback_url: config.callbackUrl, items: targets, ...(category && { category }) } });
   // 시간 초과는 AI가 요청을 받지 못했다는 뜻이 아니다. 받았다면 결과를 보내므로 실패로 바꾸지 않고 running으로 둔다.
   // 받지 못했다면 임대(DISPATCH_LEASE_SECONDS)가 끝난 뒤 작업 조회 때 expireStaleDispatch가 WORKER_TIMEOUT으로 바꾼다.
   if (failed && failed !== 'WORKER_TIMEOUT') return finish(client, aiJobId, failed, begun.data.job);

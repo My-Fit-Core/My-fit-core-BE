@@ -674,7 +674,26 @@
         "tags": [
           "Ingestion"
         ],
-        "summary": "내구성 있는 DB 분석 Job 생성",
+        "summary": "옷 사진 분석 요청",
+        "requestBody": {
+          "required": false,
+          "description": "자동 분석은 본문을 생략한다. 사진에서 한 벌만 등록할 때 대분류를 지정할 수 있다. 재시도에는 처음 선택한 종류를 사용한다.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["category"],
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "enum": ["top", "bottom", "outerwear", "dress", "shoes", "bag", "hat", "accessory"]
+                  }
+                }
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "$ref": "#/components/parameters/BatchId"
@@ -7952,6 +7971,12 @@
               }
             ]
           },
+          "ai_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "AI가 계산한 전체 보정 매칭률(%). 원본 일부가 빠지거나 예비 매칭을 사용한 결과, 조회 시 선택한 옷이 사라진 결과, 기존 기록에서는 생략한다."
+          },
           "coverage": {
             "anyOf": [
               {
@@ -7991,7 +8016,7 @@
             ]
           }
         },
-        "description": "게시물에 연결한 옷과 내 옷장을 비교한다. 대표 사진은 다시 분석하지 않는다. ai-follow-siglip-v1은 AI가 같은 종류 안에서 이미지 특징값과 무늬를 비교한 결과다. 새 요청에서는 누락된 특징값을 최대 두 벌까지 복구한 뒤 비교한다. ai-follow-siglip-mixed-v1은 복구 후에도 특징값이 없어 비교할 수 없는 항목에 규칙으로 찾은 옷을 추가한 결과다. 비교할 옷이 없거나 AI가 시간 안에 올바른 결과를 주지 않으면 기존 매칭을 사용한다. 같은 키로 재시도하면 저장된 결과를 조회한다. rule-v1은 색·패턴·추구미를 비교한다. rule-v1-vector는 이미지 유사도도 반영한다. 같은 옷은 한 번만 배정한다. 매칭 점수는 공개하지 않는다. grade는 유사도 등급이고 coverage는 게시물의 전체 옷 중 찾은 옷의 비율이다. 일부만 찾아도 succeeded가 될 수 있다. 찾은 옷이 없으면 no_match를 반환한다."
+        "description": "게시물에 연결한 옷과 내 옷장을 비교한다. 대표 사진은 다시 분석하지 않는다. ai-follow-siglip-v1은 AI가 같은 종류 안에서 이미지 특징값과 무늬를 비교한 결과다. 새 요청에서는 누락된 특징값을 최대 두 벌까지 복구한 뒤 비교한다. ai-follow-siglip-mixed-v1은 복구 후에도 특징값이 없어 비교할 수 없는 항목에 규칙으로 찾은 옷을 추가한 결과다. 비교할 옷이 없거나 AI가 시간 안에 올바른 결과를 주지 않으면 기존 매칭을 사용한다. 같은 키로 재시도하면 저장된 결과를 조회한다. rule-v1은 색·패턴·추구미를 비교한다. rule-v1-vector는 이미지 유사도도 반영한다. 같은 옷은 한 번만 배정한다. 개별 옷의 원점수는 공개하지 않는다. grade는 유사도 등급이고 coverage는 게시물의 전체 옷 중 찾은 옷의 비율이다. 일부만 찾아도 succeeded가 될 수 있다. 찾은 옷이 없으면 no_match를 반환한다."
       },
       "ClosetStats": {
         "type": "object",

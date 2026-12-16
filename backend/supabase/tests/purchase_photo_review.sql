@@ -23,8 +23,14 @@ begin
  insert into storage.objects(bucket_id,name,owner_id,metadata)
  values('closet-private',created->>'object_key',auth.uid(),'{"mimetype":"image/png","size":321}');
  perform public.complete_my_garment_upload(batch_id,'purchase-photo-upload','valid');
- job:=public.create_my_analysis_job(batch_id,'purchase-photo-job');
- if public.create_my_analysis_job(batch_id,'purchase-photo-job') is distinct from job
+ job:=public.create_my_analysis_job(batch_id,'purchase-photo-job','bag');
+ begin
+  perform public.create_my_analysis_job(batch_id,'purchase-photo-job','shoes');
+  raise exception '종류가 다른 재요청 허용';
+ exception when sqlstate 'P0001' then
+  if sqlerrm<>'idempotency_conflict' then raise; end if;
+ end;
+ if public.create_my_analysis_job(batch_id,'purchase-photo-job','bag') is distinct from job
  then raise exception 'FAIL lost job response duplicated analysis'; end if;
 end $$;
 reset role;
