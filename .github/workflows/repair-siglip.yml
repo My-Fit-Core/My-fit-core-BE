@@ -1,0 +1,28 @@
+name: 누락된 옷 특징값 복구
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: mafico-siglip-repair
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: mafico-service
+    timeout-minutes: 2
+    steps:
+      - name: 누락된 특징값 확인 및 복구
+        env:
+          REPAIR_SECRET: ${{ secrets.SIGLIP_REPAIR_SECRET }}
+        run: |
+          set -eu
+          test -n "$REPAIR_SECRET"
+          printf 'Authorization: Bearer %s\n' "$REPAIR_SECRET" |
+            curl --silent --show-error --fail-with-body --max-time 50 --request POST \
+              --header @- https://mafico-service.vercel.app/api/internal/siglip-repair

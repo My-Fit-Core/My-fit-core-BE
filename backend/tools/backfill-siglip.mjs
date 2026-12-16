@@ -2,7 +2,7 @@
 // 저장한 특징값이 없는 옷만 처리한다. 사진과 특징값은 메모리에서만 사용한다.
 import { parseArgs } from 'node:util';
 import { aiServerEndpoint } from '../lib/ai-recommend.js';
-import { validSiglip } from '../lib/ai-follow.js';
+import { validSiglip } from '../lib/siglip-repair.js';
 
 const { values } = parseArgs({ options: { apply: { type: 'boolean' }, limit: { type: 'string', default: '100' } } });
 const limit = Number(values.limit);

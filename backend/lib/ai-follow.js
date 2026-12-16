@@ -1,11 +1,6 @@
 import { aiServerEndpoint, postAi } from './ai-recommend.js';
 import { createInternalClient } from './supabase-internal.js';
-
-const SIGLIP_DIM = 768;
-export function validSiglip(vector) {
-  return Array.isArray(vector) && vector.length === SIGLIP_DIM &&
-    vector.every(n => Number.isFinite(n) && Math.abs(n) <= 1) && vector.some(n => n !== 0);
-}
+import { repairClaimedSiglip, validSiglip } from './siglip-repair.js';
 
 // AI에는 이번 요청에서만 쓰는 번호를 보낸다. 실제 옷 ID와 계정, 사진 주소는 보내지 않는다.
 function encode(rows, prefix) {
@@ -53,10 +48,15 @@ export async function tryAiFollow(actor, args, dependencies) {
   if (!aiServerEndpoint(dependencies.env, 'v1/follow')) return null;
   const client = createInternalClient(dependencies);
   if (client.error) return null;
-  const scope = { p_actor_id: actor, p_post_id: args.p_post_id };
-  const { data } = await client.followInputs({ ...scope, p_idempotency_key: args.p_idempotency_key });
+  const scope = { p_actor_id: actor, ...args };
+  let { data } = await client.prepareSiglip({ ...scope, p_scheduled: false });
+  if (Array.isArray(data?.repair) && data.repair.length) {
+    await repairClaimedSiglip(data.repair.slice(0, 2), dependencies, dependencies.repairTimeoutMs ?? 3500);
+    // 복구 중에 옷이나 게시물이 바뀔 수 있다. DB에서 다시 읽은 입력과 버전만 사용한다.
+    ({ data } = await client.followInputs(scope));
+  }
   if (!data?.revision) return null;
   const matches = await followMatches(data, dependencies);
   if (!matches) return null;
-  await client.storeFollowResult({ ...scope, ...args, p_revision: data.revision, p_matches: matches });
+  await client.storeFollowResult({ ...scope, p_revision: data.revision, p_matches: matches });
 }

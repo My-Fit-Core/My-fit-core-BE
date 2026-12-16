@@ -1,7 +1,7 @@
-import { repairMissingSiglip } from '../lib/siglip-repair.js';
+import { repairMissingSiglip, validSiglip } from '../lib/siglip-repair.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { followMatches, validSiglip } from '../lib/ai-follow.js';
+import { followMatches } from '../lib/ai-follow.js';
 import { createMimicJobResponse } from '../lib/mimic.js';
 
 const id = n => 'bb000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -27,7 +27,7 @@ test('따라입기는 사용자 확인 후 서버에서만 벡터를 읽고 요�
   const request = async (url, opts) => {
     calls.push({ url: String(url), opts });
     if (String(url).endsWith('/user')) return ok({ id: id(7) });
-    if (String(url).endsWith('/prepare_follow')) return ok(data);
+    if (String(url).endsWith('/prepare_siglip_repair')) return ok(data);
     if (String(url).endsWith('/v1/follow')) return ok(value);
     if (String(url).endsWith('/store_follow_result')) return ok({stored:true});
     return ok(result('ai-follow-siglip-v1'));
@@ -38,7 +38,7 @@ test('따라입기는 사용자 확인 후 서버에서만 벡터를 읽고 요�
   assert.equal(calls.length,5);
   assert.match(calls[4].url,/create_my_mimic_job$/);
   assert.equal(calls[4].opts.headers.Authorization,req.headers.authorization);
-  assert.deepEqual(JSON.parse(calls[1].opts.body), { p_actor_id: id(7), ...args });
+  assert.deepEqual(JSON.parse(calls[1].opts.body), { p_actor_id: id(7), ...args, p_scheduled: false });
   const ai = calls[2];
   assert.equal(ai.url,'https://ai.example.test/v1/follow');
   assert.equal(ai.opts.redirect,'error');
@@ -69,7 +69,7 @@ test('벡터 누락, AI 오류, 시간 초과, 저장 응답 유실 때 같은 �
     let retry,aiCalls=0;
     const request=async(url,opts)=>{
       if (String(url).endsWith('/user')) return ok({id:id(7)});
-      if (String(url).endsWith('/prepare_follow')) return ok(mode==='missing'?{}:data);
+      if (String(url).endsWith('/prepare_siglip_repair')) return ok(mode==='missing'?{}:data);
       if (String(url).endsWith('/v1/follow')) {
         aiCalls++;
         if(mode==='network') throw new Error('offline');
