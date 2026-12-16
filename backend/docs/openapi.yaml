@@ -112,7 +112,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "GET/HEAD·PATCH·DELETE 로컬 구현. Supabase Auth /user 검증 후 사용자 JWT와 RLS로 본인 프로필을 조회한다. 응답에 외부 AI 고지 동의 시각과 학습 동의 값을 포함한다. hosted Supabase 통합은 미검증.",
+        "description": "카카오 로그인은 Supabase Auth가 처리한다. 새 Auth 계정이 생기면 DB 트리거가 같은 UUID로 프로필을 만들고 onboarding_completed를 false로 설정한다. 앱은 Supabase 세션의 access_token을 Bearer 헤더로 보낸다. getMe는 /auth/v1/user로 토큰을 검증한 뒤 사용자 JWT와 RLS로 본인 프로필을 읽는다. 기존 사용자에게는 저장된 온보딩 상태를 반환한다. 프로필이 없으면 404 PROFILE_NOT_FOUND를 반환한다. 응답에는 외부 AI 고지 동의 시각과 학습 동의 값도 포함한다. 배포 환경의 전체 로그인 시험은 남아 있다.",
         "x-implementation-status": "implemented-local"
       },
       "patch": {

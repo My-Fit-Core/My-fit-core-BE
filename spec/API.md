@@ -16,9 +16,16 @@
 
 ### 첫 연결
 
-1. 사용자가 카카오 로그인을 완료하면 앱이 세션의 사용자 토큰을 받는다.
-2. 앱이 `GET /api/v1/me`를 호출한다. `onboarding_completed`가 `true`이면 홈을 연다. `false`이면 온보딩을 연다.
-3. 사진 등록에서는 응답에 있는 서명 URL로 파일을 전송한다. 업로드 완료를 알린 뒤 분석 작업을 만든다. 검수한 초안을 확정하면 옷장에서 조회할 수 있다. [등록 호출 순서](diagrams/PNG/08_AI_분석_처리_순서.png)
+| 순서 | 호출 주체 | 동작 |
+|---|---|---|
+| 1 | 프론트 → Supabase Auth | 카카오 버튼에서 `signInWithOAuth({ provider: 'kakao' })`를 호출한다. |
+| 2 | Supabase Auth → DB | 첫 가입 시 계정을 만든다. DB 트리거가 같은 UUID로 프로필을 만든다. |
+| 3 | 프론트 → MAFICO | 앱 복귀 후 세션의 `access_token`을 Bearer 헤더에 넣고 `GET /api/v1/me`를 호출한다. |
+| 4 | 프론트 | `onboarding_completed`가 true이면 홈을 연다. false이면 온보딩을 연다. 404이면 프로필 조회 오류를 표시한다. |
+
+[React 연결 예시와 시험 기준](kakao-login.md)
+
+사진 등록에서는 서명 URL로 파일을 전송한다. 업로드 완료를 알린 뒤 분석 작업을 만든다. 검수한 초안을 확정하면 옷장에서 조회할 수 있다. [등록 호출 순서](diagrams/PNG/08_AI_분석_처리_순서.png)
 
 **인증.** 표의 ‘사용자’는 `Authorization: Bearer <access_token>`을 뜻한다. [서버 간 콜백](#서버-간-콜백)은 AI와 작업자가 사용한다. 작업자 서명은 `X-Worker-Signature`, AI 서명은 `X-AI-Signature` 헤더를 사용한다. 서명 키는 서버에 보관한다.
 
