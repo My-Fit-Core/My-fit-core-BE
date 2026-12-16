@@ -15,10 +15,14 @@ function encode(rows, prefix) {
 
 export async function followMatches(inputs, { env, aiRequest, request, aiTimeoutMs = 3000 }) {
   const url = aiServerEndpoint(env, 'v1/follow');
-  const { post_items: src, wardrobe: closet } = inputs;
-  if (!url || !Array.isArray(src) || !src.length || src.length > 10 ||
-      !Array.isArray(closet) || !closet.length || closet.length > 200 ||
-      ![...src, ...closet].every(row => row?.item_id && row.category && validSiglip(row.embedding))) return null;
+  const { post_items: all, wardrobe: candidatesIn } = inputs;
+  if (!url || !Array.isArray(all) || all.length > 10 ||
+      !Array.isArray(candidatesIn) || candidatesIn.length > 200 ||
+      ![...all, ...candidatesIn].every(row => row?.item_id && typeof row.category === 'string' && row.category)) return null;
+  const usable = row => validSiglip(row.embedding);
+  const src = all.filter(usable);
+  const closet = candidatesIn.filter(usable);
+  if (!src.some(s => closet.some(c => c.category === s.category))) return null;
   const payload = { post_items: encode(src, 'p'), wardrobe: encode(closet, 'w') };
   const { value } = await postAi({ env, request: aiRequest ?? request ?? fetch, url, payload, timeoutMs: aiTimeoutMs });
   if (!value || value.model_mismatch !== false || !Number.isFinite(value.rate) || value.rate < 0 || value.rate > 100 ||
@@ -27,7 +31,8 @@ export async function followMatches(inputs, { env, aiRequest, request, aiTimeout
   const matches = new Map(value.matches.map(m => [m?.post_item_id, m]));
   const candidates = new Map(closet.map((row, i) => ['w' + i, row]));
   const used = new Set();
-  const result = [];
+  const result = all.filter(row => !usable(row)).map(row =>
+    ({ post_item_id: row.item_id, garment_id: null, similarity: null }));
   for (const [i, item] of src.entries()) {
     const match = matches.get('p' + i);
     if (!match || !Number.isFinite(match.similarity) || match.similarity < 0 || match.similarity > 1) return null;
@@ -49,7 +54,7 @@ export async function tryAiFollow(actor, args, dependencies) {
   const client = createInternalClient(dependencies);
   if (client.error) return null;
   const scope = { p_actor_id: actor, p_post_id: args.p_post_id };
-  const { data } = await client.followInputs(scope);
+  const { data } = await client.followInputs({ ...scope, p_idempotency_key: args.p_idempotency_key });
   if (!data?.revision) return null;
   const matches = await followMatches(data, dependencies);
   if (!matches) return null;

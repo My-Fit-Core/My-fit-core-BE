@@ -1,5 +1,6 @@
 import { baseHeaders, failure, MESSAGES } from './errors.js';
 import { hasOnlyKeys, readJsonObject } from './json-body.js';
+import { repairMissingSiglip } from './siglip-repair.js';
 import { readGarmentsByIds } from './garments.js';
 import { authenticatedUser } from './profile.js';
 import { dispatchAnalysisJob, expireStaleDispatch } from './analysis-dispatch.js';
@@ -224,6 +225,10 @@ export async function confirmGarmentBatchResponse(req, dependencies) {
     p_versions: versions, p_idempotency_key: key }); if (result.error) return result.error;
   const garmentIds = result.data?.garment_ids;
   if (!Array.isArray(garmentIds) || garmentIds.length !== ids.length || garmentIds.some(id => !UUID.test(id))) return failure(500, 'INTERNAL_ERROR', dependencies.requestId);
-  const garments = await readGarmentsByIds(auth.client, auth.user.id, garmentIds, dependencies); if (garments.error) return garments.error;
+  const [garments] = await Promise.all([
+    readGarmentsByIds(auth.client, auth.user.id, garmentIds, dependencies),
+    repairMissingSiglip(auth.user.id, garmentIds, dependencies),
+  ]);
+  if (garments.error) return garments.error;
   return { status: 201, headers: baseHeaders(dependencies.requestId), body: { batch_id: batchId, garments: garments.data } };
 }

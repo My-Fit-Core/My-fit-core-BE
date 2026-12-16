@@ -130,7 +130,9 @@ reset role;
 savepoint follow_fixture;
 delete from public.feed_post_items where id='78200000-0000-4000-8000-000000000002';
 do $$ begin
- if has_function_privilege('authenticated','public.follow_inputs(uuid,uuid)','execute')
+ if has_function_privilege('authenticated','public.prepare_follow(uuid,uuid,text)','execute')
+  or has_function_privilege('authenticated','public.list_my_missing_siglip(uuid,uuid[])','execute')
+  or has_function_privilege('authenticated','public.follow_inputs(uuid,uuid)','execute')
   or has_function_privilege('anon','public.list_missing_siglip(integer)','execute')
   or has_function_privilege('authenticated','public.insert_missing_siglip(uuid,uuid,uuid,timestamptz,real[])','execute')
   or has_function_privilege('authenticated','public.store_follow_result(uuid,uuid,text,text,jsonb)','execute')
@@ -142,6 +144,8 @@ declare actor uuid:='78000000-0000-4000-8000-000000000001';
  post uuid:='78100000-0000-4000-8000-000000000001'; chosen uuid:='78050000-0000-4000-8000-000000000002';
  item record; ctx jsonb; picks jsonb; answer jsonb; prior uuid:=auth.uid();
 begin
+ if jsonb_array_length(public.list_my_missing_siglip(actor,array[chosen,'78050000-0000-4000-8000-000000000009'::uuid]))<>1
+ then raise exception '다른 계정의 사진 조회'; end if;
  if public.follow_inputs(actor,post)<>'{}'::jsonb then raise exception '누락된 벡터 사용'; end if;
  for item in select * from jsonb_to_recordset(public.list_missing_siglip(500))
   as r(id uuid,asset_id uuid,object_id uuid,updated_at timestamptz)
@@ -160,6 +164,8 @@ begin
  answer:=public.store_follow_result(actor,post,'follow-test-one',ctx->>'revision',picks);
  if answer<>'{"stored":true}' or auth.uid() is distinct from prior
  then raise exception 'AI 결과 적용 오류 %',answer; end if;
+ if public.prepare_follow(actor,post,'follow-test-one')<>'{}' or public.prepare_follow(actor,post,'follow-test-new')<>ctx
+ then raise exception '재시도 때 AI 호출'; end if;
  if public.store_follow_result(actor,post,'follow-test-one',ctx->>'revision',picks)<>'{"stored":false}'
   or public.store_follow_result(actor,post,'follow-test-stale','stale',picks)<>'{"stored":false}'
   or public.store_follow_result(actor,post,'follow-test-foreign',ctx->>'revision',
@@ -182,6 +188,54 @@ begin
  then raise exception '사용자 조회 실패 %',answer; end if;
 end $$;
 reset role;
+savepoint recovery;
+update public.feed_post_items set garment_id='78050000-0000-4000-8000-000000000020'
+ where id='78200000-0000-4000-8000-000000000004';
+do $$ declare actor uuid:='78000000-0000-4000-8000-000000000001';
+ p uuid:='78100000-0000-4000-8000-000000000003'; ctx jsonb; answer jsonb;
+begin
+ ctx:=public.prepare_follow(actor,p,'mixed-key');
+ answer:=public.store_follow_result(actor,p,'mixed-key',ctx->>'revision',
+  '[{"post_item_id":"78200000-0000-4000-8000-000000000004","garment_id":"78050000-0000-4000-8000-000000000002","similarity":0.8},
+    {"post_item_id":"78200000-0000-4000-8000-000000000005","garment_id":null,"similarity":null}]');
+ if answer<>'{"stored":true}' then raise exception '일부 특징값 누락 시 저장 실패'; end if;
+end $$;
+set local role authenticated;
+do $$ declare job jsonb; saved jsonb;
+ ids uuid[]:=array['78050000-0000-4000-8000-000000000001'::uuid,'78050000-0000-4000-8000-000000000002'::uuid];
+begin
+ job:=public.create_my_mimic_job('78100000-0000-4000-8000-000000000003','mixed-key');
+ if job->>'model_version' is distinct from 'ai-follow-siglip-mixed-v1'
+  or job#>>'{matches,0,garment_id}' is distinct from ids[2]::text
+  or job#>>'{matches,1,garment_id}' is distinct from ids[1]::text
+  or (job->>'coverage')::numeric<>1 then raise exception '혼합 매칭 실패 %',job; end if;
+ begin
+  perform public.create_my_saved_outfit('일부',null,ids[1:1],null,'partial-key','{}',(job->>'id')::uuid);
+  raise exception '일부만 저장됨';
+ exception when invalid_parameter_value then if sqlerrm<>'invalid_mimic_source' then raise; end if; end;
+ saved:=public.create_my_saved_outfit('저장',null,ids,null,'full-key','{}',(job->>'id')::uuid);
+ perform set_config('test.mixed_job',job->>'id',true);
+ perform set_config('test.mixed_saved',saved->>'saved_outfit_id',true);
+end $$;
+reset role;
+update public.feed_posts set visibility='private' where id='78100000-0000-4000-8000-000000000003';
+set local role authenticated;
+do $$ begin
+ perform public.create_my_saved_outfit('출처',null,array['78050000-0000-4000-8000-000000000001'::uuid,
+ '78050000-0000-4000-8000-000000000002'::uuid],null,'private-key','{}',current_setting('test.mixed_job')::uuid);
+ raise exception '비공개 게시물로 새 코디 저장됨';
+exception when invalid_parameter_value then if sqlerrm<>'invalid_mimic_source' then raise; end if; end $$;
+reset role;
+update public.garments set deleted_at=now() where id='78050000-0000-4000-8000-000000000001';
+set local role authenticated;
+do $$ declare saved jsonb; begin
+ saved:=public.create_my_saved_outfit('저장',null,array['78050000-0000-4000-8000-000000000001'::uuid,
+ '78050000-0000-4000-8000-000000000002'::uuid],null,'full-key','{}',current_setting('test.mixed_job')::uuid);
+ if saved->>'saved_outfit_id' is distinct from current_setting('test.mixed_saved') or saved->>'replayed'<>'true'
+ then raise exception '재시도 결과 변경'; end if;
+end $$;
+reset role;
+rollback to recovery;
 rollback to follow_fixture;
 
 -- AI hook: embeddings with a shared model_version blend into the score and mark the model.
