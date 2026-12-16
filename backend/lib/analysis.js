@@ -143,10 +143,19 @@ async function acceptedJob(data, dependencies) {
   return { status: 202, headers: baseHeaders(dependencies.requestId), body: job };
 }
 export async function createAnalysisJobResponse(req, dependencies) {
-  const batchId = pathId(req, 'batchId'); const key = idempotencyKey(req); const bodyError = noBody(req, dependencies.requestId);
-  if (!batchId || !key) return validation(dependencies.requestId); if (bodyError) return bodyError;
+  const batchId = pathId(req, 'batchId'); const key = idempotencyKey(req);
+  if (!batchId || !key) return validation(dependencies.requestId);
+  let category;
+  if (req.body !== undefined && req.body !== null && req.body !== '') {
+    const parsed = readJsonObject(req);
+    if (parsed.error || !hasOnlyKeys(parsed.data, new Set(['category'])) || !Object.hasOwn(parsed.data, 'category')) {
+      return validation(dependencies.requestId, 400);
+    }
+    category = parsed.data.category;
+    if (!CATEGORIES.has(category)) return validation(dependencies.requestId);
+  }
   const auth = await authenticatedUser(req, dependencies); if (auth.error) return auth.error;
-  const result = await auth.client.rpc('create_my_analysis_job', { p_batch_id: batchId, p_idempotency_key: key });
+  const result = await auth.client.rpc('create_my_analysis_job', { p_batch_id: batchId, p_idempotency_key: key, ...(category && { p_category: category }) });
   if (result.error) return result.error; return acceptedJob(result.data, dependencies);
 }
 export async function getAnalysisJobResponse(req, dependencies) {

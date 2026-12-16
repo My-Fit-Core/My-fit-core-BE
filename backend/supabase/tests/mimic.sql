@@ -180,6 +180,7 @@ do $$ begin
   or has_function_privilege('authenticated','public.follow_inputs(uuid,uuid)','execute')
   or has_function_privilege('anon','public.list_missing_siglip(integer)','execute')
   or has_function_privilege('authenticated','public.insert_missing_siglip(uuid,uuid,uuid,timestamptz,real[])','execute')
+  or has_function_privilege('authenticated','public.store_follow_result(uuid,uuid,text,text,jsonb,numeric)','execute')
   or has_function_privilege('authenticated','public.store_follow_result(uuid,uuid,text,text,jsonb)','execute')
  then raise exception '서버 전용 함수 노출'; end if;
 end $$;
@@ -206,7 +207,7 @@ begin
   or public.follow_inputs(actor,'78100000-0000-4000-8000-000000000005')<>'{}'::jsonb
  then raise exception '소유권과 공개 여부 검사 실패'; end if;
  picks:=jsonb_build_array(jsonb_build_object('post_item_id',ctx#>>'{post_items,0,item_id}','garment_id',chosen,'similarity',0.86));
- answer:=public.store_follow_result(actor,post,'follow-test-one',ctx->>'revision',picks);
+ answer:=public.store_follow_result(actor,post,'follow-test-one',ctx->>'revision',picks,86.2);
  if answer<>'{"stored":true}' or auth.uid() is distinct from prior
  then raise exception 'AI 결과 적용 오류 %',answer; end if;
  if public.prepare_follow(actor,post,'follow-test-one')<>'{}' or public.prepare_follow(actor,post,'follow-test-new')<>ctx
@@ -226,7 +227,7 @@ select set_config('request.jwt.claim.sub','78000000-0000-4000-8000-000000000001'
 do $$ declare p uuid:='78100000-0000-4000-8000-000000000001'; answer jsonb;
 begin
  answer:=public.create_my_mimic_job(p,'follow-test-one');
- if answer->>'model_version' is distinct from 'ai-follow-siglip-v1'
+ if (answer->>'ai_rate')::numeric is distinct from 86.2 or answer->>'model_version' is distinct from 'ai-follow-siglip-v1'
   or answer#>>'{matches,0,garment_id}' is distinct from '78050000-0000-4000-8000-000000000002'
   or answer::text like '%similarity%' or public.get_my_mimic_job((answer->>'id')::uuid)<>answer
   or public.create_my_mimic_job(p,'follow-test-zero')->>'status' is distinct from 'no_match'

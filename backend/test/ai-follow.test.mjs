@@ -30,11 +30,12 @@ test('따라입기는 사용자 확인 후 서버에서만 벡터를 읽고 요�
     if (String(url).endsWith('/prepare_siglip_repair')) return ok(data);
     if (String(url).endsWith('/v1/follow')) return ok(value);
     if (String(url).endsWith('/store_follow_result')) return ok({stored:true});
-    return ok(result('ai-follow-siglip-v1'));
+    return ok({...result('ai-follow-siglip-v1'),ai_rate:80});
   };
   const r = await createMimicJobResponse(req, { request, env, requestId: id(9) });
   assert.equal(r.status, 202);
   assert.equal(r.body.model_version,'ai-follow-siglip-v1');
+  assert.equal(r.body.ai_rate,80);
   assert.equal(calls.length,5);
   assert.match(calls[4].url,/create_my_mimic_job$/);
   assert.equal(calls[4].opts.headers.Authorization,req.headers.authorization);
@@ -46,7 +47,7 @@ test('따라입기는 사용자 확인 후 서버에서만 벡터를 읽고 요�
   assert.doesNotMatch(JSON.stringify(ai.opts.headers),/Bearer|supabase/i);
   assert.doesNotMatch(ai.opts.body,/bb000000|asset_id/);
   assert.equal(JSON.parse(ai.opts.body).post_items[0].pattern,'stripe');
-  assert.deepEqual(JSON.parse(calls[3].opts.body),{ ...args, p_actor_id:id(7),p_revision:'rev',
+  assert.deepEqual(JSON.parse(calls[3].opts.body),{ ...args, p_actor_id:id(7),p_revision:'rev',p_ai_rate:80,
     p_matches:[{ post_item_id:id(1),garment_id:id(3),similarity:0.82 }] });
   assert.doesNotMatch(JSON.stringify(r.body),/embedding|similarity|asset_id|revision/);
 });
@@ -137,4 +138,12 @@ test('확정한 내 옷의 누락분만 보충한다. 실패해도 등록 결과
       p_object_id: row.object_id, p_updated_at: row.updated_at, p_embedding: embedding });
     else assert.equal(stored, undefined);
   }
+});
+
+test('추천 전용 서버 설정은 따라입기에도 적용한다', async () => {
+  let target;
+  const r = await followMatches(data, { env: {...env, AI_RECOMMEND_BASE_URL:'https://cpu.example/'},
+    request: async url => { target=String(url); return ok(value); } });
+  assert.equal(target, 'https://cpu.example/v1/follow');
+  assert.equal(r[0].similarity, 0.82);
 });

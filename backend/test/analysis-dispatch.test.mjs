@@ -23,19 +23,19 @@ const items = [0, 1, 2, 3, 4, 5].map(n => ({ client_item_key: `item-${n}`, item_
 function job(status, overrides = {}) { return { id: jobId, batch_id: batchId, status, attempt: status === 'queued' ? 0 : 1, max_attempts: 3,
   stage: null, progress: 0, error_code: null, created_at: createdAt, updated_at: createdAt, completed_at: null, ...overrides }; }
 function response(status, body) { return { status, headers: { get: () => null }, async json() { return body; }, async text() { return JSON.stringify(body); } }; }
-function invoke(createHandler, { query, request, method = 'POST', useEnv = env }) {
+function invoke(createHandler, { query, request, body, method = 'POST', useEnv = env }) {
   const result = { headers: {}, statusCode: 200 };
-  const req = { method, headers: { authorization: 'Bearer header.payload.signature', 'idempotency-key': 'dispatch-key-1' }, query };
+  const req = { method, body, headers: { 'content-type': 'application/json', authorization: 'Bearer header.payload.signature', 'idempotency-key': 'dispatch-key-1' }, query };
   const res = { setHeader(k, v) { result.headers[k] = v; }, status(v) { result.statusCode = v; return this; }, json(v) { result.body = v; return result; }, end() { return result; } };
   return createHandler({ env: useEnv, request, createRequestId: () => requestId, now: () => new Date('2026-10-01T03:00:00.000Z') })(req, res);
 }
 // ai: 'ok' | 'http' | 'hang' | 'mismatch'; storage: 'ok' | 'fail'
-function stub(calls, { ai = 'ok', storage = 'ok', rpcJob = job('queued') } = {}) {
+function stub(calls, { ai = 'ok', storage = 'ok', category, rpcJob = job('queued') } = {}) {
   return async (url, options = {}) => {
     const value = String(url); calls.push({ url: value, options });
     if (value.endsWith('/auth/v1/user')) return response(200, { id: userId });
     if (/\/rpc\/(create|retry)_my_analysis_job$/.test(value)) return response(200, rpcJob);
-    if (value.endsWith('/rpc/begin_analysis_ai_dispatch')) return response(200, { dispatched: true, ai_job_id: aiJobId,
+    if (value.endsWith('/rpc/begin_analysis_ai_dispatch')) return response(200, { dispatched: true, category, ai_job_id: aiJobId,
       job: job('running'), source_object_key: `${userId}/${batchId}/source.jpg`, items });
     if (value.includes('/storage/v1/object/sign/closet-private/')) return storage === 'ok'
       ? response(200, { signedURL: `/object/sign/closet-private/${userId}/${batchId}/source.jpg?token=src` }) : response(500, {});
@@ -160,4 +160,24 @@ test('AI v1 dispatch signs the source and creates every cutout upload URL at the
   assert.ok(peak >= 2, `storage calls ran one by one (peak ${peak})`);
   const sent = JSON.parse(calls.find(call => call.url === 'https://ai.example/v1/analyze').options.body);
   assert.deepEqual(sent.items.map(item => item.path), items.map(item => item.object_key));
+});
+
+test('직접 등록은 요청한 종류를 저장하고 재시도할 때도 같은 종류를 보낸다', async () => {
+  for (const category of ['bag', 'hat', 'accessory', 'shoes']) {
+    for (const retry of [false, true]) {
+      const calls = [];
+      const result = await invoke(retry ? retryJobHandler : createJobHandler, {
+        query: retry ? { jobId } : { batchId }, body: retry ? undefined : { category },
+        request: stub(calls, { category }), useEnv: { ...env, AI_RECOMMEND_BASE_URL: 'https://cpu.example/' }
+      });
+      assert.equal(result.statusCode, 202);
+      if (!retry) assert.equal(JSON.parse(calls.find(c => c.url.endsWith('create_my_analysis_job')).options.body).p_category, category);
+      assert.equal(JSON.parse(calls.find(c => c.url.endsWith('/v1/analyze')).options.body).category, category);
+    }
+  }
+  for (const body of [{category:'unknown'}, {category:null}, {category:'bag', user_id:userId}]) {
+    const calls = [];
+    const r = await invoke(createJobHandler, { query: { batchId }, body, request: stub(calls) });
+    assert.ok([400,422].includes(r.statusCode)); assert.equal(calls.length, 0);
+  }
 });
