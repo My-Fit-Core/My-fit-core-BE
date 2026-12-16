@@ -21,7 +21,7 @@ export function createInternalClient({ env, request = fetch, requestId, operatio
   }
   async function internalRpc(name, args) {
     const allowed = new Set(['find_weather_snapshot', 'upsert_weather_snapshot', 'get_weather_snapshot', 'store_recommendation',
-      'prepare_follow', 'store_follow_result', 'list_my_missing_siglip', 'insert_missing_siglip']);
+      'prepare_siglip_repair', 'prepare_follow', 'store_follow_result', 'list_my_missing_siglip', 'insert_missing_siglip']);
     if (!allowed.has(name)) return { error: failure(500, 'INTERNAL_ERROR', requestId) };
     const url = new URL(`/rest/v1/rpc/${name}`, base);
     const response = await call(url, { method: 'POST', headers: { ...internalHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
@@ -129,6 +129,7 @@ export function createInternalClient({ env, request = fetch, requestId, operatio
     upsertWeatherSnapshot(args) { return internalRpc('upsert_weather_snapshot', args); },
     getWeatherSnapshot(snapshotId) { return internalRpc('get_weather_snapshot', { p_snapshot_id: snapshotId }); },
     storeRecommendation(args) { return internalRpc('store_recommendation', args); },
+    prepareSiglip(args) { return internalRpc('prepare_siglip_repair', args); },
     followInputs(args) { return internalRpc('prepare_follow', args); },
     missingSiglip(args) { return internalRpc('list_my_missing_siglip', args); },
     insertSiglip(args) { return internalRpc('insert_missing_siglip', args); },

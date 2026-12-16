@@ -126,6 +126,51 @@ do $$ begin
 end $$;
 reset role;
 
+-- 로컬 모의 DB에 운영 서비스 계정의 읽기 권한을 재현한다.
+savepoint repair_fixture;
+grant select on public.garments,public.garment_assets,public.feed_posts,public.idempotency_keys,storage.objects to service_role;
+do $$ begin
+ if has_function_privilege('authenticated','public.prepare_siglip_repair(boolean,uuid,uuid,text)','execute')
+  or has_function_privilege('anon','public.prepare_siglip_repair(boolean,uuid,uuid,text)','execute')
+  or has_table_privilege('authenticated','public.siglip_repair_attempts','select')
+ then raise exception '복구 권한 노출'; end if;
+end $$;
+set local role service_role;
+do $$ declare actor uuid:='78000000-0000-4000-8000-000000000001';
+ p uuid:='78100000-0000-4000-8000-000000000001'; batch jsonb; item record;
+begin
+ begin
+  perform public.prepare_siglip_repair(true,actor,null,null);
+  raise exception '정기 작업에 사용자 범위 허용';
+ exception when invalid_parameter_value then null; end;
+ if public.prepare_siglip_repair(false,actor,'78100000-0000-4000-8000-000000000005','repair-priv')<>'{}'
+  or public.prepare_siglip_repair(false,actor,p,'mimic-create-one')<>'{}'
+ then raise exception '비공개 게시물 복구'; end if;
+ batch:=public.prepare_siglip_repair(false,actor,p,'repair-01')->'repair';
+ if jsonb_array_length(batch) is distinct from 2 or not batch @> '[{"id":"78050000-0000-4000-8000-000000000020"}]'
+  or exists(select from jsonb_array_elements(batch) e where e->>'id' not in
+   ('78050000-0000-4000-8000-000000000020','78050000-0000-4000-8000-000000000001','78050000-0000-4000-8000-000000000002'))
+ then raise exception '복구 범위 오류 %',batch; end if;
+ for item in select * from jsonb_to_recordset(batch) as x(id uuid,asset_id uuid,object_id uuid,updated_at timestamptz)
+ loop
+  if not public.insert_missing_siglip(item.id,item.asset_id,item.object_id,item.updated_at,array_fill(0.1::real,array[768]))
+  then raise exception '누락 복구 실패'; end if;
+ end loop;
+ if jsonb_array_length(public.prepare_siglip_repair(false,actor,p,'repair-02')->'repair') is distinct from 1
+ then raise exception '남은 옷 조회 실패'; end if;
+ if public.prepare_siglip_repair(false,actor,p,'repair-03')->>'revision' is null
+ then raise exception '이미 확보한 옷을 다시 요청함'; end if;
+ batch:=public.prepare_siglip_repair(true,null,null,null)->'repair';
+ if jsonb_array_length(batch) is distinct from 2 or
+    public.prepare_siglip_repair(true,null,null,null)->'repair'<>'[]'
+ then raise exception '정기 복구 중복 처리 %',batch; end if;
+ update public.siglip_repair_attempts set attempted_at=now()-interval '6 minutes';
+ if jsonb_array_length(public.prepare_siglip_repair(true,null,null,null)->'repair') is distinct from 3
+ then raise exception '재시도 또는 기존 특징값 보호 실패'; end if;
+end $$;
+reset role;
+rollback to repair_fixture;
+
 -- AI 선택이 기존 점수 순위를 바꿔도 최초 결과만 저장하고, 사진 변경과 잘못된 후보를 거부한다.
 savepoint follow_fixture;
 delete from public.feed_post_items where id='78200000-0000-4000-8000-000000000002';
